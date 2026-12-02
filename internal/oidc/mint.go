@@ -1,6 +1,7 @@
 package oidc
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -9,6 +10,24 @@ import (
 
 	"github.com/anywaye/identity/internal/platform/id"
 )
+
+// ErrNoAccountID, ErrRunIDRequired and ErrCapabilityRequired are the three
+// pieces a harness run token cannot be signed without.
+//
+// A run token without an account is a cross-tenant credential; one without a
+// run id is not tied to the session it was minted for; one without an explicit
+// capability is a fresh bearer credential with an implicit authority. Each is
+// refused here rather than defaulted at the signer, because a signer that
+// invented any of the three would make the handler's checks optional.
+var (
+	ErrNoAccountID        = errors.New("an account-scoped token requires an account_id")
+	ErrRunIDRequired      = errors.New("a harness run token requires a run_id")
+	ErrCapabilityRequired = errors.New("a harness run token requires an explicit scope")
+)
+
+// harnessRunAudience is the one audience whose token carries the run claims.
+// The rest of the fleet's audiences keep the original, minimal claim set.
+const harnessRunAudience = "harness"
 
 // AccountTokenTTL is how long an exchanged access token lives.
 //
@@ -24,7 +43,7 @@ const AccountTokenTTL = 15 * time.Minute
 
 // MintedToken is one access token, ready to hand to the service that asked for it.
 type MintedToken struct {
-	Token string
+	Token     string
 	ExpiresAt time.Time
 }
 
@@ -36,6 +55,9 @@ type accountTokenClaims struct {
 	ExpiresAt int64  `json:"exp"`
 	JWTID     string `json:"jti"`
 	AccountID string `json:"account_id"`
+	RunID     string `json:"run_id,omitempty"`
+	Scopes    string `json:"scopes,omitempty"`
+	Scope     string `json:"scope,omitempty"`
 }
 
 // MintAccountToken signs a short-lived access token for one account.
@@ -63,6 +85,35 @@ type accountTokenClaims struct {
 // service follows (see httpapi's `clk`), and the reason a test can mint a token
 // whose whole life is in a frozen second.
 func (p *Provider) MintAccountToken(subject, accountID id.UUID, audience string, now time.Time) (MintedToken, error) {
+	return p.mintAccountToken(subject, accountID, audience, "", "", now)
+}
+
+// MintHarnessRunToken signs a short-lived access token for one harness run.
+//
+// It is the same exchange as MintAccountToken, with three extra facts signed
+// in: the account, the run the website started, and the capability set that
+// run may use. It shares the 15-minute TTL and the published signing key, so a
+// run credential is a bounded session-derived token and never a stored agent
+// credential — there is no row to outlive the run and no refresh path.
+//
+// The capability comes in as a sorted, space-separated string, the same wire
+// shape the scoped-API-token claim document uses, and is emitted under both
+// claim names the fleet reads. This method does not validate it: the HTTP
+// layer resolves the scope vocabulary before asking for a signature, just as
+// it resolves membership before asking for an account.
+func (p *Provider) MintHarnessRunToken(subject, accountID id.UUID, runID, scope string, now time.Time) (MintedToken, error) {
+	switch {
+	case accountID.IsZero():
+		return MintedToken{}, ErrNoAccountID
+	case runID == "":
+		return MintedToken{}, ErrRunIDRequired
+	case scope == "":
+		return MintedToken{}, ErrCapabilityRequired
+	}
+	return p.mintAccountToken(subject, accountID, harnessRunAudience, runID, scope, now)
+}
+
+func (p *Provider) mintAccountToken(subject, accountID id.UUID, audience, runID, scope string, now time.Time) (MintedToken, error) {
 	key := p.storage.key
 	if key == nil {
 		return MintedToken{}, ErrNoSigningKey
@@ -90,6 +141,9 @@ func (p *Provider) MintAccountToken(subject, accountID id.UUID, audience string,
 		ExpiresAt: expiresAt.Unix(),
 		JWTID:     jwtID.String(),
 		AccountID: accountID.String(),
+		RunID:     runID,
+		Scopes:    scope,
+		Scope:     scope,
 	}).Serialize()
 	if err != nil {
 		return MintedToken{}, fmt.Errorf("signing the access token: %w", err)

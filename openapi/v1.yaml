@@ -1839,6 +1839,16 @@ paths:
         stored: there is no row to revoke, because revocation is the session's
         and the session surface already owns it.
 
+        The `harness` audience is the one exception: its request MUST carry
+        `run_id` and `scope`, and the token additionally carries both under
+        `run_id` and — byte for byte — under `scopes` and `scope`. The
+        capability names are the scoped-API-token vocabulary; the two operator
+        scopes (`users:disable`, `tokens:introspect`) are refused here. A run
+        token has the same 15-minute ceiling as every other exchange and no
+        refresh path, so it cannot become a long-lived agent credential. Every
+        other audience keeps the original claim set: the run fields are refused
+        on those requests rather than silently signed.
+
         **Session only.** A scoped api key is refused with `403`, like the rest
         of the session surface: a credential bound to one account minting a
         token that asserts a human's identity is a machine credential
@@ -1862,6 +1872,12 @@ paths:
                 value:
                   account_id: 0b6d3f2e-8a41-4d2f-9d0e-5c1a2b3c4d5e
                   audience: billing
+              harness:
+                value:
+                  account_id: 0b6d3f2e-8a41-4d2f-9d0e-5c1a2b3c4d5e
+                  audience: harness
+                  run_id: run-42
+                  scope: accounts:read sessions:write
       responses:
         '200':
           description: |
@@ -9041,7 +9057,9 @@ components:
       description: |
         The account to bind the token to and the service it is for. Both are
         required; neither has a default, because a default here is a tenancy
-        key nobody chose.
+        key nobody chose. `run_id` and `scope` are optional in general and
+        required together when `audience` is `harness`; on every other
+        audience their presence is a 422.
       additionalProperties: false
       required: [account_id, audience]
       properties:
@@ -9060,6 +9078,22 @@ components:
             the token's `aud` claim. A SHAPE and not a closed list: this service
             does not hold the fleet's roster, and each receiver pins its own
             audience and refuses anything else.
+        run_id:
+          type: string
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'
+          description: |
+            The harness run this token belongs to. Required only for audience
+            `harness`, and refused for every other audience. Opaque to identity,
+            but bounded and printable: it is signed into a token that a
+            verifier reads on every request.
+        scope:
+          type: string
+          description: |
+            A space-separated capability set from the scoped-API-token
+            vocabulary, sorted and de-duplicated by the service before it is
+            signed into `scopes` and `scope`. Required only for audience
+            `harness`, and refused for every other audience. The two operator
+            scopes are not mintable from a session.
 
     MintedSessionToken:
       type: object
@@ -9272,6 +9306,26 @@ components:
             code: payload_too_large
             trace_id: 0af7651916cd43dd8448eb211c80319c
 
+    Conflict:
+      description: |
+        The request conflicts with something that already exists. The response
+        is one sentence for every conflict on this route, so the 409 cannot be
+        used to learn which keys are taken.
+      headers:
+        X-Trace-Id:
+          $ref: '#/components/headers/TraceId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: https://docs.anywaye.com/errors/conflict
+            title: Conflict
+            status: 409
+            detail: an application with that key already exists
+            instance: /v1/applications
+            code: conflict
+            trace_id: 0af7651916cd43dd8448eb211c80319c
     InternalError:
       description: |
         The request could not be completed. The cause is in the service's log

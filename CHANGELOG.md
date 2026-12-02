@@ -6,6 +6,29 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added (harness run tokens: one bounded, account-scoped run credential)
+
+**`POST /v1/session/tokens` with audience `harness` now mints a run token.**
+The request carries `run_id` and an explicit `scope` from the scoped-API-token
+vocabulary (the two operator scopes are refused); the token carries the same
+`account_id`, a 15-minute `exp` with no refresh path, and the run claims under
+both `run_id` and the two capability names the fleet reads (`scopes` and
+`scope`). Membership is still checked before anything is signed, and every
+other audience keeps the original minimal claim set — the run fields are a 422
+there. No new route, store or framework: the signer and the existing exchange
+are extended, and `openapi/v1.yaml` plus the generated client are updated with
+it.
+
+### Fixed (unblocking the pinned generator)
+
+**The OpenAPI document referenced `#/components/responses/Conflict` without
+declaring it**, so the pinned oapi-codegen v2.8.0 refused to load the document
+and the regeneration gate could not run at all. The missing response component
+is declared now; regenerating also brings the previously-ungenerated
+application registry types into `client/generated/api.gen.go`, which were
+already in the document before this packet.
+
+
 ### Added (packet billing-local-stack: the session-to-token exchange)
 
 **`POST /v1/session/tokens` — a session in, one account-scoped access token out.**

@@ -22,7 +22,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 // OIDC is the part of the OIDC provider the routes need.
 //
 // Declared here, at the consumer, for the same reason Auth and Tenancy are: the
@@ -36,6 +35,7 @@ type OIDC interface {
 	LoginRedirect(params oidc.LoginRedirectParams) string
 	CompleteLogin(ctx context.Context, requestID string, subject id.UUID) error
 	MintAccountToken(subject, accountID id.UUID, audience string, now time.Time) (oidc.MintedToken, error)
+	MintHarnessRunToken(subject, accountID id.UUID, runID, scope string, now time.Time) (oidc.MintedToken, error)
 }
 
 // OIDCClients is the client registration use cases, for the admin routes.
@@ -211,7 +211,6 @@ const (
 	oidcPromptNone = "none"
 )
 
-
 // OIDCStateProvider is the provider name this service's own state carries.
 //
 // oauth.NewState joins it to a random token, and oauth.VerifyState compares it
@@ -288,8 +287,8 @@ func (o options) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 type oidcInteraction struct {
-	code string
-	detail string
+	code       string
+	detail     string
 	retryAfter string
 }
 
@@ -617,7 +616,6 @@ func oidcRedirect(w http.ResponseWriter, location string) {
 	header.Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusFound)
 }
-
 
 type oidcClientResponse struct {
 	ID           string     `json:"id"`
