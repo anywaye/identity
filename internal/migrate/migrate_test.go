@@ -96,6 +96,12 @@ func TestAMigrationThatFailsIsNamedAndTheRunStopsThere(t *testing.T) {
 				"00037_never_reached.sql": "-- +goose Up\nCREATE TABLE migrate_test_never_reached (id int);\n" +
 					"\n-- +goose Down\nDROP TABLE migrate_test_never_reached;\n",
 			})
+			// The injected file replaces the original 00036, so the embedded copy of
+			// that version must not also be present -- goose refuses two files with the
+			// same version, and that refusal would hide the failure this case means to
+			// exercise.
+			delete(files, "00036_applications.sql")
+			delete(files, "00037_grant_anywaye_schema.sql")
 
 			applied, err := Run(ctx, dsn, files, testLogger(t))
 			if err == nil {

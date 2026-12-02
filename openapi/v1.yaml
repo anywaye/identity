@@ -3941,6 +3941,39 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /v1/accounts/{account_id}/agents:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+    get:
+      tags: [agents]
+      operationId: listAgents
+      summary: List the agents claimed by an account
+      description: |
+        Returns the agents claimed by the account, newest first. Member only.
+      security:
+        - sessionCookie: []
+        - bearerToken: []
+      responses:
+        '200':
+          description: The account's agents.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AgentSummary"
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /v1/accounts/{account_id}/agents/claim:
     parameters:
       - $ref: '#/components/parameters/AccountId'

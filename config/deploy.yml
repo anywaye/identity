@@ -61,6 +61,9 @@ builder:
     type: registry
     options: mode=max,image-manifest=true,oci-mediatypes=true
 
+# The runtime DATABASE_URL must name the identity_app role (migrations/00016's
+# policies were written for it); a bare postgres:17-alpine accessory creates no
+# app role, so the role has to be provisioned out of band.
 accessories:
   postgres:
     image: postgres:17-alpine

@@ -304,6 +304,12 @@ func anonymousFamilyAudit() []auditRoute {
 				"TestAClaimLinkResolvesOnlyWhileItIsLiveIsUnclaimedAndIsNotYetSpent",
 		},
 		{
+			name: "list an account's agents", method: http.MethodGet, pattern: "/v1/accounts/{accountID}/agents",
+			anonymous: http.StatusUnauthorized,
+			discloses: "nothing: 401 without a usable credential, before the account id is read, so no agent data " +
+				"arrives from a stranger and there is no way to tell an account with agents from one without",
+		},
+		{
 			name: "staff-disable a user", method: http.MethodPost,
 			pattern:   "/v1/operator/users/{userID}/disable",
 			probe:     `{}`,

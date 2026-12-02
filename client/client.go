@@ -884,6 +884,49 @@ func (c *Client) DeleteAccount(ctx context.Context, accountId openapiTypes.UUID)
 	})
 }
 
+// ListApplications returns every application registered with this identity instance. Corresponds to `GET /v1/applications`.
+func (c *Client) ListApplications(ctx context.Context) ([]generated.Application, error) {
+	var out []generated.Application
+	err := call(c, "listApplications", func() (*http.Response, error) {
+		return c.transport.ListApplications(ctx)
+	}, &out)
+	return out, err
+}
+
+// CreateApplication registers a new application. Corresponds to `POST /v1/applications`. Platform-staff only.
+func (c *Client) CreateApplication(ctx context.Context) (*generated.Application, error) {
+	var out generated.Application
+	err := call(c, "createApplication", func() (*http.Response, error) {
+		return c.transport.CreateApplication(ctx)
+	}, &out)
+	return &out, err
+}
+
+// GetApplication reads one application by key. Corresponds to `GET /v1/applications/{key}`.
+func (c *Client) GetApplication(ctx context.Context, key string) (*generated.Application, error) {
+	var out generated.Application
+	err := call(c, "getApplication", func() (*http.Response, error) {
+		return c.transport.GetApplication(ctx, key)
+	}, &out)
+	return &out, err
+}
+
+// UpdateApplication updates an application. Corresponds to `PATCH /v1/applications/{key}`. Platform-staff only.
+func (c *Client) UpdateApplication(ctx context.Context, key string) (*generated.Application, error) {
+	var out generated.Application
+	err := call(c, "updateApplication", func() (*http.Response, error) {
+		return c.transport.UpdateApplication(ctx, key)
+	}, &out)
+	return &out, err
+}
+
+// DeleteApplication removes an application. Corresponds to `DELETE /v1/applications/{key}`. Platform-staff only.
+func (c *Client) DeleteApplication(ctx context.Context, key string) error {
+	return callVoid(ctx, c, "deleteApplication", func() (*http.Response, error) {
+		return c.transport.DeleteApplication(ctx, key)
+	})
+}
+
 // ListMembers lists an account's memberships. Corresponds to
 // `GET /v1/accounts/{account_id}/members`.
 //
