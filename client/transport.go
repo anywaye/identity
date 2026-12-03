@@ -1,6 +1,5 @@
 package client
 
-
 import (
 	"context"
 	"net/http"
@@ -60,6 +59,11 @@ type Transport interface {
 	GetApplication(ctx context.Context, key string, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	UpdateApplication(ctx context.Context, key string, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	DeleteApplication(ctx context.Context, key string, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
+	CreateServicePrincipal(ctx context.Context, accountId openapiTypes.UUID, body generated.CreateServicePrincipalJSONRequestBody, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
+	ListServicePrincipals(ctx context.Context, accountId openapiTypes.UUID, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
+	GetServicePrincipal(ctx context.Context, accountId, servicePrincipalId openapiTypes.UUID, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
+	RevokeServicePrincipal(ctx context.Context, accountId, servicePrincipalId openapiTypes.UUID, body generated.RevokeServicePrincipalJSONRequestBody, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
+	RotateServicePrincipalSecret(ctx context.Context, accountId, servicePrincipalId openapiTypes.UUID, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	RegisterOIDCClient(ctx context.Context, accountId openapiTypes.UUID, body generated.RegisterOIDCClientJSONRequestBody, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	ListOIDCClients(ctx context.Context, accountId openapiTypes.UUID, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	GetOIDCClient(ctx context.Context, accountId openapiTypes.UUID, clientId openapiTypes.UUID, reqEditors ...generated.RequestEditorFn) (*http.Response, error)

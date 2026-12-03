@@ -360,6 +360,12 @@ tags:
     description: |
       OpenID Connect client registrations: the credentials products present at
       the token endpoint. The protocol surface itself is in `openid/openid.yaml`.
+  - name: service-principals
+    description: |
+      Account-owned machine identities. A service principal authenticates at the
+      token endpoint with client_credentials and receives a short-lived,
+      audience-scoped JWT that any verifier trusting this service's JWKS can
+      check without a round trip.
   - name: api-keys
     description: |
       Scoped API tokens: the credential that is not a browser session, for a
@@ -4840,7 +4846,7 @@ paths:
         `scopes` is intersected with what this provider implements
         (`openid email profile accounts`) and must include `openid`. `grant_types`
         must be `authorization_code`: this service issues no refresh token, has
-        no service identity for client credentials, and has no consent screen for
+        service identities use client_credentials instead (see service-principals), and has no consent screen for
         an implicit flow, so registering any of them is refused at 422 with the
         field named rather than discovered at 3am.
       security:
@@ -5019,6 +5025,139 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '500':
           $ref: '#/components/responses/InternalError'
+
+  /v1/accounts/{account_id}/service-principals:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+    post:
+      tags: [service-principals]
+      operationId: createServicePrincipal
+      summary: Create a service principal
+      description: |
+        Creates an account-owned machine identity and returns its client_secret
+        once. Only a digest of the secret is stored. The scopes must be
+        tunnels:write and the audience must be boax.
+      security:
+        - sessionCookie: []
+        - bearerToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, scopes, audiences]
+              properties:
+                name: { type: string }
+                scopes: { type: array, items: { type: string } }
+                audiences: { type: array, items: { type: string } }
+                ttl_seconds: { type: integer, description: Defaults to 90 days; maximum 365 days }
+      responses:
+        '201':
+          description: The principal and its one-time secret.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  client_id: { type: string }
+                  client_secret: { type: string, writeOnly: true }
+                  name: { type: string }
+                  scopes: { type: array, items: { type: string } }
+                  audiences: { type: array, items: { type: string } }
+                  created_at: { type: string, format: date-time }
+                  expires_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+    get:
+      tags: [service-principals]
+      operationId: listServicePrincipals
+      summary: List the account's service principals
+      security:
+        - sessionCookie: []
+        - bearerToken: []
+      responses:
+        '200':
+          description: The principals, newest first. Secrets are never listed.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string, format: uuid }
+                    client_id: { type: string }
+                    name: { type: string }
+                    scopes: { type: array, items: { type: string } }
+                    audiences: { type: array, items: { type: string } }
+                    created_at: { type: string, format: date-time }
+                    expires_at: { type: string, format: date-time }
+                    revoked_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/accounts/{account_id}/service-principals/{service_principal_id}:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+      - name: service_principal_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [service-principals]
+      operationId: getServicePrincipal
+      summary: Get one service principal
+      security:
+        - sessionCookie: []
+        - bearerToken: []
+      responses:
+        '200': { description: The principal, without its secret. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [service-principals]
+      operationId: revokeServicePrincipal
+      summary: Revoke a service principal
+      description: |
+        Stops new grants. Tokens already issued are stateless JWTs and remain
+        valid until exp (15 minutes); there is no introspection endpoint.
+      security:
+        - sessionCookie: []
+        - bearerToken: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        '200': { description: The revoked principal. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/accounts/{account_id}/service-principals/{service_principal_id}/secret-rotations:
+    parameters:
+      - $ref: '#/components/parameters/AccountId'
+      - name: service_principal_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [service-principals]
+      operationId: rotateServicePrincipalSecret
+      summary: Rotate a service principal secret
+      description: The new secret is returned once; the old one stops working at the next token request.
+      security:
+        - sessionCookie: []
+        - bearerToken: []
+      responses:
+        '201': { description: The principal and its new one-time secret. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /v1/accounts/{account_id}/api-keys:
     parameters:
@@ -6638,6 +6777,7 @@ components:
         - accounts:write
         - accounts:delete
         - oidc_clients:write
+        - service_principals:write
 
   parameters:
     AccountId:

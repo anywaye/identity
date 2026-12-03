@@ -27,25 +27,26 @@ type Check struct {
 }
 
 type options struct {
-	logger           *slog.Logger
-	readinessTimeout time.Duration
-	clk     clock.Clock
-	auth    Auth
-	tenancy Tenancy
-	deletion Deletion
-	apiKeyCaller APIKeyCaller
-	introspector Introspector
-	apiKeys     APIKeys
-	oidc        OIDC
-	oidcClients OIDCClients
-	mfa MFAManage
-	admin Admin
-	recovery Recovery
-	signup Signup
-	social Social
+	logger            *slog.Logger
+	readinessTimeout  time.Duration
+	clk               clock.Clock
+	auth              Auth
+	tenancy           Tenancy
+	deletion          Deletion
+	apiKeyCaller      APIKeyCaller
+	introspector      Introspector
+	apiKeys           APIKeys
+	oidc              OIDC
+	oidcClients       OIDCClients
+	servicePrincipals ServicePrincipals
+	mfa               MFAManage
+	admin             Admin
+	recovery          Recovery
+	signup            Signup
+	social            Social
 
-	agents        Agents
-	applications  Applications
+	agents       Agents
+	applications Applications
 
 	rateLimiter *ratelimit.Limiter
 
@@ -112,7 +113,7 @@ func New(checks []Check, opts ...Option) http.Handler {
 	o := options{
 		logger:           slog.New(slog.DiscardHandler),
 		readinessTimeout: DefaultReadinessTimeout,
-		clk: clock.System{},
+		clk:              clock.System{},
 	}
 	for _, opt := range opts {
 		opt(&o)

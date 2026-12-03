@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"net/http"
 	"net/url"
@@ -16,20 +15,21 @@ import (
 
 func walkOptions() options {
 	return options{
-		auth:         newFakeAuth(),
-		deletion:     newFakeDeletion(),
-		tenancy:      newFakeTenancy(),
-		oidcClients:  newFakeOIDCClients(),
-		oidc:         newFakeOIDC(),
-		apiKeys:      newFakeAPIKeys(),
-		mfa:          newFakeMFAManage(),
-		introspector: newFakeIntrospector(),
-		admin:        newFakeAdmin(),
-		recovery:     newFakeRecovery(),
-		social: newFakeSocial(),
-		signup: newFakeSignup(),
-		agents:        newFakeAgents(),
-		applications:  newFakeApplications(),
+		auth:              newFakeAuth(),
+		deletion:          newFakeDeletion(),
+		tenancy:           newFakeTenancy(),
+		oidcClients:       newFakeOIDCClients(),
+		servicePrincipals: newFakeServicePrincipals(),
+		oidc:              newFakeOIDC(),
+		apiKeys:           newFakeAPIKeys(),
+		mfa:               newFakeMFAManage(),
+		introspector:      newFakeIntrospector(),
+		admin:             newFakeAdmin(),
+		recovery:          newFakeRecovery(),
+		social:            newFakeSocial(),
+		signup:            newFakeSignup(),
+		agents:            newFakeAgents(),
+		applications:      newFakeApplications(),
 	}
 }
 

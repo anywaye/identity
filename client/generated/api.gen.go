@@ -2556,6 +2556,21 @@ type ListAccountAuditLogParams struct {
 	Before *string `form:"before,omitempty" json:"before,omitempty"`
 }
 
+// CreateServicePrincipalJSONBody defines parameters for CreateServicePrincipal.
+type CreateServicePrincipalJSONBody struct {
+	Audiences []string `json:"audiences"`
+	Name      string   `json:"name"`
+	Scopes    []string `json:"scopes"`
+
+	// TTLSeconds Defaults to 90 days; maximum 365 days
+	TTLSeconds *int `json:"ttl_seconds,omitempty"`
+}
+
+// RevokeServicePrincipalJSONBody defines parameters for RevokeServicePrincipal.
+type RevokeServicePrincipalJSONBody struct {
+	Reason *string `json:"reason,omitempty"`
+}
+
 // StartSocialLoginParamsProvider defines parameters for StartSocialLogin.
 type StartSocialLoginParamsProvider string
 
@@ -2653,6 +2668,12 @@ type RegisterOIDCClientJSONRequestBody = RegisterOIDCClientRequest
 
 // TransferAccountOwnershipJSONRequestBody defines body for TransferAccountOwnership for application/json ContentType.
 type TransferAccountOwnershipJSONRequestBody = TransferOwnershipRequest
+
+// CreateServicePrincipalJSONRequestBody defines body for CreateServicePrincipal for application/json ContentType.
+type CreateServicePrincipalJSONRequestBody CreateServicePrincipalJSONBody
+
+// RevokeServicePrincipalJSONRequestBody defines body for RevokeServicePrincipal for application/json ContentType.
+type RevokeServicePrincipalJSONRequestBody RevokeServicePrincipalJSONBody
 
 // RegisterAgentJSONRequestBody defines body for RegisterAgent for application/json ContentType.
 type RegisterAgentJSONRequestBody = RegisterAgentRequest
@@ -3878,7 +3899,7 @@ type ClientInterface interface {
 	// `scopes` is intersected with what this provider implements
 	// (`openid email profile accounts`) and must include `openid`. `grant_types`
 	// must be `authorization_code`: this service issues no refresh token, has
-	// no service identity for client credentials, and has no consent screen for
+	// service identities use client_credentials instead (see service-principals), and has no consent screen for
 	// an implicit flow, so registering any of them is refused at 422 with the
 	// field named rather than discovered at 3am.
 	//
@@ -3913,7 +3934,7 @@ type ClientInterface interface {
 	// `scopes` is intersected with what this provider implements
 	// (`openid email profile accounts`) and must include `openid`. `grant_types`
 	// must be `authorization_code`: this service issues no refresh token, has
-	// no service identity for client credentials, and has no consent screen for
+	// service identities use client_credentials instead (see service-principals), and has no consent screen for
 	// an implicit flow, so registering any of them is refused at 422 with the
 	// field named rather than discovered at 3am.
 	//
@@ -4083,6 +4104,65 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/accounts/{account_id}/ownership-transfers (the `TransferAccountOwnership` operationId).
 	TransferAccountOwnership(ctx context.Context, accountID AccountID, body TransferAccountOwnershipJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListServicePrincipals List the account's service principals
+	//
+	// Corresponds with GET /v1/accounts/{account_id}/service-principals (the `ListServicePrincipals` operationId).
+	ListServicePrincipals(ctx context.Context, accountID AccountID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateServicePrincipalWithBody Create a service principal
+	//
+	// Creates an account-owned machine identity and returns its client_secret
+	// once. Only a digest of the secret is stored. The scopes must be
+	// tunnels:write and the audience must be boax.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/accounts/{account_id}/service-principals (the `CreateServicePrincipal` operationId).
+	CreateServicePrincipalWithBody(ctx context.Context, accountID AccountID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateServicePrincipal Create a service principal
+	//
+	// Creates an account-owned machine identity and returns its client_secret
+	// once. Only a digest of the secret is stored. The scopes must be
+	// tunnels:write and the audience must be boax.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/accounts/{account_id}/service-principals (the `CreateServicePrincipal` operationId).
+	CreateServicePrincipal(ctx context.Context, accountID AccountID, body CreateServicePrincipalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeServicePrincipalWithBody Revoke a service principal
+	//
+	// Stops new grants. Tokens already issued are stateless JWTs and remain
+	// valid until exp (15 minutes); there is no introspection endpoint.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with DELETE /v1/accounts/{account_id}/service-principals/{service_principal_id} (the `RevokeServicePrincipal` operationId).
+	RevokeServicePrincipalWithBody(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeServicePrincipal Revoke a service principal
+	//
+	// Stops new grants. Tokens already issued are stateless JWTs and remain
+	// valid until exp (15 minutes); there is no introspection endpoint.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with DELETE /v1/accounts/{account_id}/service-principals/{service_principal_id} (the `RevokeServicePrincipal` operationId).
+	RevokeServicePrincipal(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, body RevokeServicePrincipalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetServicePrincipal Get one service principal
+	//
+	// Corresponds with GET /v1/accounts/{account_id}/service-principals/{service_principal_id} (the `GetServicePrincipal` operationId).
+	GetServicePrincipal(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RotateServicePrincipalSecret Rotate a service principal secret
+	//
+	// The new secret is returned once; the old one stops working at the next token request.
+	//
+	// Corresponds with POST /v1/accounts/{account_id}/service-principals/{service_principal_id}/secret-rotations (the `RotateServicePrincipalSecret` operationId).
+	RotateServicePrincipalSecret(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RegisterAgentWithBody Register an unclaimed agent
 	//
@@ -7731,7 +7811,7 @@ func (c *Client) ListOIDCClients(ctx context.Context, accountID AccountID, reqEd
 // `scopes` is intersected with what this provider implements
 // (`openid email profile accounts`) and must include `openid`. `grant_types`
 // must be `authorization_code`: this service issues no refresh token, has
-// no service identity for client credentials, and has no consent screen for
+// service identities use client_credentials instead (see service-principals), and has no consent screen for
 // an implicit flow, so registering any of them is refused at 422 with the
 // field named rather than discovered at 3am.
 //
@@ -7776,7 +7856,7 @@ func (c *Client) RegisterOIDCClientWithBody(ctx context.Context, accountID Accou
 // `scopes` is intersected with what this provider implements
 // (`openid email profile accounts`) and must include `openid`. `grant_types`
 // must be `authorization_code`: this service issues no refresh token, has
-// no service identity for client credentials, and has no consent screen for
+// service identities use client_credentials instead (see service-principals), and has no consent screen for
 // an implicit flow, so registering any of them is refused at 422 with the
 // field named rather than discovered at 3am.
 //
@@ -7987,6 +8067,135 @@ func (c *Client) TransferAccountOwnershipWithBody(ctx context.Context, accountID
 // Corresponds with POST /v1/accounts/{account_id}/ownership-transfers (the `TransferAccountOwnership` operationId).
 func (c *Client) TransferAccountOwnership(ctx context.Context, accountID AccountID, body TransferAccountOwnershipJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewTransferAccountOwnershipRequest(c.Server, accountID, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListServicePrincipals List the account's service principals
+//
+// Corresponds with GET /v1/accounts/{account_id}/service-principals (the `ListServicePrincipals` operationId).
+func (c *Client) ListServicePrincipals(ctx context.Context, accountID AccountID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListServicePrincipalsRequest(c.Server, accountID)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateServicePrincipalWithBody Create a service principal
+//
+// Creates an account-owned machine identity and returns its client_secret
+// once. Only a digest of the secret is stored. The scopes must be
+// tunnels:write and the audience must be boax.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/accounts/{account_id}/service-principals (the `CreateServicePrincipal` operationId).
+func (c *Client) CreateServicePrincipalWithBody(ctx context.Context, accountID AccountID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateServicePrincipalRequestWithBody(c.Server, accountID, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateServicePrincipal Create a service principal
+//
+// Creates an account-owned machine identity and returns its client_secret
+// once. Only a digest of the secret is stored. The scopes must be
+// tunnels:write and the audience must be boax.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/accounts/{account_id}/service-principals (the `CreateServicePrincipal` operationId).
+func (c *Client) CreateServicePrincipal(ctx context.Context, accountID AccountID, body CreateServicePrincipalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateServicePrincipalRequest(c.Server, accountID, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeServicePrincipalWithBody Revoke a service principal
+//
+// Stops new grants. Tokens already issued are stateless JWTs and remain
+// valid until exp (15 minutes); there is no introspection endpoint.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with DELETE /v1/accounts/{account_id}/service-principals/{service_principal_id} (the `RevokeServicePrincipal` operationId).
+func (c *Client) RevokeServicePrincipalWithBody(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeServicePrincipalRequestWithBody(c.Server, accountID, servicePrincipalID, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeServicePrincipal Revoke a service principal
+//
+// Stops new grants. Tokens already issued are stateless JWTs and remain
+// valid until exp (15 minutes); there is no introspection endpoint.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with DELETE /v1/accounts/{account_id}/service-principals/{service_principal_id} (the `RevokeServicePrincipal` operationId).
+func (c *Client) RevokeServicePrincipal(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, body RevokeServicePrincipalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeServicePrincipalRequest(c.Server, accountID, servicePrincipalID, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetServicePrincipal Get one service principal
+//
+// Corresponds with GET /v1/accounts/{account_id}/service-principals/{service_principal_id} (the `GetServicePrincipal` operationId).
+func (c *Client) GetServicePrincipal(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetServicePrincipalRequest(c.Server, accountID, servicePrincipalID)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RotateServicePrincipalSecret Rotate a service principal secret
+//
+// The new secret is returned once; the old one stops working at the next token request.
+//
+// Corresponds with POST /v1/accounts/{account_id}/service-principals/{service_principal_id}/secret-rotations (the `RotateServicePrincipalSecret` operationId).
+func (c *Client) RotateServicePrincipalSecret(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRotateServicePrincipalSecretRequest(c.Server, accountID, servicePrincipalID)
 	if err != nil {
 		return nil, err
 	}
@@ -12096,6 +12305,223 @@ func NewTransferAccountOwnershipRequestWithBody(server string, accountID Account
 	return req, nil
 }
 
+// NewListServicePrincipalsRequest constructs an http.Request for the ListServicePrincipals method
+func NewListServicePrincipalsRequest(server string, accountID AccountID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "account_id", accountID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/accounts/%s/service-principals", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateServicePrincipalRequest calls the generic CreateServicePrincipal builder with application/json body
+func NewCreateServicePrincipalRequest(server string, accountID AccountID, body CreateServicePrincipalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateServicePrincipalRequestWithBody(server, accountID, "application/json", bodyReader)
+}
+
+// NewCreateServicePrincipalRequestWithBody constructs an http.Request for the CreateServicePrincipal method, with any body, and a specified content type
+func NewCreateServicePrincipalRequestWithBody(server string, accountID AccountID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "account_id", accountID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/accounts/%s/service-principals", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRevokeServicePrincipalRequest calls the generic RevokeServicePrincipal builder with application/json body
+func NewRevokeServicePrincipalRequest(server string, accountID AccountID, servicePrincipalID openapi_types.UUID, body RevokeServicePrincipalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRevokeServicePrincipalRequestWithBody(server, accountID, servicePrincipalID, "application/json", bodyReader)
+}
+
+// NewRevokeServicePrincipalRequestWithBody constructs an http.Request for the RevokeServicePrincipal method, with any body, and a specified content type
+func NewRevokeServicePrincipalRequestWithBody(server string, accountID AccountID, servicePrincipalID openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "account_id", accountID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "service_principal_id", servicePrincipalID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/accounts/%s/service-principals/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetServicePrincipalRequest constructs an http.Request for the GetServicePrincipal method
+func NewGetServicePrincipalRequest(server string, accountID AccountID, servicePrincipalID openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "account_id", accountID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "service_principal_id", servicePrincipalID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/accounts/%s/service-principals/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRotateServicePrincipalSecretRequest constructs an http.Request for the RotateServicePrincipalSecret method
+func NewRotateServicePrincipalSecretRequest(server string, accountID AccountID, servicePrincipalID openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "account_id", accountID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "service_principal_id", servicePrincipalID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/accounts/%s/service-principals/%s/secret-rotations", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewRegisterAgentRequest calls the generic RegisterAgent builder with application/json body
 func NewRegisterAgentRequest(server string, body RegisterAgentJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -15088,7 +15514,7 @@ type ClientWithResponsesInterface interface {
 	// `scopes` is intersected with what this provider implements
 	// (`openid email profile accounts`) and must include `openid`. `grant_types`
 	// must be `authorization_code`: this service issues no refresh token, has
-	// no service identity for client credentials, and has no consent screen for
+	// service identities use client_credentials instead (see service-principals), and has no consent screen for
 	// an implicit flow, so registering any of them is refused at 422 with the
 	// field named rather than discovered at 3am.
 	//
@@ -15123,7 +15549,7 @@ type ClientWithResponsesInterface interface {
 	// `scopes` is intersected with what this provider implements
 	// (`openid email profile accounts`) and must include `openid`. `grant_types`
 	// must be `authorization_code`: this service issues no refresh token, has
-	// no service identity for client credentials, and has no consent screen for
+	// service identities use client_credentials instead (see service-principals), and has no consent screen for
 	// an implicit flow, so registering any of them is refused at 422 with the
 	// field named rather than discovered at 3am.
 	//
@@ -15297,6 +15723,71 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/accounts/{account_id}/ownership-transfers (the `TransferAccountOwnership` operationId).
 	TransferAccountOwnershipWithResponse(ctx context.Context, accountID AccountID, body TransferAccountOwnershipJSONRequestBody, reqEditors ...RequestEditorFn) (*TransferAccountOwnershipResponse, error)
+
+	// ListServicePrincipalsWithResponse List the account's service principals
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/accounts/{account_id}/service-principals (the `ListServicePrincipals` operationId).
+	ListServicePrincipalsWithResponse(ctx context.Context, accountID AccountID, reqEditors ...RequestEditorFn) (*ListServicePrincipalsResponse, error)
+
+	// CreateServicePrincipalWithBodyWithResponse Create a service principal
+	//
+	// Creates an account-owned machine identity and returns its client_secret
+	// once. Only a digest of the secret is stored. The scopes must be
+	// tunnels:write and the audience must be boax.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/accounts/{account_id}/service-principals (the `CreateServicePrincipal` operationId).
+	CreateServicePrincipalWithBodyWithResponse(ctx context.Context, accountID AccountID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateServicePrincipalResponse, error)
+
+	// CreateServicePrincipalWithResponse Create a service principal
+	//
+	// Creates an account-owned machine identity and returns its client_secret
+	// once. Only a digest of the secret is stored. The scopes must be
+	// tunnels:write and the audience must be boax.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/accounts/{account_id}/service-principals (the `CreateServicePrincipal` operationId).
+	CreateServicePrincipalWithResponse(ctx context.Context, accountID AccountID, body CreateServicePrincipalJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateServicePrincipalResponse, error)
+
+	// RevokeServicePrincipalWithBodyWithResponse Revoke a service principal
+	//
+	// Stops new grants. Tokens already issued are stateless JWTs and remain
+	// valid until exp (15 minutes); there is no introspection endpoint.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/accounts/{account_id}/service-principals/{service_principal_id} (the `RevokeServicePrincipal` operationId).
+	RevokeServicePrincipalWithBodyWithResponse(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevokeServicePrincipalResponse, error)
+
+	// RevokeServicePrincipalWithResponse Revoke a service principal
+	//
+	// Stops new grants. Tokens already issued are stateless JWTs and remain
+	// valid until exp (15 minutes); there is no introspection endpoint.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/accounts/{account_id}/service-principals/{service_principal_id} (the `RevokeServicePrincipal` operationId).
+	RevokeServicePrincipalWithResponse(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, body RevokeServicePrincipalJSONRequestBody, reqEditors ...RequestEditorFn) (*RevokeServicePrincipalResponse, error)
+
+	// GetServicePrincipalWithResponse Get one service principal
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/accounts/{account_id}/service-principals/{service_principal_id} (the `GetServicePrincipal` operationId).
+	GetServicePrincipalWithResponse(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetServicePrincipalResponse, error)
+
+	// RotateServicePrincipalSecretWithResponse Rotate a service principal secret
+	//
+	// The new secret is returned once; the old one stops working at the next token request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/accounts/{account_id}/service-principals/{service_principal_id}/secret-rotations (the `RotateServicePrincipalSecret` operationId).
+	RotateServicePrincipalSecretWithResponse(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, reqEditors ...RequestEditorFn) (*RotateServicePrincipalSecretResponse, error)
 
 	// RegisterAgentWithBodyWithResponse Register an unclaimed agent
 	//
@@ -20438,6 +20929,380 @@ func (r TransferAccountOwnershipResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r TransferAccountOwnershipResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListServicePrincipalsResponse401Headers the declared response headers of an HTTP 401 response for ListServicePrincipals
+type ListServicePrincipalsResponse401Headers struct {
+	XTraceID string
+}
+
+// ListServicePrincipalsResponse403Headers the declared response headers of an HTTP 403 response for ListServicePrincipals
+type ListServicePrincipalsResponse403Headers struct {
+	XTraceID string
+}
+
+type ListServicePrincipalsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]struct {
+		Audiences *[]string           `json:"audiences,omitempty"`
+		ClientID  *string             `json:"client_id,omitempty"`
+		CreatedAt *time.Time          `json:"created_at,omitempty"`
+		ExpiresAt *time.Time          `json:"expires_at,omitempty"`
+		ID        *openapi_types.UUID `json:"id,omitempty"`
+		Name      *string             `json:"name,omitempty"`
+		RevokedAt *time.Time          `json:"revoked_at,omitempty"`
+		Scopes    *[]string           `json:"scopes,omitempty"`
+	}
+	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationProblemJSON401 *Unauthenticated
+	// ApplicationProblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationProblemJSON403 *Forbidden
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *ListServicePrincipalsResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *ListServicePrincipalsResponse403Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListServicePrincipalsResponse) GetJSON200() *[]struct {
+	Audiences *[]string           `json:"audiences,omitempty"`
+	ClientID  *string             `json:"client_id,omitempty"`
+	CreatedAt *time.Time          `json:"created_at,omitempty"`
+	ExpiresAt *time.Time          `json:"expires_at,omitempty"`
+	ID        *openapi_types.UUID `json:"id,omitempty"`
+	Name      *string             `json:"name,omitempty"`
+	RevokedAt *time.Time          `json:"revoked_at,omitempty"`
+	Scopes    *[]string           `json:"scopes,omitempty"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationProblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListServicePrincipalsResponse) GetApplicationProblemJSON401() *Unauthenticated {
+	return r.ApplicationProblemJSON401
+}
+
+// GetApplicationProblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListServicePrincipalsResponse) GetApplicationProblemJSON403() *Forbidden {
+	return r.ApplicationProblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r ListServicePrincipalsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListServicePrincipalsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListServicePrincipalsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListServicePrincipalsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// CreateServicePrincipalResponse401Headers the declared response headers of an HTTP 401 response for CreateServicePrincipal
+type CreateServicePrincipalResponse401Headers struct {
+	XTraceID string
+}
+
+// CreateServicePrincipalResponse403Headers the declared response headers of an HTTP 403 response for CreateServicePrincipal
+type CreateServicePrincipalResponse403Headers struct {
+	XTraceID string
+}
+
+// CreateServicePrincipalResponse422Headers the declared response headers of an HTTP 422 response for CreateServicePrincipal
+type CreateServicePrincipalResponse422Headers struct {
+	XTraceID string
+}
+
+type CreateServicePrincipalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *struct {
+		Audiences    *[]string           `json:"audiences,omitempty"`
+		ClientID     *string             `json:"client_id,omitempty"`
+		ClientSecret *string             `json:"client_secret,omitempty"`
+		CreatedAt    *time.Time          `json:"created_at,omitempty"`
+		ExpiresAt    *time.Time          `json:"expires_at,omitempty"`
+		ID           *openapi_types.UUID `json:"id,omitempty"`
+		Name         *string             `json:"name,omitempty"`
+		Scopes       *[]string           `json:"scopes,omitempty"`
+	}
+	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationProblemJSON401 *Unauthenticated
+	// ApplicationProblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationProblemJSON403 *Forbidden
+	// ApplicationProblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationProblemJSON422 *ValidationFailed
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *CreateServicePrincipalResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *CreateServicePrincipalResponse403Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *CreateServicePrincipalResponse422Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateServicePrincipalResponse) GetJSON201() *struct {
+	Audiences    *[]string           `json:"audiences,omitempty"`
+	ClientID     *string             `json:"client_id,omitempty"`
+	ClientSecret *string             `json:"client_secret,omitempty"`
+	CreatedAt    *time.Time          `json:"created_at,omitempty"`
+	ExpiresAt    *time.Time          `json:"expires_at,omitempty"`
+	ID           *openapi_types.UUID `json:"id,omitempty"`
+	Name         *string             `json:"name,omitempty"`
+	Scopes       *[]string           `json:"scopes,omitempty"`
+} {
+	return r.JSON201
+}
+
+// GetApplicationProblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r CreateServicePrincipalResponse) GetApplicationProblemJSON401() *Unauthenticated {
+	return r.ApplicationProblemJSON401
+}
+
+// GetApplicationProblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateServicePrincipalResponse) GetApplicationProblemJSON403() *Forbidden {
+	return r.ApplicationProblemJSON403
+}
+
+// GetApplicationProblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateServicePrincipalResponse) GetApplicationProblemJSON422() *ValidationFailed {
+	return r.ApplicationProblemJSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateServicePrincipalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateServicePrincipalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateServicePrincipalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateServicePrincipalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// RevokeServicePrincipalResponse401Headers the declared response headers of an HTTP 401 response for RevokeServicePrincipal
+type RevokeServicePrincipalResponse401Headers struct {
+	XTraceID string
+}
+
+// RevokeServicePrincipalResponse404Headers the declared response headers of an HTTP 404 response for RevokeServicePrincipal
+type RevokeServicePrincipalResponse404Headers struct {
+	XTraceID string
+}
+
+type RevokeServicePrincipalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationProblemJSON401 *Unauthenticated
+	// ApplicationProblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationProblemJSON404 *NotFound
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *RevokeServicePrincipalResponse401Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *RevokeServicePrincipalResponse404Headers
+}
+
+// GetApplicationProblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RevokeServicePrincipalResponse) GetApplicationProblemJSON401() *Unauthenticated {
+	return r.ApplicationProblemJSON401
+}
+
+// GetApplicationProblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RevokeServicePrincipalResponse) GetApplicationProblemJSON404() *NotFound {
+	return r.ApplicationProblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeServicePrincipalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeServicePrincipalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeServicePrincipalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeServicePrincipalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetServicePrincipalResponse401Headers the declared response headers of an HTTP 401 response for GetServicePrincipal
+type GetServicePrincipalResponse401Headers struct {
+	XTraceID string
+}
+
+// GetServicePrincipalResponse404Headers the declared response headers of an HTTP 404 response for GetServicePrincipal
+type GetServicePrincipalResponse404Headers struct {
+	XTraceID string
+}
+
+type GetServicePrincipalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationProblemJSON401 *Unauthenticated
+	// ApplicationProblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationProblemJSON404 *NotFound
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *GetServicePrincipalResponse401Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *GetServicePrincipalResponse404Headers
+}
+
+// GetApplicationProblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetServicePrincipalResponse) GetApplicationProblemJSON401() *Unauthenticated {
+	return r.ApplicationProblemJSON401
+}
+
+// GetApplicationProblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetServicePrincipalResponse) GetApplicationProblemJSON404() *NotFound {
+	return r.ApplicationProblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetServicePrincipalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetServicePrincipalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetServicePrincipalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetServicePrincipalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// RotateServicePrincipalSecretResponse401Headers the declared response headers of an HTTP 401 response for RotateServicePrincipalSecret
+type RotateServicePrincipalSecretResponse401Headers struct {
+	XTraceID string
+}
+
+// RotateServicePrincipalSecretResponse404Headers the declared response headers of an HTTP 404 response for RotateServicePrincipalSecret
+type RotateServicePrincipalSecretResponse404Headers struct {
+	XTraceID string
+}
+
+type RotateServicePrincipalSecretResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationProblemJSON401 *Unauthenticated
+	// ApplicationProblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationProblemJSON404 *NotFound
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *RotateServicePrincipalSecretResponse401Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *RotateServicePrincipalSecretResponse404Headers
+}
+
+// GetApplicationProblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RotateServicePrincipalSecretResponse) GetApplicationProblemJSON401() *Unauthenticated {
+	return r.ApplicationProblemJSON401
+}
+
+// GetApplicationProblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RotateServicePrincipalSecretResponse) GetApplicationProblemJSON404() *NotFound {
+	return r.ApplicationProblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r RotateServicePrincipalSecretResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RotateServicePrincipalSecretResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RotateServicePrincipalSecretResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RotateServicePrincipalSecretResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -27192,7 +28057,7 @@ func (c *ClientWithResponses) ListOIDCClientsWithResponse(ctx context.Context, a
 // `scopes` is intersected with what this provider implements
 // (`openid email profile accounts`) and must include `openid`. `grant_types`
 // must be `authorization_code`: this service issues no refresh token, has
-// no service identity for client credentials, and has no consent screen for
+// service identities use client_credentials instead (see service-principals), and has no consent screen for
 // an implicit flow, so registering any of them is refused at 422 with the
 // field named rather than discovered at 3am.
 //
@@ -27233,7 +28098,7 @@ func (c *ClientWithResponses) RegisterOIDCClientWithBodyWithResponse(ctx context
 // `scopes` is intersected with what this provider implements
 // (`openid email profile accounts`) and must include `openid`. `grant_types`
 // must be `authorization_code`: this service issues no refresh token, has
-// no service identity for client credentials, and has no consent screen for
+// service identities use client_credentials instead (see service-principals), and has no consent screen for
 // an implicit flow, so registering any of them is refused at 422 with the
 // field named rather than discovered at 3am.
 //
@@ -27436,6 +28301,113 @@ func (c *ClientWithResponses) TransferAccountOwnershipWithResponse(ctx context.C
 		return nil, err
 	}
 	return ParseTransferAccountOwnershipResponse(rsp)
+}
+
+// ListServicePrincipalsWithResponse List the account's service principals
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/accounts/{account_id}/service-principals (the `ListServicePrincipals` operationId).
+func (c *ClientWithResponses) ListServicePrincipalsWithResponse(ctx context.Context, accountID AccountID, reqEditors ...RequestEditorFn) (*ListServicePrincipalsResponse, error) {
+	rsp, err := c.ListServicePrincipals(ctx, accountID, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListServicePrincipalsResponse(rsp)
+}
+
+// CreateServicePrincipalWithBodyWithResponse Create a service principal
+//
+// Creates an account-owned machine identity and returns its client_secret
+// once. Only a digest of the secret is stored. The scopes must be
+// tunnels:write and the audience must be boax.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/accounts/{account_id}/service-principals (the `CreateServicePrincipal` operationId).
+func (c *ClientWithResponses) CreateServicePrincipalWithBodyWithResponse(ctx context.Context, accountID AccountID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateServicePrincipalResponse, error) {
+	rsp, err := c.CreateServicePrincipalWithBody(ctx, accountID, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateServicePrincipalResponse(rsp)
+}
+
+// CreateServicePrincipalWithResponse Create a service principal
+//
+// Creates an account-owned machine identity and returns its client_secret
+// once. Only a digest of the secret is stored. The scopes must be
+// tunnels:write and the audience must be boax.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/accounts/{account_id}/service-principals (the `CreateServicePrincipal` operationId).
+func (c *ClientWithResponses) CreateServicePrincipalWithResponse(ctx context.Context, accountID AccountID, body CreateServicePrincipalJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateServicePrincipalResponse, error) {
+	rsp, err := c.CreateServicePrincipal(ctx, accountID, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateServicePrincipalResponse(rsp)
+}
+
+// RevokeServicePrincipalWithBodyWithResponse Revoke a service principal
+//
+// Stops new grants. Tokens already issued are stateless JWTs and remain
+// valid until exp (15 minutes); there is no introspection endpoint.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/accounts/{account_id}/service-principals/{service_principal_id} (the `RevokeServicePrincipal` operationId).
+func (c *ClientWithResponses) RevokeServicePrincipalWithBodyWithResponse(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RevokeServicePrincipalResponse, error) {
+	rsp, err := c.RevokeServicePrincipalWithBody(ctx, accountID, servicePrincipalID, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeServicePrincipalResponse(rsp)
+}
+
+// RevokeServicePrincipalWithResponse Revoke a service principal
+//
+// Stops new grants. Tokens already issued are stateless JWTs and remain
+// valid until exp (15 minutes); there is no introspection endpoint.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/accounts/{account_id}/service-principals/{service_principal_id} (the `RevokeServicePrincipal` operationId).
+func (c *ClientWithResponses) RevokeServicePrincipalWithResponse(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, body RevokeServicePrincipalJSONRequestBody, reqEditors ...RequestEditorFn) (*RevokeServicePrincipalResponse, error) {
+	rsp, err := c.RevokeServicePrincipal(ctx, accountID, servicePrincipalID, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeServicePrincipalResponse(rsp)
+}
+
+// GetServicePrincipalWithResponse Get one service principal
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/accounts/{account_id}/service-principals/{service_principal_id} (the `GetServicePrincipal` operationId).
+func (c *ClientWithResponses) GetServicePrincipalWithResponse(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetServicePrincipalResponse, error) {
+	rsp, err := c.GetServicePrincipal(ctx, accountID, servicePrincipalID, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetServicePrincipalResponse(rsp)
+}
+
+// RotateServicePrincipalSecretWithResponse Rotate a service principal secret
+//
+// The new secret is returned once; the old one stops working at the next token request.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/accounts/{account_id}/service-principals/{service_principal_id}/secret-rotations (the `RotateServicePrincipalSecret` operationId).
+func (c *ClientWithResponses) RotateServicePrincipalSecretWithResponse(ctx context.Context, accountID AccountID, servicePrincipalID openapi_types.UUID, reqEditors ...RequestEditorFn) (*RotateServicePrincipalSecretResponse, error) {
+	rsp, err := c.RotateServicePrincipalSecret(ctx, accountID, servicePrincipalID, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRotateServicePrincipalSecretResponse(rsp)
 }
 
 // RegisterAgentWithBodyWithResponse Register an unclaimed agent
@@ -33172,6 +34144,344 @@ func ParseTransferAccountOwnershipResponse(rsp *http.Response) (*TransferAccount
 			headers.XTraceID = value
 		}
 		response.Headers500 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListServicePrincipalsResponse parses an HTTP response from a ListServicePrincipalsWithResponse call
+func ParseListServicePrincipalsResponse(rsp *http.Response) (*ListServicePrincipalsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListServicePrincipalsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []struct {
+			Audiences *[]string           `json:"audiences,omitempty"`
+			ClientID  *string             `json:"client_id,omitempty"`
+			CreatedAt *time.Time          `json:"created_at,omitempty"`
+			ExpiresAt *time.Time          `json:"expires_at,omitempty"`
+			ID        *openapi_types.UUID `json:"id,omitempty"`
+			Name      *string             `json:"name,omitempty"`
+			RevokedAt *time.Time          `json:"revoked_at,omitempty"`
+			Scopes    *[]string           `json:"scopes,omitempty"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON403 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 401:
+		var headers ListServicePrincipalsResponse401Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 403:
+		var headers ListServicePrincipalsResponse403Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers403 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseCreateServicePrincipalResponse parses an HTTP response from a CreateServicePrincipalWithResponse call
+func ParseCreateServicePrincipalResponse(rsp *http.Response) (*CreateServicePrincipalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateServicePrincipalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest struct {
+			Audiences    *[]string           `json:"audiences,omitempty"`
+			ClientID     *string             `json:"client_id,omitempty"`
+			ClientSecret *string             `json:"client_secret,omitempty"`
+			CreatedAt    *time.Time          `json:"created_at,omitempty"`
+			ExpiresAt    *time.Time          `json:"expires_at,omitempty"`
+			ID           *openapi_types.UUID `json:"id,omitempty"`
+			Name         *string             `json:"name,omitempty"`
+			Scopes       *[]string           `json:"scopes,omitempty"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationFailed
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON422 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 401:
+		var headers CreateServicePrincipalResponse401Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 403:
+		var headers CreateServicePrincipalResponse403Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers403 = &headers
+	case rsp.StatusCode == 422:
+		var headers CreateServicePrincipalResponse422Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers422 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRevokeServicePrincipalResponse parses an HTTP response from a RevokeServicePrincipalWithResponse call
+func ParseRevokeServicePrincipalResponse(rsp *http.Response) (*RevokeServicePrincipalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeServicePrincipalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON404 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 401:
+		var headers RevokeServicePrincipalResponse401Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 404:
+		var headers RevokeServicePrincipalResponse404Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers404 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetServicePrincipalResponse parses an HTTP response from a GetServicePrincipalWithResponse call
+func ParseGetServicePrincipalResponse(rsp *http.Response) (*GetServicePrincipalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetServicePrincipalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON404 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 401:
+		var headers GetServicePrincipalResponse401Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 404:
+		var headers GetServicePrincipalResponse404Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers404 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseRotateServicePrincipalSecretResponse parses an HTTP response from a RotateServicePrincipalSecretWithResponse call
+func ParseRotateServicePrincipalSecretResponse(rsp *http.Response) (*RotateServicePrincipalSecretResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RotateServicePrincipalSecretResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON404 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 401:
+		var headers RotateServicePrincipalSecretResponse401Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 404:
+		var headers RotateServicePrincipalSecretResponse404Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers404 = &headers
 	}
 
 	return response, nil

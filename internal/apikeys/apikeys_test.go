@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-
 func TestTheWireFormatIsAFixedShape(t *testing.T) {
 	for i := range 32 {
 		token, digest, err := NewToken()
@@ -133,7 +132,6 @@ func TestDigestDistinguishesEveryCharacter(t *testing.T) {
 	}
 }
 
-
 func TestEveryScopeIsWiredToARoute(t *testing.T) {
 	want := map[string][]string{
 		ScopeAccountsRead: {
@@ -157,6 +155,13 @@ func TestEveryScopeIsWiredToARoute(t *testing.T) {
 			"GET /v1/accounts/{accountID}/oidc-clients",
 			"GET /v1/accounts/{accountID}/oidc-clients/{clientID}",
 			"DELETE /v1/accounts/{accountID}/oidc-clients/{clientID}",
+		},
+		ScopeServicePrincipalsWrite: {
+			"POST /v1/accounts/{accountID}/service-principals",
+			"GET /v1/accounts/{accountID}/service-principals",
+			"GET /v1/accounts/{accountID}/service-principals/{servicePrincipalID}",
+			"DELETE /v1/accounts/{accountID}/service-principals/{servicePrincipalID}",
+			"POST /v1/accounts/{accountID}/service-principals/{servicePrincipalID}/secret-rotations",
 		},
 		ScopeAuditLogRead: {
 			"GET /v1/accounts/{accountID}/admin/audit-log",
@@ -243,7 +248,7 @@ func TestValidateScopes(t *testing.T) {
 			want: []string{ScopeAccountsRead},
 		},
 		{
-			name: "empty is refused rather than defaulted",
+			name:    "empty is refused rather than defaulted",
 			give:    nil,
 			wantErr: &FieldError{Field: "scopes", Code: CodeRequired},
 		},
@@ -258,12 +263,12 @@ func TestValidateScopes(t *testing.T) {
 			wantErr: &FieldError{Field: "scopes", Code: CodeRequired},
 		},
 		{
-			name: "an unknown scope is refused, not dropped",
+			name:    "an unknown scope is refused, not dropped",
 			give:    []string{ScopeAccountsRead, "accounts:admin"},
 			wantErr: &FieldError{Field: "scopes", Code: CodeUnsupported},
 		},
 		{
-			name: "a prefix of a real scope is not a real scope",
+			name:    "a prefix of a real scope is not a real scope",
 			give:    []string{"accounts"},
 			wantErr: &FieldError{Field: "scopes", Code: CodeUnsupported},
 		},
@@ -334,7 +339,6 @@ func TestHasScopeIsNotAPrefixMatch(t *testing.T) {
 		}
 	}
 }
-
 
 func TestValidateName(t *testing.T) {
 	cases := []struct {
@@ -544,7 +548,6 @@ func TestDigestIsAFunctionOfTheWholeValue(t *testing.T) {
 		}
 	}
 }
-
 
 func durationPtr(d time.Duration) *time.Duration { return &d }
 

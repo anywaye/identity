@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"context"
 	"encoding/json"
@@ -19,7 +18,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 type fakeAdmin struct {
 	revokedOne   int
 	revokedMany  int
@@ -31,7 +29,7 @@ type fakeAdmin struct {
 	sawRevokeOne  bool
 	sawRevokeMany bool
 	sawList       bool
-	lastActor admin.Actor
+	lastActor     admin.Actor
 }
 
 func (f *fakeAdmin) RevokeInvitation(_ context.Context, in admin.RevokeInvitationInput) (int, error) {
@@ -66,15 +64,14 @@ var _ Admin = (*fakeAdmin)(nil)
 
 var errAuditFailure = errors.New("appending the audit record: injected failure")
 
-
 type adminFixture struct {
 	handler http.Handler
 	admin   *fakeAdmin
 
 	accountID id.UUID
 	memberID  id.UUID
-	token   string
-	session string
+	token     string
+	session   string
 }
 
 func newAdminFixture(t *testing.T, scopes ...string) *adminFixture {
@@ -164,7 +161,6 @@ func (f *adminFixture) revokeOnePath() string {
 func (f *adminFixture) revokeAllPath() string {
 	return "/v1/accounts/" + f.accountID.String() + "/admin/invitation-revocations"
 }
-
 
 func TestTheAdminRoutesAnswer(t *testing.T) {
 	t.Parallel()
@@ -262,7 +258,6 @@ func TestTheAdminRoutesAnswer(t *testing.T) {
 	})
 }
 
-
 func TestNoAdminRouteIsReachableWithASessionAlone(t *testing.T) {
 	t.Parallel()
 
@@ -327,7 +322,6 @@ func TestTheSessionRefusalIsSpecificEnoughToActOn(t *testing.T) {
 		}
 	}
 }
-
 
 func TestATokenWithNoAccountIsRefused(t *testing.T) {
 	t.Parallel()
@@ -404,7 +398,6 @@ func TestATokenWithNoAccountIsRefused(t *testing.T) {
 	}
 }
 
-
 func TestAFailedAuditWriteIsAFiveHundred(t *testing.T) {
 	t.Parallel()
 
@@ -443,18 +436,18 @@ func TestAFailedAuditWriteIsAFiveHundred(t *testing.T) {
 	})
 }
 
-
 func TestTheAuditTrailIsNotWritableThroughThisAPI(t *testing.T) {
 	t.Parallel()
 
 	const auditPrefix = "/v1/accounts/{accountID}/admin/audit-log"
 
 	mux := newMux(nil, options{
-		auth:        newFakeAuth(),
-		tenancy:     newFakeTenancy(),
-		apiKeys:     newFakeAPIKeys(),
-		oidcClients: newFakeOIDCClients(),
-		admin:       &fakeAdmin{},
+		auth:              newFakeAuth(),
+		tenancy:           newFakeTenancy(),
+		apiKeys:           newFakeAPIKeys(),
+		oidcClients:       newFakeOIDCClients(),
+		servicePrincipals: newFakeServicePrincipals(),
+		admin:             &fakeAdmin{},
 	})
 
 	var found []string
@@ -481,11 +474,12 @@ func TestTheAuditTrailIsNotWritableThroughThisAPI(t *testing.T) {
 		t.Parallel()
 
 		opts := options{
-			auth:        newFakeAuth(),
-			tenancy:     newFakeTenancy(),
-			apiKeys:     newFakeAPIKeys(),
-			admin:       &fakeAdmin{},
-			oidcClients: newFakeOIDCClients(),
+			auth:              newFakeAuth(),
+			tenancy:           newFakeTenancy(),
+			apiKeys:           newFakeAPIKeys(),
+			admin:             &fakeAdmin{},
+			oidcClients:       newFakeOIDCClients(),
+			servicePrincipals: newFakeServicePrincipals(),
 		}
 
 		injected := chi.NewRouter()
@@ -517,7 +511,6 @@ func TestTheAuditTrailIsNotWritableThroughThisAPI(t *testing.T) {
 		}
 	})
 }
-
 
 // TestTheAuditLogBoundsAreEnforced is R5 at the API, and each case is a value a
 // client can actually send.
@@ -785,7 +778,6 @@ func TestTheSingleRouteNeedsNoConfirmation(t *testing.T) {
 		})
 	}
 }
-
 
 func TestTheScopeTableIsTheWholeBoundary(t *testing.T) {
 	t.Parallel()

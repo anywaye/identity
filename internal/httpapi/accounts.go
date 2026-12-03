@@ -17,7 +17,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 const accountIDParam = "accountID"
 
 const userIDParam = "userID"
@@ -65,7 +64,7 @@ type accountScope struct {
 	Account accounts.Account
 	Role    accounts.Role
 	User    users.User
-	KeyID id.UUID
+	KeyID   id.UUID
 }
 
 type accountContextKey struct{}
@@ -97,6 +96,12 @@ var accountRouteScopes = map[string]string{
 	"GET /v1/accounts/{accountID}/oidc-clients":               apikeys.ScopeOIDCClientsWrite,
 	"GET /v1/accounts/{accountID}/oidc-clients/{clientID}":    apikeys.ScopeOIDCClientsWrite,
 	"DELETE /v1/accounts/{accountID}/oidc-clients/{clientID}": apikeys.ScopeOIDCClientsWrite,
+
+	"POST /v1/accounts/{accountID}/service-principals":                                       apikeys.ScopeServicePrincipalsWrite,
+	"GET /v1/accounts/{accountID}/service-principals":                                        apikeys.ScopeServicePrincipalsWrite,
+	"GET /v1/accounts/{accountID}/service-principals/{servicePrincipalID}":                   apikeys.ScopeServicePrincipalsWrite,
+	"DELETE /v1/accounts/{accountID}/service-principals/{servicePrincipalID}":                apikeys.ScopeServicePrincipalsWrite,
+	"POST /v1/accounts/{accountID}/service-principals/{servicePrincipalID}/secret-rotations": apikeys.ScopeServicePrincipalsWrite,
 
 	"GET /v1/accounts/{accountID}/admin/audit-log":                     apikeys.ScopeAuditLogRead,
 	"DELETE /v1/accounts/{accountID}/admin/invitations/{invitationID}": apikeys.ScopeAccountInvitationsWrite,
@@ -249,7 +254,6 @@ func userIDFrom(r *http.Request) (id.UUID, bool) {
 	return parsed, true
 }
 
-
 type accountResponse struct {
 	ID        string               `json:"id"`
 	Name      string               `json:"name"`
@@ -318,7 +322,6 @@ type ownershipTransferResponse struct {
 	PreviousOwner membershipResponse `json:"previous_owner"`
 }
 
-
 func (o options) registerTenancyRoutes(r chiRouter) {
 	r.Post("/v1/accounts", o.sessionCredentialOnly(o.handleCreateAccount))
 	r.Get("/v1/accounts", o.sessionCredentialOnly(o.handleListAccounts))
@@ -336,6 +339,7 @@ func (o options) registerTenancyRoutes(r chiRouter) {
 	r.Post("/v1/accounts/{accountID}/ownership-transfers", o.requireAccountRole(accounts.RoleOwner, o.handleTransferOwnership))
 
 	o.registerOIDCClientRoutes(r)
+	o.registerServicePrincipalRoutes(r)
 
 	o.registerAPIKeyRoutes(r)
 
@@ -662,7 +666,6 @@ func membershipResponses(members []accounts.MemberSummary) []membershipResponse 
 	}
 	return out
 }
-
 
 func (o options) writeTenancyError(w http.ResponseWriter, r *http.Request, err error) {
 	var (

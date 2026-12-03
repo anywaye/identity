@@ -213,7 +213,6 @@ func callVoid(ctx context.Context, c *Client, operation string, send func() (*ht
 	return call[struct{}](c, operation, send, nil)
 }
 
-
 // Liveness answers whether the process is running, without touching a dependency.
 // Corresponds to `GET /healthz`.
 func (c *Client) Liveness(ctx context.Context) (*generated.Health, error) {
@@ -1134,6 +1133,64 @@ func (c *Client) GetAgentHome(ctx context.Context) (*generated.AgentHome, error)
 	var out generated.AgentHome
 	err := call(c, "getAgentHome", func() (*http.Response, error) {
 		return c.transport.GetAgentHome(ctx)
+	}, &out)
+	return &out, err
+}
+
+// ServicePrincipal is an account-owned machine identity as the API renders it.
+type ServicePrincipal struct {
+	ID        string     `json:"id"`
+	ClientID  string     `json:"client_id"`
+	Name      string     `json:"name"`
+	Scopes    []string   `json:"scopes"`
+	Audiences []string   `json:"audiences"`
+	CreatedAt time.Time  `json:"created_at"`
+	ExpiresAt time.Time  `json:"expires_at"`
+	RevokedAt *time.Time `json:"revoked_at,omitempty"`
+}
+
+// CreatedServicePrincipal carries a one-time client secret. Never log it whole.
+type CreatedServicePrincipal struct {
+	ServicePrincipal
+	ClientSecret string `json:"client_secret"`
+}
+
+func (c *Client) CreateServicePrincipal(ctx context.Context, accountId openapiTypes.UUID, body generated.CreateServicePrincipalJSONRequestBody) (*CreatedServicePrincipal, error) {
+	var out CreatedServicePrincipal
+	err := call(c, "createServicePrincipal", func() (*http.Response, error) {
+		return c.transport.CreateServicePrincipal(ctx, accountId, body)
+	}, &out)
+	return &out, err
+}
+
+func (c *Client) ListServicePrincipals(ctx context.Context, accountId openapiTypes.UUID) ([]ServicePrincipal, error) {
+	var out []ServicePrincipal
+	err := call(c, "listServicePrincipals", func() (*http.Response, error) {
+		return c.transport.ListServicePrincipals(ctx, accountId)
+	}, &out)
+	return out, err
+}
+
+func (c *Client) GetServicePrincipal(ctx context.Context, accountId, servicePrincipalId openapiTypes.UUID) (*ServicePrincipal, error) {
+	var out ServicePrincipal
+	err := call(c, "getServicePrincipal", func() (*http.Response, error) {
+		return c.transport.GetServicePrincipal(ctx, accountId, servicePrincipalId)
+	}, &out)
+	return &out, err
+}
+
+func (c *Client) RevokeServicePrincipal(ctx context.Context, accountId, servicePrincipalId openapiTypes.UUID, body generated.RevokeServicePrincipalJSONRequestBody) (*ServicePrincipal, error) {
+	var out ServicePrincipal
+	err := call(c, "revokeServicePrincipal", func() (*http.Response, error) {
+		return c.transport.RevokeServicePrincipal(ctx, accountId, servicePrincipalId, body)
+	}, &out)
+	return &out, err
+}
+
+func (c *Client) RotateServicePrincipalSecret(ctx context.Context, accountId, servicePrincipalId openapiTypes.UUID) (*CreatedServicePrincipal, error) {
+	var out CreatedServicePrincipal
+	err := call(c, "rotateServicePrincipalSecret", func() (*http.Response, error) {
+		return c.transport.RotateServicePrincipalSecret(ctx, accountId, servicePrincipalId)
 	}, &out)
 	return &out, err
 }

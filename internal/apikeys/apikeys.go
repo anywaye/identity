@@ -87,10 +87,11 @@ const MinTTL = 24 * time.Hour
 const LastUsedResolution = 5 * time.Minute
 
 const (
-	ScopeAccountsRead = "accounts:read"
-	ScopeAccountsWrite = "accounts:write"
-	ScopeAccountsDelete = "accounts:delete"
-	ScopeOIDCClientsWrite = "oidc_clients:write"
+	ScopeAccountsRead           = "accounts:read"
+	ScopeAccountsWrite          = "accounts:write"
+	ScopeAccountsDelete         = "accounts:delete"
+	ScopeOIDCClientsWrite       = "oidc_clients:write"
+	ScopeServicePrincipalsWrite = "service_principals:write"
 
 	ScopeAuditLogRead = "audit_log:read"
 
@@ -98,7 +99,7 @@ const (
 
 	ScopeSessionsWrite = "sessions:write"
 
-	ScopeUsersDisable = "users:disable"
+	ScopeUsersDisable     = "users:disable"
 	ScopeTokensIntrospect = "tokens:introspect"
 )
 
@@ -110,7 +111,7 @@ const (
 func AllScopes() []string {
 	return []string{
 		ScopeAccountsRead, ScopeAccountsWrite, ScopeAccountsDelete,
-		ScopeOIDCClientsWrite, ScopeAuditLogRead, ScopeAccountInvitationsWrite,
+		ScopeOIDCClientsWrite, ScopeServicePrincipalsWrite, ScopeAuditLogRead, ScopeAccountInvitationsWrite,
 		ScopeSessionsWrite, ScopeUsersDisable, ScopeTokensIntrospect,
 	}
 }
@@ -142,7 +143,7 @@ const MaxNameLength = 80
 // Eight, and the closed vocabulary has four names, so the ceiling exists only to
 // stop a caller sending the list four thousand times. It is a DoS control on the
 // request, not a policy.
-const MaxScopes = 9
+const MaxScopes = 10
 
 // FieldError is a per-field validation failure, rendered as one entry of a 422's
 // errors[].
@@ -362,4 +363,3 @@ func ResolveExpiry(created time.Time, requested *time.Duration) (time.Time, erro
 // deleted or removed from the account. One error, one status code, one response
 // time — the same rule sessions.ErrNotFound follows and the same reason.
 var ErrNotFound = errors.New("api key not found")
-

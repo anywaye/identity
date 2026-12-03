@@ -397,6 +397,11 @@ service quietly listening on the wrong port.
 | `GET /v1/accounts/:id/oidc-clients` | `200 [{id, client_id, name, …}]` | The account's registrations, newest first. `[]` and not `null`. **Owner only.** |
 | `GET /v1/accounts/:id/oidc-clients/:clientId` | `200 {id, client_id, …}` | One registration. `clientId` is the row id, not the `client_id` the product presents. **Owner only.** |
 | `DELETE /v1/accounts/:id/oidc-clients/:clientId` | `204` | Revoke a registration, and every access token issued against it, in one transaction. `409 conflict` if already revoked. **Owner only.** |
+| `POST /v1/accounts/:id/service-principals` | `201 {id, client_id, client_secret, …}` | Create an account-owned machine identity. The secret is returned here and never again; scopes and audience are closed sets. **Owner only.** |
+| `GET /v1/accounts/:id/service-principals` | `200 [{id, client_id, name, …}]` | The account's machine identities, newest first. No secrets. **Owner only.** |
+| `GET /v1/accounts/:id/service-principals/:principalId` | `200 {id, client_id, …}` | One machine identity, without its secret. **Owner only.** |
+| `DELETE /v1/accounts/:id/service-principals/:principalId` | `200 {…revoked_at}` | Stop new grants. Already-issued JWTs live until `exp` (15 minutes). **Owner only.** |
+| `POST /v1/accounts/:id/service-principals/:principalId/secret-rotations` | `201 {…client_secret}` | Replace the secret; the old one fails at the next token request. **Owner only.** |
 | `GET /v1/mfa` | `200 {"enabled", …}` | Whether the caller has a second factor, when they enrolled, and how many recovery codes are left. `200` with `{"enabled":false}` when they have none — not a 404. |
 | `POST /v1/mfa/enrollments` | `201 {"enrollment_id","secret","provisioning_uri",…}` | Generate a TOTP secret and store it **unconfirmed**. `secret` and `provisioning_uri` are returned here and never again. `{code}` is required to **replace** an existing factor. |
 | `POST /v1/mfa/enrollments/:id/confirm` | `200 {"enabled","recovery_codes",…}` | Prove you can produce a code, which makes MFA live and **revokes every session the user holds**. `recovery_codes` is returned here and never again. |
@@ -1189,6 +1194,7 @@ removes access to something that exists. The shape is core's
 | `accounts:write` | `PATCH /v1/accounts/:id`, `POST /v1/accounts/:id/invitations`, `PATCH` and `DELETE /v1/accounts/:id/members/:userId`, `POST /v1/accounts/:id/ownership-transfers` |
 | `accounts:delete` | `DELETE /v1/accounts/:id`, and nothing else |
 | `oidc_clients:write` | all four `/v1/accounts/:id/oidc-clients` routes |
+| `service_principals:write` | all five `/v1/accounts/:id/service-principals` routes |
 | `audit_log:read` | `GET /v1/accounts/:id/admin/audit-log` |
 | `account_invitations:write` | `DELETE /v1/accounts/:id/admin/invitations/:invitationId`, `POST /v1/accounts/:id/admin/invitation-revocations` |
 | `sessions:write` | `POST /v1/session-links` — **the only scope whose route turns an opaque value into an authenticated browser session** |

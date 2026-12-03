@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"net/http"
 	"sort"
@@ -20,7 +19,7 @@ var knownDrift = map[operationKey]string{}
 type drift struct {
 	DocumentedNotServed []string
 	ServedNotDocumented []string
-	Unexplained []string
+	Unexplained         []string
 }
 
 func diff(contract map[operationKey]documentedOperation, served map[operationKey]string, known map[operationKey]string) drift {
@@ -73,20 +72,21 @@ func servedRoutes(t *testing.T) map[operationKey]string {
 	t.Helper()
 
 	o := options{
-		auth:         newFakeAuth(),
-		deletion:     newFakeDeletion(),
-		tenancy:      newFakeTenancy(),
-		oidcClients:  newFakeOIDCClients(),
-		oidc:         newFakeOIDC(),
-		apiKeys:      newFakeAPIKeys(),
-		mfa:          newFakeMFAManage(),
-		introspector: newFakeIntrospector(),
-		admin: newFakeAdmin(),
-		recovery: newFakeRecovery(),
-		social: newFakeSocial(),
-		signup: newFakeSignup(),
-		agents:        newFakeAgents(),
-		applications:  newFakeApplications(),
+		auth:              newFakeAuth(),
+		deletion:          newFakeDeletion(),
+		tenancy:           newFakeTenancy(),
+		oidcClients:       newFakeOIDCClients(),
+		servicePrincipals: newFakeServicePrincipals(),
+		oidc:              newFakeOIDC(),
+		apiKeys:           newFakeAPIKeys(),
+		mfa:               newFakeMFAManage(),
+		introspector:      newFakeIntrospector(),
+		admin:             newFakeAdmin(),
+		recovery:          newFakeRecovery(),
+		social:            newFakeSocial(),
+		signup:            newFakeSignup(),
+		agents:            newFakeAgents(),
+		applications:      newFakeApplications(),
 	}
 
 	served := map[operationKey]string{}
@@ -109,7 +109,6 @@ func servedRoutes(t *testing.T) map[operationKey]string {
 	}
 	return served
 }
-
 
 func TestEveryServedRouteIsDocumentedOrNamed(t *testing.T) {
 	unexplained := diff(readTheContract(t), servedRoutes(t), knownDrift).Unexplained
@@ -146,7 +145,6 @@ func TestEveryDocumentedOperationIsServed(t *testing.T) {
 			len(unserved), strings.Join(unserved, "\n  "))
 	}
 }
-
 
 func TestKnownDriftIsEmptyBecauseEveryServedOperationIsDocumented(t *testing.T) {
 	const want = 0
@@ -219,7 +217,6 @@ func TestTheProbesAreDocumentedRatherThanExcluded(t *testing.T) {
 		}
 	}
 }
-
 
 func TestEveryOperationHasAnOperationIdAndNoOperationIdIsUsedTwice(t *testing.T) {
 	contract := readTheContract(t)

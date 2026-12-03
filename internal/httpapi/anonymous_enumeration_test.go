@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"context"
 	"encoding/json"
@@ -458,7 +457,6 @@ func TestEveryAuditedRouteStillAnswersWhatItsRowSays(t *testing.T) {
 	}
 }
 
-
 func TestRegistrationPublishesOnlyThatAnAddressIsTaken(t *testing.T) {
 	f := newAuditFixture(t)
 
@@ -606,7 +604,7 @@ func TestATokenRouteCannotBeToldApartFromASpentOne(t *testing.T) {
 	}
 
 	for _, route := range []struct {
-		path string
+		path  string
 		wrong []struct{ label, token string }
 	}{
 		{
@@ -720,7 +718,6 @@ func TestIntrospectionIsAnOracleByDesignAndGatedOnACredential(t *testing.T) {
 			"body: %s", rec.Code, rec.Body)
 	}
 }
-
 
 type auditFixture struct {
 	*recoveryServerFixture
@@ -877,25 +874,25 @@ func (f *auditFixture) issueAPIKey(t *testing.T, email, session string) string {
 	return issued.Token
 }
 
-
 func mountedFamilyRoutes() []string {
 	var found []string
 
 	r := chi.NewRouter()
 	o := options{
-		auth:         newFakeAuth(),
-		deletion:     newFakeDeletion(),
-		tenancy:      newFakeTenancy(),
-		apiKeys:      newFakeAPIKeys(),
-		apiKeyCaller: newFakeAPIKeyCaller(users.User{}, apikeys.Key{}),
-		mfa:          newFakeMFAManage(),
-		introspector: newFakeIntrospector(),
-		oidc:         newFakeOIDC(),
-		oidcClients:  newFakeOIDCClients(),
-		admin:        newFakeAdmin(),
-		recovery:     newFakeRecovery(),
-		signup:       newFakeSignup(),
-		agents: newFakeAgents(),
+		auth:              newFakeAuth(),
+		deletion:          newFakeDeletion(),
+		tenancy:           newFakeTenancy(),
+		apiKeys:           newFakeAPIKeys(),
+		apiKeyCaller:      newFakeAPIKeyCaller(users.User{}, apikeys.Key{}),
+		mfa:               newFakeMFAManage(),
+		introspector:      newFakeIntrospector(),
+		oidc:              newFakeOIDC(),
+		oidcClients:       newFakeOIDCClients(),
+		servicePrincipals: newFakeServicePrincipals(),
+		admin:             newFakeAdmin(),
+		recovery:          newFakeRecovery(),
+		signup:            newFakeSignup(),
+		agents:            newFakeAgents(),
 	}
 	o.registerRoutes(r)
 	o.registerSignupRoutes(r)

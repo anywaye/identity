@@ -20,9 +20,9 @@ import (
 	acctboundary "github.com/anywaye/identity/internal/tenancy"
 
 	"github.com/anywaye/identity/internal/accounts"
-	"github.com/anywaye/identity/internal/applications"
 	"github.com/anywaye/identity/internal/agents"
 	"github.com/anywaye/identity/internal/apikeys"
+	"github.com/anywaye/identity/internal/applications"
 	"github.com/anywaye/identity/internal/auth"
 	"github.com/anywaye/identity/internal/config"
 	"github.com/anywaye/identity/internal/courier"
@@ -274,7 +274,7 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger) (*app, 
 		"/v1/signup-timestamp":    {Max: cfg.RateLimit.SignupTimestamp, Window: cfg.RateLimit.Window},
 		"/v1/password-resets":     {Max: cfg.RateLimit.Recovery, Window: cfg.RateLimit.Window},
 		"/v1/email-verifications": {Max: cfg.RateLimit.Recovery, Window: cfg.RateLimit.Window},
-		"/v1/agents": {Max: cfg.RateLimit.AgentRegister, Window: cfg.RateLimit.Window},
+		"/v1/agents":              {Max: cfg.RateLimit.AgentRegister, Window: cfg.RateLimit.Window},
 	})))
 
 	hasher := users.NewHasher()
@@ -329,7 +329,7 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger) (*app, 
 		logger.Warn("no DATABASE_URL configured; the /v1 auth routes are not mounted")
 	}
 
-	provider, clients, err := buildOIDC(cfg, pool, logger, events)
+	provider, clients, servicePrincipals, err := buildOIDC(cfg, pool, logger, events)
 	if err != nil {
 		return nil, err
 	}
@@ -337,7 +337,7 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger) (*app, 
 	case provider == nil && cfg.OIDCEnabled():
 		logger.Warn("OIDC is configured but there is no DATABASE_URL; the OIDC surface is not mounted")
 	case provider != nil:
-		opts = append(opts, httpapi.WithOIDC(provider), httpapi.WithOIDCClients(clients))
+		opts = append(opts, httpapi.WithOIDC(provider), httpapi.WithOIDCClients(clients), httpapi.WithServicePrincipals(servicePrincipals))
 	}
 
 	handler := httpapi.New(checks, opts...)
@@ -386,7 +386,6 @@ func buildAuth(
 	if pool == nil {
 		return nil, nil, nil, nil, false, nil
 	}
-
 
 	apiKeyStore := apikeys.NewStore(pool)
 
@@ -542,7 +541,6 @@ func buildRecovery(
 	return service, nil
 }
 
-
 func buildInvitationMailer(cfg config.Config, logger *slog.Logger) (accounts.InvitationMailer, error) {
 	if !cfg.CourierEnabled() {
 		return nil, nil
@@ -687,14 +685,14 @@ func buildMFASecret(cfg config.Config, logger *slog.Logger) (mfa.Vault, error) {
 	return vault, nil
 }
 
-func buildOIDC(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, events *outbox.Store) (*oidc.Provider, *oidc.Service, error) {
+func buildOIDC(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, events *outbox.Store) (*oidc.Provider, *oidc.Service, *oidc.ServicePrincipalService, error) {
 	if !cfg.OIDCEnabled() || pool == nil {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 
 	key, err := oidc.LoadSigningKey(cfg.OIDCSigningKey, cfg.OIDCKeyID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("loading the OIDC signing key: %w", err)
+		return nil, nil, nil, fmt.Errorf("loading the OIDC signing key: %w", err)
 	}
 
 	store := oidc.NewStore(pool)
@@ -708,7 +706,7 @@ func buildOIDC(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, event
 		LoginUIURL:    cfg.OIDCLoginUIURL,
 	}, storage)
 	if err != nil {
-		return nil, nil, fmt.Errorf("building the OIDC provider: %w", err)
+		return nil, nil, nil, fmt.Errorf("building the OIDC provider: %w", err)
 	}
 
 	clients := oidc.NewService(
@@ -720,6 +718,14 @@ func buildOIDC(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, event
 		db.Direct{Pool: pool},
 	)
 
+	servicePrincipals := oidc.NewServicePrincipalService(
+		acctboundary.TxRunner{TxRunner: db.TxRunner{Pool: pool}},
+		store,
+		events,
+		clock.System{},
+		db.Direct{Pool: pool},
+	)
+
 	logger.Info("the OIDC provider is mounted",
 		"issuer", provider.Issuer(),
 		"key_id", key.ID(),
@@ -727,7 +733,7 @@ func buildOIDC(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, event
 		"login_ui", cfg.OIDCLoginUIURL,
 	)
 
-	return provider, clients, nil
+	return provider, clients, servicePrincipals, nil
 }
 
 // Listen binds the socket. It is separate from Run so the address is known —

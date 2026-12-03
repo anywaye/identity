@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"reflect"
 	"sort"
@@ -9,7 +8,7 @@ import (
 
 var conditionalSurfaces = []string{
 	"auth", "tenancy", "apiKeyCaller", "introspector", "apiKeys", "oidc",
-	"oidcClients", "mfa", "admin", "recovery", "signup", "social",
+	"oidcClients", "servicePrincipals", "mfa", "admin", "recovery", "signup", "social",
 
 	"deletion",
 

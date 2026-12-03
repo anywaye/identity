@@ -28,32 +28,31 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 const matrixPassword = "correct horse battery staple"
 
 type actor struct {
-	name string
+	name  string
 	token string
 	user  id.UUID
-	role accounts.Role
+	role  accounts.Role
 }
 
 type matrixCase struct {
-	endpoint   matrixEndpoint
-	actor      actor
-	wantStatus int
+	endpoint        matrixEndpoint
+	actor           actor
+	wantStatus      int
 	wantProblemCode string
 }
 
 type matrixEndpoint struct {
-	name   string
-	method string
-	pattern string
+	name     string
+	method   string
+	pattern  string
 	unscoped bool
-	success int
-	expect func(column actor) (status int, problemCode string)
-	body func(f *matrixFixture) string
-	min accounts.Role
+	success  int
+	expect   func(column actor) (status int, problemCode string)
+	body     func(f *matrixFixture) string
+	min      accounts.Role
 }
 
 func (e matrixEndpoint) path(accountID, memberID, clientID, keyID, invitationID id.UUID) string {
@@ -63,6 +62,7 @@ func (e matrixEndpoint) path(accountID, memberID, clientID, keyID, invitationID 
 	out = strings.ReplaceAll(out, "{clientID}", clientID.String())
 	out = strings.ReplaceAll(out, "{keyID}", keyID.String())
 	out = strings.ReplaceAll(out, "{invitationID}", invitationID.String())
+	out = strings.ReplaceAll(out, "{servicePrincipalID}", keyID.String())
 	return out
 }
 
@@ -167,6 +167,31 @@ func matrixEndpoints() []matrixEndpoint {
 		},
 
 		{
+			name: "create a service principal", method: http.MethodPost,
+			pattern: "/v1/accounts/{accountID}/service-principals", min: accounts.RoleOwner, success: http.StatusCreated,
+			body: func(f *matrixFixture) string {
+				return `{"name":"` + f.caseName + `","scopes":["tunnels:write"],"audiences":["boax"]}`
+			},
+		},
+		{
+			name: "list service principals", method: http.MethodGet,
+			pattern: "/v1/accounts/{accountID}/service-principals", min: accounts.RoleOwner, success: http.StatusOK,
+		},
+		{
+			name: "read a service principal", method: http.MethodGet,
+			pattern: "/v1/accounts/{accountID}/service-principals/{servicePrincipalID}", min: accounts.RoleOwner, success: http.StatusOK,
+		},
+		{
+			name: "revoke a service principal", method: http.MethodDelete,
+			pattern: "/v1/accounts/{accountID}/service-principals/{servicePrincipalID}", min: accounts.RoleOwner, success: http.StatusOK,
+			body: func(f *matrixFixture) string { return `{"reason":"done"}` },
+		},
+		{
+			name: "rotate a service principal secret", method: http.MethodPost,
+			pattern: "/v1/accounts/{accountID}/service-principals/{servicePrincipalID}/secret-rotations",
+			min:     accounts.RoleOwner, success: http.StatusCreated,
+		},
+		{
 			name: "mint an api key", method: http.MethodPost,
 			pattern: "/v1/accounts/{accountID}/api-keys", min: accounts.RoleOwner, success: http.StatusCreated,
 			body: func(f *matrixFixture) string {
@@ -214,24 +239,24 @@ type matrixFixture struct {
 	pool        *pgxpool.Pool
 	clock       *clock.Fake
 	oidcClients *oidc.Service
-	apiKeys *apikeys.Service
+	apiKeys     *apikeys.Service
 
 	t *testing.T
 
-	accountID id.UUID
-	memberID  id.UUID
-	pendingToken string
-	caseName string
-	seq int
-	clientID id.UUID
-	inviteeEmail string
-	keyID id.UUID
+	accountID           id.UUID
+	memberID            id.UUID
+	pendingToken        string
+	caseName            string
+	seq                 int
+	clientID            id.UUID
+	inviteeEmail        string
+	keyID               id.UUID
 	pendingInvitationID id.UUID
 
-	owner    actor
-	admin    actor
-	member   actor
-	stranger actor
+	owner     actor
+	admin     actor
+	member    actor
+	stranger  actor
 	elsewhere actor
 }
 
@@ -257,6 +282,7 @@ func newMatrixFixture(t *testing.T) *matrixFixture {
 		WithAuth(authSvc),
 		WithTenancy(tenancy),
 		WithOIDCClients(clients),
+		WithServicePrincipals(newFakeServicePrincipals()),
 		WithOIDC(newFakeOIDC()),
 		WithAPIKeys(keys),
 		WithAPIKeyCaller(keys),
@@ -533,13 +559,14 @@ func mountedAccountRoutes() []string {
 
 	r := chi.NewRouter()
 	opts := options{
-		tenancy:     newFakeTenancy(),
-		auth:        newFakeAuth(),
-		oidcClients: newFakeOIDCClients(),
-		apiKeys:     newFakeAPIKeys(),
-		admin:        newFakeAdmin(),
-		apiKeyCaller: newFakeAPIKeyCaller(users.User{ID: id.MustNew()}, apikeys.Key{ID: id.MustNew(), AccountID: id.MustNew()}),
-		agents: newFakeAgents(),
+		tenancy:           newFakeTenancy(),
+		auth:              newFakeAuth(),
+		oidcClients:       newFakeOIDCClients(),
+		servicePrincipals: newFakeServicePrincipals(),
+		apiKeys:           newFakeAPIKeys(),
+		admin:             newFakeAdmin(),
+		apiKeyCaller:      newFakeAPIKeyCaller(users.User{ID: id.MustNew()}, apikeys.Key{ID: id.MustNew(), AccountID: id.MustNew()}),
+		agents:            newFakeAgents(),
 	}
 	opts.registerTenancyRoutes(r)
 
