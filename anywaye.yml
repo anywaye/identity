@@ -38,6 +38,9 @@ exposes:
 
     - identity.oidc_client.created
     - identity.oidc_client.revoked
+    - identity.service_principal.created
+    - identity.service_principal.revoked
+    - identity.service_principal.rotated
     - identity.mfa.enabled
     - identity.mfa.disabled
     - identity.api_key.created

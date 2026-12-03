@@ -312,6 +312,13 @@ func SchemaWithOwner(t *testing.T) (app, owner *pgxpool.Pool) {
 			USING role::text::` + schema + `.account_role`,
 		`ALTER TABLE ` + schema + `.account_invitations ALTER COLUMN role TYPE ` + schema + `.account_invitation_role
 			USING role::text::` + schema + `.account_invitation_role`,
+		`CREATE TABLE ` + schema + `.service_principals (LIKE public.service_principals INCLUDING ALL)`,
+		`ALTER TABLE ` + schema + `.service_principals ADD CONSTRAINT service_principals_account_id_fkey
+			FOREIGN KEY (account_id) REFERENCES ` + schema + `.accounts (id) ON DELETE CASCADE`,
+		`ALTER TABLE ` + schema + `.service_principals ADD CONSTRAINT service_principals_created_by_fkey
+			FOREIGN KEY (created_by) REFERENCES ` + schema + `.users (id) ON DELETE RESTRICT`,
+		`ALTER TABLE ` + schema + `.service_principals ADD CONSTRAINT service_principals_revoked_by_fkey
+			FOREIGN KEY (revoked_by) REFERENCES ` + schema + `.users (id) ON DELETE RESTRICT`,
 		`CREATE TABLE ` + schema + `.oidc_clients (LIKE public.oidc_clients INCLUDING ALL)`,
 		`CREATE TABLE ` + schema + `.oidc_auth_requests (LIKE public.oidc_auth_requests INCLUDING ALL)`,
 		`CREATE TABLE ` + schema + `.oidc_access_tokens (LIKE public.oidc_access_tokens INCLUDING ALL)`,

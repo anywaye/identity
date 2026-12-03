@@ -30,6 +30,7 @@ const (
 	CodeInvalidFormat  = "invalid_format"
 	CodeTooMany        = "too_many"
 	CodeUnsupported    = "unsupported"
+	CodeOutOfRange     = "out_of_range"
 	CodeOpenIDRequired = "openid_required"
 )
 

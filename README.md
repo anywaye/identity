@@ -2268,6 +2268,12 @@ PR build would run untrusted code against a registry write.
 Everything below is a later packet, and none of it is stubbed to look finished: the
 admin API, and key rotation.
 
+**Service-principal revocation is not instant.** A revoked principal cannot mint
+new tokens, but its access tokens are stateless JWTs with no row to sweep: one
+already handed out stays valid until `exp` (15 minutes). There is no introspection
+endpoint to shorten that window. A principal that must stop now has to have its
+signing key rotated, which is a separate deployment decision.
+
 **"Sign out of one session" stops at one.** `GET /v1/sessions` and
 `DELETE /v1/sessions/:sessionId` are here, and "sign out **everywhere**" is not a
 different route — it is what a password reset, an MFA change and an operator
