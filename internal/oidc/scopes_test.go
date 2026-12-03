@@ -6,10 +6,10 @@ import (
 )
 
 
-func TestSupportedScopesAreExactlyTheFive(t *testing.T) {
+func TestSupportedScopesAreExactlyTheDeclaredSet(t *testing.T) {
 	t.Parallel()
 
-	want := []string{"openid", "email", "profile", "accounts", "publish"}
+	want := []string{"openid", "email", "profile", "accounts", "publish", "tunnels:write"}
 
 	if !slices.Equal(SupportedScopes, want) {
 		t.Fatalf("SupportedScopes = %v, want %v", SupportedScopes, want)

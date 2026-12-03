@@ -12,13 +12,16 @@ const (
 	ScopeProfile  = "profile"
 	ScopeAccounts = "accounts"
 	ScopePublish = "publish"
+	// ScopeTunnelsWrite lets a service principal publish its own machine as a
+	// private sandbox target. It never grants userinfo or profile claims.
+	ScopeTunnelsWrite = "tunnels:write"
 )
 
 // SupportedScopes is the set above, in the order the discovery document lists
 // them. It is a slice rather than a set because the order is the contract the
 // document publishes, and a map's iteration order would make it differ between
 // two runs of the same process.
-var SupportedScopes = []string{ScopeOpenID, ScopeEmail, ScopeProfile, ScopeAccounts, ScopePublish}
+var SupportedScopes = []string{ScopeOpenID, ScopeEmail, ScopeProfile, ScopeAccounts, ScopePublish, ScopeTunnelsWrite}
 
 // IsSupportedScope reports whether this service implements a scope.
 //

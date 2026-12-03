@@ -204,6 +204,8 @@ func supportedClaims() []string {
 		"c_hash",
 		"client_id",
 		"scope",
+		"kind",
+		"account_id",
 		ScopeEmail,
 		ClaimEmailVerified,
 		"name",
