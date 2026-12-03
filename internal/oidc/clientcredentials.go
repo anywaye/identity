@@ -2,6 +2,7 @@ package oidc
 
 import (
 	"context"
+	"regexp"
 	"slices"
 
 	"github.com/zitadel/oidc/v3/pkg/oidc"
@@ -26,6 +27,24 @@ func TokenAudience(ctx context.Context) string {
 	return audience
 }
 
+// sandboxContextKey carries the `sandbox_id` form parameter for the session
+// tunnel audience. The signed token pins the sandbox so one sandbox cannot
+// claim another sandbox hostname.
+type sandboxContextKey struct{}
+
+func WithTokenSandboxID(ctx context.Context, sandboxID string) context.Context {
+	return context.WithValue(ctx, sandboxContextKey{}, sandboxID)
+}
+
+func TokenSandboxID(ctx context.Context) string {
+	sandboxID, _ := ctx.Value(sandboxContextKey{}).(string)
+	return sandboxID
+}
+
+// sandboxIDPattern is the same bounded, printable shape the rest of the fleet
+// signs into a token: it reaches logs and a verifier parses it on every request.
+var sandboxIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
+
 // servicePrincipalRequest is the token request the library passes back to
 // CreateAccessToken and the private-claims hook. Its subject is the principal's
 // row ID, not a user ID, and its audience is the resource it may reach.
@@ -33,6 +52,7 @@ type servicePrincipalRequest struct {
 	principal ServicePrincipal
 	audience  string
 	scopes    []string
+	sandboxID string
 }
 
 func (r servicePrincipalRequest) GetSubject() string    { return r.principal.ID.String() }
@@ -121,6 +141,15 @@ func (s *Storage) ClientCredentialsTokenRequest(ctx context.Context, clientID st
 		return nil, oidc.ErrInvalidScope().WithDescription("audience is not registered for this principal")
 	}
 
+	sandboxID := TokenSandboxID(ctx)
+	if audience == AudienceBoaxSession {
+		if !sandboxIDPattern.MatchString(sandboxID) {
+			return nil, oidc.ErrInvalidRequest().WithDescription("sandbox_id is required for a session tunnel token")
+		}
+	} else {
+		sandboxID = ""
+	}
+
 	granted := scopes
 	if len(granted) == 0 {
 		granted = principal.Scopes
@@ -130,7 +159,7 @@ func (s *Storage) ClientCredentialsTokenRequest(ctx context.Context, clientID st
 			return nil, oidc.ErrInvalidScope().WithDescription("scope is not registered for this principal")
 		}
 	}
-	return servicePrincipalRequest{principal: principal, audience: audience, scopes: granted}, nil
+	return servicePrincipalRequest{principal: principal, audience: audience, scopes: granted, sandboxID: sandboxID}, nil
 }
 
 // GetPrivateClaimsFromRequest adds machine claims without disturbing human
@@ -138,11 +167,15 @@ func (s *Storage) ClientCredentialsTokenRequest(ctx context.Context, clientID st
 // local filter keeps that property if a caller ever passes the raw list.
 func (s *Storage) GetPrivateClaimsFromRequest(ctx context.Context, request op.TokenRequest, scopes []string) (map[string]any, error) {
 	if machine, ok := request.(servicePrincipalRequest); ok {
-		return map[string]any{
+		claims := map[string]any{
 			"scope":      spaceDelimited(machine.scopes),
 			"account_id": machine.principal.AccountID.String(),
 			"kind":       "service",
-		}, nil
+		}
+		if machine.sandboxID != "" {
+			claims["sandbox_id"] = machine.sandboxID
+		}
+		return claims, nil
 	}
 	restricted := make([]string, 0, len(scopes))
 	for _, scope := range scopes {

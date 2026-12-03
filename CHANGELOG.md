@@ -6,6 +6,15 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added (session tunnel audience)
+
+**Service principals may now request the `boax-session` audience.** A
+client-credentials request for that audience must carry `sandbox_id`, which is
+signed into the token as a claim; a request without it, or with an unsafe id,
+is refused. The machine tunnel audience `boax` is unchanged. This lets the
+sandbox relay mint a short-lived JWT that is bound to exactly one sandbox
+without creating a durable principal per session.
+
 ### Added (harness run tokens: one bounded, account-scoped run credential)
 
 **`POST /v1/session/tokens` with audience `harness` now mints a run token.**

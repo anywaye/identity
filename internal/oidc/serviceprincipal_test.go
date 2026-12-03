@@ -108,6 +108,7 @@ func TestServicePrincipalRotationAndValidation(t *testing.T) {
 		wantErr   bool
 	}{
 		{name: "valid", scopes: []string{ScopeTunnelsWrite}, audiences: []string{AudienceBoax}},
+		{name: "session audience", scopes: []string{ScopeTunnelsWrite}, audiences: []string{AudienceBoaxSession}},
 		{name: "no scopes", audiences: []string{AudienceBoax}, wantErr: true},
 		{name: "user scope", scopes: []string{ScopeOpenID}, audiences: []string{AudienceBoax}, wantErr: true},
 		{name: "no audience", scopes: []string{ScopeTunnelsWrite}, wantErr: true},

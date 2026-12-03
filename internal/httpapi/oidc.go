@@ -117,6 +117,9 @@ func tokenRequestContext(next http.HandlerFunc) http.HandlerFunc {
 		if audience := values.Get("audience"); audience != "" {
 			ctx = oidc.WithTokenAudience(ctx, audience)
 		}
+		if sandboxID := values.Get("sandbox_id"); sandboxID != "" {
+			ctx = oidc.WithTokenSandboxID(ctx, sandboxID)
+		}
 		if _, secret, ok := r.BasicAuth(); ok && secret != "" {
 			ctx = oidc.WithTokenDigest(ctx, oidc.SecretDigest(secret))
 		}

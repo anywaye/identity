@@ -13,10 +13,14 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-// AudienceBoax is the resource a tunnel service principal authenticates to.
-// frps pins this single audience, so every principal uses it rather than its own
-// client ID; the principal is still identified by `sub` and `account_id`.
+// AudienceBoax is the resource a machine tunnel service principal authenticates to.
+// frps pins this audience, so every principal uses it rather than its own client
+// ID; the principal is still identified by `sub` and `account_id`.
 const AudienceBoax = "boax"
+
+// AudienceBoaxSession is the audience for per-sandbox session tunnels. The
+// token additionally carries the sandbox id it was minted for.
+const AudienceBoaxSession = "boax-session"
 
 const (
 	servicePrincipalDefaultTTL = 90 * 24 * time.Hour
@@ -94,7 +98,7 @@ func (s *ServicePrincipalService) Create(ctx context.Context, in CreateServicePr
 		return CreatedServicePrincipal{}, fieldErr("audiences", CodeRequired)
 	}
 	for _, audience := range audiences {
-		if audience != AudienceBoax {
+		if audience != AudienceBoax && audience != AudienceBoaxSession {
 			return CreatedServicePrincipal{}, fieldErr("audiences", CodeUnsupported)
 		}
 	}

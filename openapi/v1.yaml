@@ -5035,8 +5035,10 @@ paths:
       summary: Create a service principal
       description: |
         Creates an account-owned machine identity and returns its client_secret
-        once. Only a digest of the secret is stored. The scopes must be
-        tunnels:write and the audience must be boax.
+        once. Only a digest of the secret is stored. The only scope is
+        tunnels:write; the allowed audiences are boax (machine tunnels) and
+        boax-session (per-sandbox session tunnels). A boax-session token
+        request must also carry sandbox_id, which is signed into the token.
       security:
         - sessionCookie: []
         - bearerToken: []
