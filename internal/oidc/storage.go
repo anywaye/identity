@@ -421,8 +421,12 @@ func (s *Storage) CreateAccessToken(ctx context.Context, request op.TokenRequest
 	// library only needs a jti and an expiry to sign the JWT; it must not reach
 	// subjectOf/clientRowFor, which would look the principal up in the wrong
 	// tables. Revocation therefore means "no new tokens", not "sweep this row".
-	if _, ok := request.(servicePrincipalRequest); ok {
-		return id.MustNew().String(), s.clk.Now().Add(AccessTokenTTL), nil
+	if machine, ok := request.(servicePrincipalRequest); ok {
+		ttl := machine.ttl
+		if ttl <= 0 {
+			ttl = AccessTokenTTL
+		}
+		return id.MustNew().String(), s.clk.Now().Add(ttl), nil
 	}
 	subject, err := subjectOf(request)
 	if err != nil {

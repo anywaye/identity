@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -119,6 +120,12 @@ func tokenRequestContext(next http.HandlerFunc) http.HandlerFunc {
 		}
 		if sandboxID := values.Get("sandbox_id"); sandboxID != "" {
 			ctx = oidc.WithTokenSandboxID(ctx, sandboxID)
+		}
+		if ttl := values.Get("ttl_seconds"); ttl != "" {
+			seconds, err := strconv.Atoi(ttl)
+			if err == nil && seconds > 0 {
+				ctx = oidc.WithTokenTTL(ctx, seconds)
+			}
 		}
 		if _, secret, ok := r.BasicAuth(); ok && secret != "" {
 			ctx = oidc.WithTokenDigest(ctx, oidc.SecretDigest(secret))

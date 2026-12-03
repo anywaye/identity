@@ -6,6 +6,15 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added (machine tunnel lifetime and outbox webhook)
+
+- A `client_credentials` request may now carry `ttl_seconds`; the issued
+  machine token honours it up to one hour. Session relays use this to keep the
+  token alive for the grant they sign.
+- With `OUTBOX_HTTP_URL` set, the outbox publisher posts envelopes to that
+  webhook (bearer `OUTBOX_HTTP_TOKEN`) instead of requiring NATS. Boax uses
+  it to revoke tunnel bindings when a service principal is revoked.
+
 ### Added (session tunnel audience)
 
 **Service principals may now request the `boax-session` audience.** A

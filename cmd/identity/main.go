@@ -248,7 +248,7 @@ type app struct {
 	listener net.Listener
 	timeout  time.Duration
 
-	outboxPublisher *outbox.NATSPublisher
+	outboxPublisher outbox.Publisher
 }
 
 func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger) (*app, error) {
@@ -353,10 +353,20 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger) (*app, 
 		timeout: shutdownTimeout,
 	}
 
-	if cfg.NATSEnabled() && events != nil {
-		publisher, err := outbox.NewNATSPublisher(cfg.NATSURL, logger)
-		if err != nil {
-			return nil, fmt.Errorf("building the NATS publisher: %w", err)
+	webhookURL := strings.TrimSpace(os.Getenv("OUTBOX_HTTP_URL"))
+	if events != nil && (webhookURL != "" || cfg.NATSEnabled()) {
+		var publisher outbox.Publisher
+		broker := ""
+		if webhookURL != "" {
+			publisher = outbox.NewHTTPPublisher(webhookURL, strings.TrimSpace(os.Getenv("OUTBOX_HTTP_TOKEN")))
+			broker = webhookURL
+		} else {
+			natspub, err := outbox.NewNATSPublisher(cfg.NATSURL, logger)
+			if err != nil {
+				return nil, fmt.Errorf("building the NATS publisher: %w", err)
+			}
+			publisher = natspub
+			broker = cfg.NATSURL
 		}
 		a.outboxPublisher = publisher
 
@@ -367,12 +377,12 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger) (*app, 
 			}
 		}()
 
-		logger.Info("the outbox publisher is running", "broker", cfg.NATSURL)
+		logger.Info("the outbox publisher is running", "broker", broker)
 	} else if !cfg.NATSEnabled() {
-		logger.Info("NATS_URL is not set; the outbox publisher is not started, and " +
-			"events will accumulate in outbox_events until a broker is configured")
+		logger.Info("no outbox publisher is configured (NATS_URL and OUTBOX_HTTP_URL are empty); " +
+			"events will accumulate in outbox_events")
 	} else {
-		logger.Warn("NATS_URL is set but DATABASE_URL is not; there is no outbox " +
+		logger.Warn("a broker is set but DATABASE_URL is not; there is no outbox " +
 			"table to drain, so the publisher loop is not started")
 	}
 
@@ -789,7 +799,9 @@ func (a *app) Run(ctx context.Context) error {
 // Close releases the connection pool and the outbox publisher's bus connection.
 func (a *app) Close() error {
 	if a.outboxPublisher != nil {
-		a.outboxPublisher.Close()
+		if closer, ok := a.outboxPublisher.(interface{ Close() error }); ok {
+			_ = closer.Close()
+		}
 	}
 	if a.pool == nil {
 		return nil

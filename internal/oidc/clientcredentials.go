@@ -4,6 +4,7 @@ import (
 	"context"
 	"regexp"
 	"slices"
+	"time"
 
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
@@ -41,6 +42,20 @@ func TokenSandboxID(ctx context.Context) string {
 	return sandboxID
 }
 
+// ttlContextKey carries the requested lifetime for a machine tunnel token.
+// The session relay may outlive the default fifteen minutes, so the caller
+// pins the token to the grant it is about to sign.
+type ttlContextKey struct{}
+
+func WithTokenTTL(ctx context.Context, seconds int) context.Context {
+	return context.WithValue(ctx, ttlContextKey{}, seconds)
+}
+
+func TokenTTL(ctx context.Context) int {
+	seconds, _ := ctx.Value(ttlContextKey{}).(int)
+	return seconds
+}
+
 // sandboxIDPattern is the same bounded, printable shape the rest of the fleet
 // signs into a token: it reaches logs and a verifier parses it on every request.
 var sandboxIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
@@ -53,6 +68,7 @@ type servicePrincipalRequest struct {
 	audience  string
 	scopes    []string
 	sandboxID string
+	ttl       time.Duration
 }
 
 func (r servicePrincipalRequest) GetSubject() string    { return r.principal.ID.String() }
@@ -159,7 +175,14 @@ func (s *Storage) ClientCredentialsTokenRequest(ctx context.Context, clientID st
 			return nil, oidc.ErrInvalidScope().WithDescription("scope is not registered for this principal")
 		}
 	}
-	return servicePrincipalRequest{principal: principal, audience: audience, scopes: granted, sandboxID: sandboxID}, nil
+	ttl := AccessTokenTTL
+	if seconds := TokenTTL(ctx); seconds > 0 {
+		ttl = time.Duration(seconds) * time.Second
+	}
+	if ttl > time.Hour {
+		ttl = time.Hour
+	}
+	return servicePrincipalRequest{principal: principal, audience: audience, scopes: granted, sandboxID: sandboxID, ttl: ttl}, nil
 }
 
 // GetPrivateClaimsFromRequest adds machine claims without disturbing human

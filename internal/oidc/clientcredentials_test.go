@@ -3,6 +3,7 @@ package oidc
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/zitadel/oidc/v3/pkg/op"
 
@@ -48,6 +49,32 @@ func TestClientCredentialsAuthorizesOnlyLivePrincipals(t *testing.T) {
 	}
 	if _, err := storage.ClientCredentials(f.ctx, created.Principal.ClientID, created.Secret); !errors.Is(err, ErrInvalidSecret) {
 		t.Fatalf("revoked principal still authorized: %v", err)
+	}
+}
+
+func TestClientCredentialsHonoursRequestedTTL(t *testing.T) {
+	f, storage := newClientCredentialsFixture(t)
+	created, err := f.service.Create(f.ctx, CreateServicePrincipalInput{
+		AccountID: f.account, CreatedBy: f.owner, Name: "Session relay",
+		Scopes: []string{ScopeTunnelsWrite}, Audiences: []string{AudienceBoaxSession},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithTokenTTL(WithTokenSandboxID(
+		WithTokenAudience(WithTokenDigest(f.ctx, SecretDigest(created.Secret)), AudienceBoaxSession),
+		"sbx_01m8wy4v6af23vj1hw4hcpv5g",
+	), 3600)
+	request, err := storage.ClientCredentialsTokenRequest(ctx, created.Principal.ClientID, []string{ScopeTunnelsWrite})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, expiresAt, err := storage.CreateAccessToken(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !expiresAt.Equal(storeTestNow.Add(time.Hour)) {
+		t.Fatalf("expiry = %v, want one hour", expiresAt)
 	}
 }
 
