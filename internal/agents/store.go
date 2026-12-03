@@ -14,7 +14,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 const uniqueViolation = "23505"
 
 var errNoRows = pgx.ErrNoRows
@@ -92,19 +91,18 @@ func NewStore(pool db.Pool) *Store { return &Store{pool: pool} }
 // for it.
 func (s *Store) Pool() db.Querier { return s.pool }
 
-
 // NewAgent is the input to Store.Create: the row a registration produces.
 //
 // It carries the claim link's DIGEST and never its plaintext, for the reason
 // sessions.NewSession and apikeys.NewKey do: the store has no way to render the
 // link, so there is no field a raw credential could be written into.
 type NewAgent struct {
-	Name string
-	Username string
-	Device map[string]any
-	ClaimDigest string
+	Name               string
+	Username           string
+	Device             map[string]any
+	ClaimDigest        string
 	ClaimLinkExpiresAt time.Time
-	CreatedAt time.Time
+	CreatedAt          time.Time
 }
 
 // Create inserts an unclaimed principal and its first claim link.
@@ -398,7 +396,6 @@ func (s *Store) SetStatus(ctx context.Context, q db.Querier, agentID id.UUID, to
 	}
 	return out, nil
 }
-
 
 // NewAgentToken is the input to Store.CreateToken.
 //

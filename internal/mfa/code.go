@@ -5,7 +5,6 @@ import (
 	"strings"
 )
 
-
 func isTOTPCode(value string) bool {
 	if len(value) != Digits {
 		return false

@@ -12,7 +12,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 // AccessToken is one issued access token.
 type AccessToken struct {
 	ID          id.UUID

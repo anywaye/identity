@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-
 func TestNewProducesAWellFormedVersion4UUID(t *testing.T) {
 	t.Parallel()
 

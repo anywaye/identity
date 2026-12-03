@@ -10,7 +10,6 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
-
 const canary = "CANARY-7b3e-DO-NOT-EXPORT"
 
 // renderExports is the whole export as one string: every span's name, kind,
@@ -80,16 +79,16 @@ func TestAContentBearingAttributeNameNeverReachesAnExport(t *testing.T) {
 
 	span := startTestSpan(t)
 	Record(span, map[string]any{
-		"identity.email":         "someone@example.com",
-		"identity.password":      "hunter2",
-		"identity.subject":       "usr_01J9Z8QK5M4N7P2R3T6V8W9X0A",
-		"identity.account_id":    "acc_01J9Z8QK5M4N7P2R3T6V8W9X0A",
-		"identity.session_token": "sess_01J9Z8QK5M4N7P2R3T6V8W9X0A",
-		"identity.mfa_secret":    "JBSWY3DPEHPK3PXP",
-		"identity.email_hash": "sha256:9f3a1c7e",
-		"error.message":        "the account already exists",
-		"exception.message":    "runtime error: index out of range",
-		"exception.stacktrace": "goroutine 1 [running]:\nmain.handleLogin",
+		"identity.email":                    "someone@example.com",
+		"identity.password":                 "hunter2",
+		"identity.subject":                  "usr_01J9Z8QK5M4N7P2R3T6V8W9X0A",
+		"identity.account_id":               "acc_01J9Z8QK5M4N7P2R3T6V8W9X0A",
+		"identity.session_token":            "sess_01J9Z8QK5M4N7P2R3T6V8W9X0A",
+		"identity.mfa_secret":               "JBSWY3DPEHPK3PXP",
+		"identity.email_hash":               "sha256:9f3a1c7e",
+		"error.message":                     "the account already exists",
+		"exception.message":                 "runtime error: index out of range",
+		"exception.stacktrace":              "goroutine 1 [running]:\nmain.handleLogin",
 		"url.full":                          "https://identity.internal/v1/session?email=someone@example.com",
 		"url.query":                         "email=someone@example.com",
 		"http.request.header.authorization": "Bearer " + canary,
@@ -127,10 +126,10 @@ func TestTheResourceCarriesOnlyCoresFiveNames(t *testing.T) {
 	defer restore()
 
 	built := Resource(lookupFrom(map[string]string{
-		"OTEL_SERVICE_VERSION":     "0.1.0",
-		"DEPLOYMENT_ENVIRONMENT":   "production",
-		TenantVariable:             "tenant-abc",
-		"OTEL_SERVICE_INSTANCE_ID": "identity-7d9f",
+		"OTEL_SERVICE_VERSION":                   "0.1.0",
+		"DEPLOYMENT_ENVIRONMENT":                 "production",
+		TenantVariable:                           "tenant-abc",
+		"OTEL_SERVICE_INSTANCE_ID":               "identity-7d9f",
 		"OIDC_SIGNING_KEY":                       canary,
 		"MFA_ENCRYPTION_KEY":                     canary,
 		"DATABASE_URL":                           "postgres://identity:hunter2@postgres:5432/identity",
@@ -236,9 +235,9 @@ func TestACredentialNeverReachesAnExport(t *testing.T) {
 		"authorization":                     bearer,
 		"http.request.header.cookie":        "session=" + jwt,
 		"http.request.header.x-api-key":     apiKey,
-		"http.route": "/v1/introspections",
-		"db.system":  jwt,
-		"error.type": apiKey,
+		"http.route":                        "/v1/introspections",
+		"db.system":                         jwt,
+		"error.type":                        apiKey,
 	})
 	span.End()
 

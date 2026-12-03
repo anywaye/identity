@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-
 func TestSupportedScopesAreExactlyTheDeclaredSet(t *testing.T) {
 	t.Parallel()
 

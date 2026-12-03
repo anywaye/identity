@@ -27,7 +27,7 @@ func telemetryMiddleware(next http.Handler) http.Handler {
 		telemetry.Record(span, map[string]any{"http.request.method": r.Method})
 
 		tracked := &statusWriter{ResponseWriter: w, status: http.StatusOK}
-	start := time.Now()
+		start := time.Now()
 		defer func() {
 			telemetry.Record(span, map[string]any{"http.response.status_code": tracked.status})
 			RecordRequestFailure(span, tracked.status)
@@ -38,7 +38,6 @@ func telemetryMiddleware(next http.Handler) http.Handler {
 		next.ServeHTTP(tracked, r.WithContext(ctx))
 	})
 }
-
 
 type statusWriter struct {
 	http.ResponseWriter

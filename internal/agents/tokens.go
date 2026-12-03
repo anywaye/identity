@@ -11,14 +11,13 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 // TokenInput is what issuing a token needs.
 type TokenInput struct {
-	Agent id.UUID
-	Name string
+	Agent     id.UUID
+	Name      string
 	ExpiresIn *time.Duration
-	TraceID string
-	Now time.Time
+	TraceID   string
+	Now       time.Time
 }
 
 // IssuedToken is a minted credential and its plaintext, together exactly once.
@@ -96,8 +95,8 @@ func (s *Service) Authenticate(ctx context.Context, presented string, now time.T
 			var count int
 			err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM account_users au JOIN users u ON u.id = au.user_id WHERE au.account_id = $1 AND u.is_staff = true`, *agent.ClaimedByAccountID).Scan(&count)
 			if err != nil {
-				} else {
-				}
+			} else {
+			}
 			if err == nil && count > 0 {
 				hasStaff = true
 			}

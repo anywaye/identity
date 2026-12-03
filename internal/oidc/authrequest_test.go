@@ -9,7 +9,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 func (f storeFixture) newAuthRequest(t *testing.T, client Client, expiresAt time.Time) AuthRequest {
 	t.Helper()
 

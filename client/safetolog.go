@@ -1,6 +1,5 @@
 package client
 
-
 import (
 	"fmt"
 	"reflect"

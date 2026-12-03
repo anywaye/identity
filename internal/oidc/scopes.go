@@ -11,7 +11,7 @@ const (
 	ScopeEmail    = "email"
 	ScopeProfile  = "profile"
 	ScopeAccounts = "accounts"
-	ScopePublish = "publish"
+	ScopePublish  = "publish"
 	// ScopeTunnelsWrite lets a service principal publish its own machine as a
 	// private sandbox target. It never grants userinfo or profile claims.
 	ScopeTunnelsWrite = "tunnels:write"

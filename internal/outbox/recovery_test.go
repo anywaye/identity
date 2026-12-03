@@ -8,7 +8,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 func TestSessionsRevokedEnvelope(t *testing.T) {
 	now := time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
 	userID := id.MustNew()

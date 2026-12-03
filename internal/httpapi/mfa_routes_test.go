@@ -13,7 +13,6 @@ import (
 	"github.com/anywaye/identity/internal/sessions"
 )
 
-
 func TestTheBrowserCookieFinishesTheLoginToo(t *testing.T) {
 	s := newMFAServer(t)
 	email, token := s.signUp(t)
@@ -453,7 +452,6 @@ func TestTheMFARoutesAreAbsentWithoutAService(t *testing.T) {
 	}
 	_ = email
 }
-
 
 func (s *mfaServer) challenge(t *testing.T, email string) challengeResponse {
 	t.Helper()

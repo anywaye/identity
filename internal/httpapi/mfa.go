@@ -15,7 +15,6 @@ import (
 	"github.com/anywaye/identity/internal/sessions"
 )
 
-
 const enrollmentIDParam = "enrollmentID"
 
 // MFA is the second-factor use cases the routes need.
@@ -57,8 +56,6 @@ func WithMFA(m MFAManage) Option {
 	}
 }
 
-
-
 func (o options) registerMFARoutes(r chiRouter) {
 	if o.mfa == nil {
 		return
@@ -70,9 +67,8 @@ func (o options) registerMFARoutes(r chiRouter) {
 	r.Delete("/v1/mfa", o.sessionCredentialOnly(o.handleDisableMFA))
 }
 
-
 type mfaStatusResponse struct {
-	Enabled bool `json:"enabled"`
+	Enabled                bool       `json:"enabled"`
 	Method                 string     `json:"method,omitempty"`
 	EnrolledAt             *time.Time `json:"enrolled_at,omitempty"`
 	RecoveryCodesRemaining *int       `json:"recovery_codes_remaining,omitempty"`
@@ -115,7 +111,6 @@ type recoveryCodesResponse struct {
 	IssuedAt               time.Time `json:"issued_at"`
 	RecoveryCodesRemaining int       `json:"recovery_codes_remaining"`
 }
-
 
 func (o options) handleMFAStatus(w http.ResponseWriter, r *http.Request) {
 	user, ok := o.currentUser(w, r)
@@ -272,7 +267,6 @@ func enrollmentIDFrom(r *http.Request) (id.UUID, bool) {
 	return parsed, true
 }
 
-
 // MFAChallengeCookieName is where the challenge token lives in a browser.
 //
 // __Host- again, for the reason the session cookie uses it: Secure, Path=/, no
@@ -349,7 +343,6 @@ func (o options) clearMFAChallengeCookie(w http.ResponseWriter) {
 		Expires:  time.Unix(0, 0),
 	})
 }
-
 
 func (o options) writeMFAError(w http.ResponseWriter, r *http.Request, err error) {
 	var (

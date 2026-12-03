@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"context"
 	"net/http"
@@ -13,7 +12,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
 )
-
 
 type wiringRegistry struct{ real *oauth.Registry }
 
@@ -292,7 +290,6 @@ func TestTheRealWiringRefusesToMintASessionOnARefusedProvider(t *testing.T) {
 		}
 	}
 }
-
 
 func mustRegistry(t *testing.T, base string, providers ...oauth.Provider) *oauth.Registry {
 	t.Helper()

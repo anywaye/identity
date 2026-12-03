@@ -14,7 +14,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 // RefreshToken is one issued refresh token.
 type RefreshToken struct {
 	ID          id.UUID
@@ -40,10 +39,10 @@ type NewRefreshToken struct {
 }
 
 var (
-	ErrNoRefreshToken = errors.New("refresh token is not valid")
+	ErrNoRefreshToken      = errors.New("refresh token is not valid")
 	ErrRefreshTokenExpired = errors.New("refresh token has expired")
 	ErrRefreshTokenRevoked = errors.New("refresh token has been revoked")
-	ErrRefreshTokenReused = errors.New("refresh token has already been used")
+	ErrRefreshTokenReused  = errors.New("refresh token has already been used")
 )
 
 // RefreshTokenTTL is how long one of these lives, and it is the one number a
@@ -160,8 +159,6 @@ func (s *Store) RotateRefreshToken(ctx context.Context, q db.Querier, digest str
 	}
 	return RefreshToken{}, ErrNoRefreshToken
 }
-
-
 
 // The join condition that reads the other way round — `s.replaced_by =
 // c.id`, joining on CHAIN's id — is the mistake, and it is a mistake that

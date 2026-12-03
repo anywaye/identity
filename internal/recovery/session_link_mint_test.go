@@ -11,7 +11,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 func isErr(sentinel error) func(error) bool {
 	return func(err error) bool { return errors.Is(err, sentinel) }
 }
@@ -60,9 +59,9 @@ func TestAMintedLinkIsOneLiveRowAndThePlaintextIsOnlyTheReturnValue(t *testing.T
 
 func TestTheMintRefusesBeforeItWritesAnything(t *testing.T) {
 	cases := []struct {
-		name string
+		name    string
 		arrange func(t *testing.T, h *harness) MintSessionLinkInput
-		want func(error) bool
+		want    func(error) bool
 	}{
 		{
 			name:    "a subject that is not a user",

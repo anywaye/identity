@@ -16,20 +16,19 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 type mfaServer struct {
-	handler http.Handler
-	pool    *pgxpool.Pool
-	owner  *pgxpool.Pool
-	clock  *clock.Fake
-	second *mfa.Service
-	token string
-	userID id.UUID
-	user enrolledUser
+	handler     http.Handler
+	pool        *pgxpool.Pool
+	owner       *pgxpool.Pool
+	clock       *clock.Fake
+	second      *mfa.Service
+	token       string
+	userID      id.UUID
+	user        enrolledUser
 	pendingID   string
 	pendingCode string
-	logs *recordingHandler
-	email string
+	logs        *recordingHandler
+	email       string
 }
 
 func newMFAServer(t *testing.T) *mfaServer {
@@ -47,7 +46,7 @@ func newMFAServer(t *testing.T) *mfaServer {
 			WithMFA(second),
 			WithLogger(slogLogger(logs)),
 		),
-		pool: pool,
+		pool:   pool,
 		owner:  owner,
 		clock:  clk,
 		second: second,
@@ -131,7 +130,6 @@ func (s *mfaServer) signInWithFactor(t *testing.T, email string, user enrolledUs
 	s.token = session.Token
 	return session.Token
 }
-
 
 func TestACorrectPasswordAnswers202WithAChallengeAndNoSession(t *testing.T) {
 	s := newMFAServer(t)

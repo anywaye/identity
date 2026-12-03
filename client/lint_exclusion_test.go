@@ -41,7 +41,7 @@ const generatedPath = "client/generated/api.gen.go"
 const lintConfig = ".golangci.yml"
 
 var (
-	lintPathValue = regexp.MustCompile(`^\s*- path:\s*(\S+)\s*$`)
+	lintPathValue  = regexp.MustCompile(`^\s*- path:\s*(\S+)\s*$`)
 	lintLinterItem = regexp.MustCompile(`^\s*-\s+([a-z][a-z0-9]*)\s*$`)
 )
 
@@ -183,7 +183,6 @@ func TestTheLintExclusionFileItselfIsLinted(t *testing.T) {
 			lintConfig, len(paths), strings.Join(paths, ", "))
 	}
 }
-
 
 func lintExclusionPaths(t *testing.T, root string) []string {
 	t.Helper()
@@ -332,7 +331,6 @@ func parseEnabledLinters(raw string) []string {
 	}
 	return names
 }
-
 
 func goFiles(t *testing.T, root string) []string {
 	t.Helper()

@@ -8,7 +8,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 func TestRoleIsOrdered(t *testing.T) {
 	tests := []struct {
 		name string

@@ -1,6 +1,5 @@
 package admin
 
-
 import (
 	"context"
 	"errors"
@@ -40,7 +39,6 @@ func testEntry(t *testing.T, accountID id.UUID) Entry {
 		OccurredAt: time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC),
 	}
 }
-
 
 func TestTheAuditRecordCannotBeUpdated(t *testing.T) {
 	store, pool := newTestStore(t)
@@ -125,7 +123,6 @@ func TestTheAuditTrailOutlivesItsAccount(t *testing.T) {
 		t.Error("the record became deletable once its account was gone")
 	}
 }
-
 
 func TestTheListIsBoundedAndNewestFirst(t *testing.T) {
 	store, pool := newTestStore(t)
@@ -284,7 +281,6 @@ func TestTheListIsScopedToOneAccount(t *testing.T) {
 		}
 	}
 }
-
 
 func TestARecordRoundTrips(t *testing.T) {
 	store, pool := newTestStore(t)
@@ -515,7 +511,6 @@ func TestAFailedMutationRollsBackARealAuditRecord(t *testing.T) {
 }
 
 var errRevoker = errors.New("the invitation is not revocable")
-
 
 type noRevoker struct{}
 

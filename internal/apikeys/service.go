@@ -20,7 +20,6 @@ var (
 	ErrScopeNotMintableHere = errors.New("this surface cannot mint a credential carrying that scope")
 )
 
-
 // Caller is who a presented credential turned out to be.
 //
 // AND THE ACCOUNT BOUNDARY IS DECLARED HERE TOO, not only in the mint: every scope
@@ -301,7 +300,7 @@ type RevokeInput struct {
 	AccountID id.UUID
 	KeyID     id.UUID
 	RevokedBy id.UUID
-	Reason string
+	Reason    string
 }
 
 // Revoke withdraws a credential and announces it.

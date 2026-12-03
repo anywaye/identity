@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-
 func TestNewClientCredentialsAreRandomAndUnguessable(t *testing.T) {
 	t.Parallel()
 
@@ -66,9 +65,9 @@ func TestValidateRedirectURIs(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		give []string
-		want []string
+		name     string
+		give     []string
+		want     []string
 		wantCode string
 	}{
 		{

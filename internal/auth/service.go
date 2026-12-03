@@ -225,19 +225,19 @@ type PersonalAccountProvisioner interface {
 
 // Service is the identity use cases.
 type Service struct {
-	uow        UnitOfWork
-	read       db.QuerierSource
-	users      UserStore
-	sessions   SessionStore
-	events     EventAppender
-	tenancy    PersonalAccountProvisioner
-	mfa        SecondFactor
-	access     AccessTokenRevoker
-	auditor              UserAuditRecorder
-	applicationResolver  ApplicationResolver
-	hasher               *users.Hasher
-	clock      clock.Clock
-	sessionTTL time.Duration
+	uow                      UnitOfWork
+	read                     db.QuerierSource
+	users                    UserStore
+	sessions                 SessionStore
+	events                   EventAppender
+	tenancy                  PersonalAccountProvisioner
+	mfa                      SecondFactor
+	access                   AccessTokenRevoker
+	auditor                  UserAuditRecorder
+	applicationResolver      ApplicationResolver
+	hasher                   *users.Hasher
+	clock                    clock.Clock
+	sessionTTL               time.Duration
 	requireEmailVerification bool
 }
 
@@ -318,9 +318,9 @@ func NewService(
 
 // RegisterInput is a registration request.
 type RegisterInput struct {
-	Email        string
-	Password     string
-	Application  string
+	Email       string
+	Password    string
+	Application string
 }
 
 // RegisteredUser is what a successful registration returns: the public projection
@@ -366,9 +366,9 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (RegisteredUse
 		}
 
 		u, err := s.users.Create(ctx, q, users.CreateParams{
-			Email:           email,
-			PasswordDigest:  digest,
-			ApplicationID:   applicationID,
+			Email:          email,
+			PasswordDigest: digest,
+			ApplicationID:  applicationID,
 		})
 		if err != nil {
 			return err
@@ -418,8 +418,8 @@ func (s *Service) provisionTenancy(ctx context.Context, q db.Querier, u users.Us
 
 // LoginInput is a login request.
 type LoginInput struct {
-	Email    string
-	Password string
+	Email     string
+	Password  string
 	UserAgent string
 	IP        *netip.Addr
 }
@@ -439,12 +439,12 @@ type LoginInput struct {
 // obtained without the second factor having been presented, and
 // TestAResultThatRequiresASecondFactorCarriesNoSessionToken is the assertion.
 type LoginResult struct {
-	User RegisteredUser
+	User      RegisteredUser
 	Token     string
 	ExpiresAt time.Time
 
 	MFARequired bool
-	Challenge *Challenge
+	Challenge   *Challenge
 }
 
 // Challenge is a login waiting on its second factor.
@@ -601,7 +601,7 @@ func (s *Service) startChallenge(ctx context.Context, user users.User, in LoginI
 // CompleteSecondFactorInput is a challenge token and the code that answers it.
 type CompleteSecondFactorInput struct {
 	ChallengeToken string
-	Code string
+	Code           string
 }
 
 // CompleteSecondFactor answers a challenge and, only then, mints the session.
@@ -881,11 +881,11 @@ func (s *Service) Disable(ctx context.Context, in DisableInput) error {
 // cannot tell it from the subject, and the two are exactly the kind of uuid that gets
 // them the wrong way round.
 type DisableInput struct {
-	UserID id.UUID
+	UserID      id.UUID
 	ActorUserID id.UUID
 	ActorKeyID  id.UUID
-	TraceID string
-	At time.Time
+	TraceID     string
+	At          time.Time
 }
 
 // Enable lifts a disable.
@@ -1111,8 +1111,8 @@ type Session struct {
 	ExpiresAt time.Time
 	CreatedAt time.Time
 	UserAgent string
-	IP *netip.Addr
-	Current bool
+	IP        *netip.Addr
+	Current   bool
 }
 
 // ListSessions returns the caller's live sessions, newest first.

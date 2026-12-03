@@ -20,7 +20,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 var issuedAt = time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
 
 func newTestUser(t *testing.T, pool *pgxpool.Pool) users.User {

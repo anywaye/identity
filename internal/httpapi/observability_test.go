@@ -13,11 +13,10 @@ import (
 	"github.com/anywaye/identity/internal/telemetry"
 )
 
-
 const (
-	canaryEmail = "canary-7b3e@example.com"
+	canaryEmail   = "canary-7b3e@example.com"
 	canaryAccount = "acc_01J9Z8QK5M4N7P2R3T6V8W9X0A"
-	canaryToken = "sess_01J9Z8QK5M4N7P2R3T6V8W9X0A"
+	canaryToken   = "sess_01J9Z8QK5M4N7P2R3T6V8W9X0A"
 )
 
 func recordingRouter(t *testing.T, opts ...Option) (http.Handler, *tracetest.SpanRecorder) {

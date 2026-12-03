@@ -26,7 +26,7 @@ var ErrIncompleteSettings = errors.New("oauth settings are incomplete")
 type ProviderSettings struct {
 	ClientID     string
 	ClientSecret string
-	Endpoints ProviderEndpoints
+	Endpoints    ProviderEndpoints
 }
 
 type namedProvider struct {
@@ -67,11 +67,11 @@ func (p ProviderSettings) halfConfigured() bool {
 // answers 404, and the record of it belongs here rather than in the history.
 type Settings struct {
 	RedirectBaseURL string
-	EncryptionKey string
-	Google    ProviderSettings
-	GitHub    ProviderSettings
-	Microsoft ProviderSettings
-	Apple     ProviderSettings
+	EncryptionKey   string
+	Google          ProviderSettings
+	GitHub          ProviderSettings
+	Microsoft       ProviderSettings
+	Apple           ProviderSettings
 }
 
 // Validate reports whether these settings can be used to serve sign-in.

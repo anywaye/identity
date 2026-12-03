@@ -1,6 +1,5 @@
 package oauth
 
-
 import (
 	"context"
 	"encoding/json"

@@ -20,29 +20,29 @@ type fakeTenancy struct {
 	invite   accounts.Invited
 	accepted accounts.Membership
 
-	createErr     error
-	getErr        error
-	listErr       error
-	membersErr    error
-	searchedAccountsQuery  string
-	searchedAccountsLimit  int
-	searchedAccounts       []accounts.Account
-	searchAccountsErr      error
-	renameErr     error
-	deleteErr     error
-	inviteErr     error
-	acceptErr     error
-	changeRoleErr error
-	removeErr     error
-	transferErr   error
+	createErr             error
+	getErr                error
+	listErr               error
+	membersErr            error
+	searchedAccountsQuery string
+	searchedAccountsLimit int
+	searchedAccounts      []accounts.Account
+	searchAccountsErr     error
+	renameErr             error
+	deleteErr             error
+	inviteErr             error
+	acceptErr             error
+	changeRoleErr         error
+	removeErr             error
+	transferErr           error
 
-	listedFor  id.UUID
-	createdFor id.UUID
-	invitedBy  id.UUID
-	invitedFor id.UUID
-	acceptedBy id.UUID
-	changedFor ChangeRoleCall
-	removedFor RemoveMemberCall
+	listedFor      id.UUID
+	createdFor     id.UUID
+	invitedBy      id.UUID
+	invitedFor     id.UUID
+	acceptedBy     id.UUID
+	changedFor     ChangeRoleCall
+	removedFor     RemoveMemberCall
 	transferredFor TransferOwnershipCall
 }
 
@@ -184,7 +184,6 @@ func (f *fakeTenancy) TransferOwnership(_ context.Context, in accounts.TransferI
 }
 
 var testInstant = time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
-
 
 func request(t *testing.T, h http.Handler, method, target, body string) *httptest.ResponseRecorder {
 	t.Helper()

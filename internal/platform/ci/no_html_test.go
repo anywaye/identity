@@ -1,6 +1,5 @@
 package ci
 
-
 import (
 	"context"
 	"crypto/rand"

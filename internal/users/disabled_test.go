@@ -10,7 +10,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 func TestANewUsersDisabledAtIsNullAndTheUserIsActive(t *testing.T) {
 	pool := dbtest.Pool(t)
 	store := NewStore(pool)

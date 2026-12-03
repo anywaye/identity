@@ -10,7 +10,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 type previewFixture struct{ *serviceFixture }
 
 func newPreviewFixture(t *testing.T) *previewFixture {
@@ -155,7 +154,7 @@ func TestThePreviewCannotTellTheFourWaysALinkIsDeadApart(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		token string
-		now time.Time
+		now   time.Time
 	}{
 		{name: "a wrong token", token: agentsPrefix + strings.Repeat("z", 43), now: serviceInstant},
 		{name: "an empty token", token: "", now: serviceInstant},

@@ -1,7 +1,5 @@
 package client
 
-
-
 import (
 	"os"
 	"os/exec"

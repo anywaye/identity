@@ -1,6 +1,5 @@
 package migrate
 
-
 import (
 	"bytes"
 	"context"

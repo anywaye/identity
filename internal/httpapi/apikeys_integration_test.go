@@ -22,22 +22,21 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 type apiKeyServer struct {
 	handler http.Handler
 	pool    *pgxpool.Pool
-	owner *pgxpool.Pool
-	clk   *clock.Fake
-	keys  *apikeys.Service
-	logs  *recordingHandler
+	owner   *pgxpool.Pool
+	clk     *clock.Fake
+	keys    *apikeys.Service
+	logs    *recordingHandler
 
 	session string
 	token   string
-	keyID id.UUID
+	keyID   id.UUID
 
-	user    users.User
-	email   string
-	account id.UUID
+	user      users.User
+	email     string
+	account   id.UUID
 	elsewhere id.UUID
 }
 
@@ -153,7 +152,6 @@ func (s *apiKeyServer) bearer(t *testing.T, method, path, token, body string) *h
 	return apiKeySend(t, s.handler, method, path, token, body)
 }
 
-
 func TestTheSecretIsOnTheWireOnceAndNowhereElse(t *testing.T) {
 	s := newAPIKeyServer(t)
 
@@ -232,7 +230,6 @@ func (s *apiKeyServer) renderEverywhere(t *testing.T, keyID id.UUID) string {
 
 	return "ROW:\n" + row + "\nTABLE:\n" + table + "\nOUTBOX:\n" + events
 }
-
 
 func TestARemovedMembershipStopsTheTokenOnTheNextRequest(t *testing.T) {
 	s := newAPIKeyServer(t)
@@ -335,7 +332,6 @@ func TestATokenIsBoundToTheAccountItWasMintedFor(t *testing.T) {
 		t.Errorf("a cross-tenant write = %d, want 404; body: %s", otherWrite.Code, otherWrite.Body)
 	}
 }
-
 
 func TestScopeEnforcementIsWiredToTheRoutes(t *testing.T) {
 	type routeCase struct {
@@ -487,7 +483,6 @@ func TestATokenCannotReachTheSecondFactor(t *testing.T) {
 	}
 }
 
-
 func TestEveryRefusalIsTheSameResponse(t *testing.T) {
 	s := newAPIKeyServer(t)
 	revokedID, revokedSecret := s.mint(t, "to-revoke", apikeys.ScopeAccountsRead)
@@ -558,7 +553,6 @@ func TestEveryRefusalIsTheSameResponse(t *testing.T) {
 
 }
 
-
 func TestNoCredentialReachesTheLogs(t *testing.T) {
 	s := newAPIKeyServer(t)
 	keyID, secret := s.mint(t, "ci-deploy", apikeys.ScopeAccountsRead, apikeys.ScopeAccountsWrite)
@@ -610,7 +604,6 @@ func TestNoCredentialReachesTheLogs(t *testing.T) {
 		}
 	}
 }
-
 
 func (s *apiKeyServer) removeMember(t *testing.T, account, member, actor id.UUID) error {
 	t.Helper()

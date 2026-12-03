@@ -9,7 +9,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 // SessionSweeper is `sessions.Store`'s one method this needs.
 type SessionSweeper interface {
 	RevokeAllForUser(ctx context.Context, q db.Querier, userID id.UUID) error

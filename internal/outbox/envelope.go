@@ -40,7 +40,7 @@ type Envelope struct {
 var (
 	eventTypePattern   = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*(\.[a-z][a-z0-9]*(_[a-z0-9]+)*){1,2}$`)
 	serviceNamePattern = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
-	subjectPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:@/-]*$`)
+	subjectPattern     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:@/-]*$`)
 )
 
 const (
@@ -103,9 +103,9 @@ func NewUserCreated(now time.Time, userID id.UUID, email string, application str
 	}
 
 	payload, err := json.Marshal(struct {
-		UserID       string `json:"user_id"`
-		Email        string `json:"email"`
-		Application  string `json:"application,omitempty"`
+		UserID      string `json:"user_id"`
+		Email       string `json:"email"`
+		Application string `json:"application,omitempty"`
 	}{UserID: userID.String(), Email: email, Application: application})
 	if err != nil {
 		return Envelope{}, fmt.Errorf("outbox: building the user.created payload: %w", err)

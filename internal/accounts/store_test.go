@@ -12,7 +12,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 var errDeliberate = errors.New("deliberate failure after both writes")
 
 func newStore(t *testing.T) (*Store, db.Querier) {

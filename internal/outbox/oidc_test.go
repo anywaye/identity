@@ -9,7 +9,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 func TestOIDCClientEventsValidateAgainstCoreSchema(t *testing.T) {
 	t.Parallel()
 

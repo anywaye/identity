@@ -9,12 +9,11 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 )
 
-
 // PreviewInput is what a preview needs, and it is small on purpose.
 type PreviewInput struct {
-	Token string
+	Token   string
 	TraceID string
-	Now time.Time
+	Now     time.Time
 }
 
 // ClaimPreview is what a live claim link reveals, and it reveals nothing else.

@@ -16,7 +16,6 @@ import (
 
 func jsonUnmarshal(data []byte, into any) error { return json.Unmarshal(data, into) }
 
-
 type oidcResponse struct {
 	*httptest.ResponseRecorder
 	JSON map[string]any

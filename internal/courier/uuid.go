@@ -8,7 +8,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 var (
 	errNotOK = errors.New("the response was not 200")
 )

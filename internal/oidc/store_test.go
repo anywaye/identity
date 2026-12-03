@@ -13,7 +13,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 var storeTestNow = time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
 
 type storeFixture struct {

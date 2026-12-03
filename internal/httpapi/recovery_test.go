@@ -17,7 +17,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 type fakeRecovery struct {
 	mu sync.Mutex
 
@@ -32,14 +31,14 @@ type fakeRecovery struct {
 	confirmNewEr error
 	confirmNewOu users.User
 
-	resets    []string
-	verifies  []string
-	redeems   []recovery.RedeemPasswordResetInput
-	confirmed []recovery.ConfirmEmailChangeNewInput
-	statuses  []id.UUID
-	mints []recovery.MintSessionLinkInput
-	mintOut recovery.SessionLink
-	mintErr error
+	resets        []string
+	verifies      []string
+	redeems       []recovery.RedeemPasswordResetInput
+	confirmed     []recovery.ConfirmEmailChangeNewInput
+	statuses      []id.UUID
+	mints         []recovery.MintSessionLinkInput
+	mintOut       recovery.SessionLink
+	mintErr       error
 	linkRedeems   []recovery.RedeemSessionLinkInput
 	linkRedeemErr error
 }
@@ -168,7 +167,6 @@ func recoveryServer(t *testing.T, f *fakeRecovery, auth Auth) http.Handler {
 	return New(nil, WithAuth(auth), WithRecovery(f), WithLogger(slogLogger(&recordingHandler{})))
 }
 
-
 func TestTheRequestRoutesAnswer202WithAConstantBody(t *testing.T) {
 	t.Parallel()
 
@@ -230,7 +228,6 @@ func TestTheRequestRoutesDoNotEchoTheAddressInARefusal(t *testing.T) {
 	}
 }
 
-
 func TestEveryRecoveryRefusalMapsToItsOwnStatus(t *testing.T) {
 	t.Parallel()
 
@@ -239,9 +236,9 @@ func TestEveryRecoveryRefusalMapsToItsOwnStatus(t *testing.T) {
 		err        error
 		wantStatus int
 		wantCode   string
-		route string
-		body  string
-		token string
+		route      string
+		body       string
+		token      string
 	}{
 		{
 			name: "a token that is not there", err: recovery.ErrTokenNotFound,
@@ -364,7 +361,6 @@ func TestTheTokenRefusalsAreOneAnswer(t *testing.T) {
 	}
 }
 
-
 func TestTheRecoveryRoutesAreAbsentWithoutTheService(t *testing.T) {
 	t.Parallel()
 
@@ -429,7 +425,6 @@ func TestTheSessionRoutesRefuseAnAnonymousCaller(t *testing.T) {
 		}
 	}
 }
-
 
 func TestTheRedeemRoutesClearTheSessionCookie(t *testing.T) {
 	t.Parallel()

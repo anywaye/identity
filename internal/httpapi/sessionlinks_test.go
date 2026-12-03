@@ -15,12 +15,11 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 type sessionLinkFixture struct {
-	handler http.Handler
-	recovery *fakeRecovery
-	subject   id.UUID
-	keyHolder id.UUID
+	handler       http.Handler
+	recovery      *fakeRecovery
+	subject       id.UUID
+	keyHolder     id.UUID
 	apiKey        string
 	strangerToken string
 	session       string
@@ -46,8 +45,8 @@ func newSessionLinkFixtureResolving(t *testing.T, scopes []string, resolves bool
 	auth := newFakeAuth()
 	keyHolder := id.MustNew()
 	caller := newFakeAPIKeyCaller(auth.user, apikeys.Key{
-		ID:     id.MustNew(),
-		UserID: keyHolder,
+		ID:        id.MustNew(),
+		UserID:    keyHolder,
 		AccountID: id.MustNew(),
 		Scopes:    scopes,
 	})
@@ -88,7 +87,6 @@ func (f *sessionLinkFixture) mint(t *testing.T, body, credential string) *httpte
 func (f *sessionLinkFixture) happyBody() string {
 	return `{"user_id":"` + f.subject.String() + `"}`
 }
-
 
 func TestAMintReturnsTheTokenAndTheInstantItDies(t *testing.T) {
 	f := newSessionLinkFixture(t)
@@ -177,15 +175,14 @@ func TestAnAbsentWindowAndAZeroWindowAreDifferentRequests(t *testing.T) {
 	}
 }
 
-
 func TestTheMintRouteIsReachableByExactlyOneCredential(t *testing.T) {
 	cases := []struct {
-		name string
+		name       string
 		credential string
-		build func(t *testing.T) *sessionLinkFixture
-		want  int
-		wantCode string
-		reached bool
+		build      func(t *testing.T) *sessionLinkFixture
+		want       int
+		wantCode   string
+		reached    bool
 	}{
 		{
 			name:       "a token holding sessions:write",
@@ -316,14 +313,13 @@ func TestTheSessionRefusalNamesTheScopeATokenWouldNeed(t *testing.T) {
 	}
 }
 
-
 func TestTheMintsRefusalsAreTheStatusesAndCodesThisServicePromises(t *testing.T) {
 	cases := []struct {
-		name     string
-		err      error
-		want     int
-		wantCode string
-		wantDetail string
+		name        string
+		err         error
+		want        int
+		wantCode    string
+		wantDetail  string
 		notInDetail string
 	}{
 		{

@@ -20,17 +20,16 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 type harness struct {
-	t      *testing.T
-	svc    *Service
-	pool   *pgxpool.Pool
-	clk    *clock.Fake
-	mailer *recordingMailer
-	access *recordingAccessRevoker
-	users  *users.Store
+	t            *testing.T
+	svc          *Service
+	pool         *pgxpool.Pool
+	clk          *clock.Fake
+	mailer       *recordingMailer
+	access       *recordingAccessRevoker
+	users        *users.Store
 	secondFactor *stubSecondFactor
-	token string
+	token        string
 }
 
 type recordingMailer struct {

@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"context"
 	"encoding/json"
@@ -30,7 +29,6 @@ func (f *sessionLinkFixture) redeem(t *testing.T, body, credential string) *http
 	f.handler.ServeHTTP(rec, req)
 	return rec
 }
-
 
 func TestARedemptionReturnsASessionAndTheSessionCookie(t *testing.T) {
 	f := newSessionLinkFixture(t)
@@ -96,7 +94,6 @@ func TestTheRedemptionPassesTheTokenAndTheRequestContextToTheUseCase(t *testing.
 			"delegated session exactly as on a password one", in.IP)
 	}
 }
-
 
 func TestARefusedRedemptionIsTheShapeOfAnUnknownToken(t *testing.T) {
 	cases := []struct {
@@ -266,11 +263,10 @@ func TestARedemptionBodyWithNoTokenIsRefusedBeforeTheUseCase(t *testing.T) {
 	}
 }
 
-
 type sessionLinkMatrixEndpoint struct {
-	name   string
-	method string
-	pattern string
+	name        string
+	method      string
+	pattern     string
 	anonymous   int
 	withSession int
 	withToken   int

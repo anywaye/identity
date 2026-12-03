@@ -1,6 +1,5 @@
 package recovery
 
-
 import (
 	"errors"
 	"sync"
@@ -30,7 +29,6 @@ func (h *harness) mintLiveLink(userID id.UUID) sessionLinkFor {
 	}
 	return sessionLinkFor{token: link.Token, rowID: h.newestTokenID(userID, PurposeSessionLink)}
 }
-
 
 func TestALinkRedeemsIntoASessionAndIsSpent(t *testing.T) {
 	h := newHarness(t, false)
@@ -80,7 +78,6 @@ func TestASecondRedemptionOfTheSameLinkIsRefused(t *testing.T) {
 			"wrote a row", got)
 	}
 }
-
 
 func TestALinkIsRedeemedOnceUnderConcurrency(t *testing.T) {
 	h := newHarness(t, false)
@@ -134,7 +131,6 @@ func TestALinkIsRedeemedOnceUnderConcurrency(t *testing.T) {
 		t.Errorf("%d sessions exist after %d concurrent redemptions, want 2", got, racers)
 	}
 }
-
 
 func TestALinkForASubjectWhoEnrolledMFAIsRefusedAndSurvives(t *testing.T) {
 	h := newHarness(t, false)
@@ -237,10 +233,9 @@ func TestARefusedRedemptionLeavesNoSessionRowToRollBack(t *testing.T) {
 	}
 }
 
-
 func TestALinkRedemptionAnswersIdenticallyForEveryWayOfBeingWrong(t *testing.T) {
 	cases := []struct {
-		name string
+		name    string
 		arrange func(t *testing.T, h *harness, who account) string
 		elapsed time.Duration
 		wantErr bool

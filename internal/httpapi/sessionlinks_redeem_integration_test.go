@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"context"
 	"encoding/json"
@@ -158,7 +157,6 @@ func (f *redeemFixture) setDisabled(t *testing.T, who linkSubject, disabled bool
 	}
 }
 
-
 func TestTheRedeemedSessionIsByteForByteTheSessionAPasswordLoginMints(t *testing.T) {
 	f := newRedeemFixture(t)
 	who := f.register(t)
@@ -262,7 +260,6 @@ func walkOfSession(t *testing.T, rec *httptest.ResponseRecorder, token string) s
 	}, "\n")
 }
 
-
 func TestTheRedemptionCannotBeToldApartFromALinkThatNeverExisted(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -354,7 +351,6 @@ func TestTheRedemptionCannotBeToldApartFromALinkThatNeverExisted(t *testing.T) {
 		})
 	}
 }
-
 
 func TestARedeemedSessionSignsTheBrowserIn(t *testing.T) {
 	f := newRedeemFixture(t)

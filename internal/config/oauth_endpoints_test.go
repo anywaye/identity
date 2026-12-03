@@ -12,7 +12,6 @@ import (
 	"github.com/anywaye/identity/internal/oauth"
 )
 
-
 func oauthTestKey() string {
 	return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))
 }

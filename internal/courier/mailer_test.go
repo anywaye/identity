@@ -17,7 +17,6 @@ import (
 	"github.com/anywaye/identity/internal/recovery"
 )
 
-
 func recoveryMessage(subject, to, body string) recovery.Message {
 	return recovery.Message{To: to, Subject: subject, Body: body}
 }
@@ -67,7 +66,6 @@ func resetBody(token, email string, expiry time.Time) string {
 }
 
 const testToken = "K7dQm2xR9vTb4nLpZcHs1JfWy6AeUi0O"
-
 
 func TestEveryRecoverableMessageReachesCourier(t *testing.T) {
 	deliverable := make([]string, 0, len(courierTypeFor))
@@ -210,7 +208,6 @@ func TestAMessageWithNoAccountIsRefusedRatherThanGuessedAt(t *testing.T) {
 		t.Error("the log carries the live token of a message that was not sent")
 	}
 }
-
 
 func TestTheRequestCarriesExactlyWhatCouriersVocabularyHas(t *testing.T) {
 	var body map[string]any
@@ -391,7 +388,6 @@ func TestReadyAnswersTheDeploymentQuestionAndNotCouriersOwn(t *testing.T) {
 	})
 }
 
-
 func TestTheMailerNeverPrintsACredentialOrAToken(t *testing.T) {
 	const credential = "svc-7f3a9c1e4b8d2056-the-credential"
 
@@ -453,15 +449,15 @@ func TestTheLogNeverCarriesTheTokenOrTheRecipient(t *testing.T) {
 	const token = "K7dQm2xR9vTb4nLpZcHs1JfWy6AeUi0O"
 
 	cases := []struct {
-		name   string
-		status int
-		body   string
+		name    string
+		status  int
+		body    string
 		wantLog string
 	}{
 		{
-			name:   "courier refused the credential",
-			status: http.StatusUnauthorized,
-			body:   `{"code":"unauthorized","detail":"no","trace_id":"t1"}`,
+			name:    "courier refused the credential",
+			status:  http.StatusUnauthorized,
+			body:    `{"code":"unauthorized","detail":"no","trace_id":"t1"}`,
 			wantLog: "",
 		},
 		{
@@ -543,7 +539,6 @@ func TestASuccessfulSendLogsCouriersIdentifiersAndNothingElse(t *testing.T) {
 	}
 }
 
-
 func TestTheOnlyPlaceBothVocabulariesMeet(t *testing.T) {
 	if got := reflectMessageFields(); got != "To Subject Body UserID" {
 		t.Errorf("recovery.Message carries %q, want exactly To, Subject, Body and "+
@@ -588,7 +583,6 @@ func TestNoRecoverySubjectCarriesAToken(t *testing.T) {
 		}
 	}
 }
-
 
 func testMailer(t *testing.T, baseURL string, logger *slog.Logger) *RecoveryMailer {
 	t.Helper()

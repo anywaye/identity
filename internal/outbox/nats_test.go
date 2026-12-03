@@ -1,6 +1,5 @@
 package outbox
 
-
 import (
 	"context"
 	"encoding/json"

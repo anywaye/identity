@@ -109,20 +109,20 @@ func (e *FieldError) Error() string {
 // rendered, never logged, and never leaves this package except as a base32
 // string handed to the user exactly once at enrollment.
 type Credential struct {
-	ID     id.UUID
-	UserID id.UUID
-	Method string
+	ID               id.UUID
+	UserID           id.UUID
+	Method           string
 	SecretCiphertext string
 	Digits           int
 	PeriodSeconds    int
 	Algorithm        string
 	Label            string
-	ConfirmedAt *time.Time
-	ExpiresAt *time.Time
-	FailedAttempts int
-	LockedUntil    *time.Time
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ConfirmedAt      *time.Time
+	ExpiresAt        *time.Time
+	FailedAttempts   int
+	LockedUntil      *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 // IsConfirmed reports whether the credential is live. The login path reads only

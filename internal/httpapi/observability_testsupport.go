@@ -16,7 +16,6 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
-
 var (
 	recorderMu sync.Mutex
 	recorder   *tracetest.SpanRecorder

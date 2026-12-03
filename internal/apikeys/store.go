@@ -36,15 +36,15 @@ var (
 // compare it against the route's minimum without a second query. A token does
 // not hold a role; a user holds a role and the token names the user.
 type Key struct {
-	ID          id.UUID
-	UserID      id.UUID
-	AccountID   id.UUID
-	Name        string
-	TokenDigest string
-	Scopes      []string
-	CreatedAt   time.Time
-	ExpiresAt   time.Time
-	LastUsedAt *time.Time
+	ID           id.UUID
+	UserID       id.UUID
+	AccountID    id.UUID
+	Name         string
+	TokenDigest  string
+	Scopes       []string
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+	LastUsedAt   *time.Time
 	RevokedAt    *time.Time
 	RevokedBy    *id.UUID
 	RevokeReason *string

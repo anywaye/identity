@@ -21,7 +21,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 type mfaHarness struct {
 	t      *testing.T
 	svc    *Service
@@ -30,7 +29,7 @@ type mfaHarness struct {
 	clk    *clock.Fake
 	user   users.User
 	email  string
-	holds enrolledFactor
+	holds  enrolledFactor
 }
 
 type enrolledFactor struct {
@@ -114,7 +113,6 @@ func (h *mfaHarness) sessions() int {
 	}
 	return n
 }
-
 
 func TestACorrectPasswordMintsNoSessionForAnAccountWithASecondFactor(t *testing.T) {
 	h := newMFAHarness(t)

@@ -14,10 +14,9 @@ import (
 	"github.com/anywaye/identity/internal/platform/dbtest"
 )
 
-
 type claimWorld struct {
 	handler http.Handler
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
 }
 
 func newClaimWorld(t *testing.T) *claimWorld {
@@ -77,7 +76,7 @@ func (w *claimWorld) signUp(t *testing.T) human {
 type registration struct {
 	id    string
 	token string
-	link string
+	link  string
 }
 
 func (w *claimWorld) register(t *testing.T, name string) registration {

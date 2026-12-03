@@ -15,7 +15,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 // APIKeys is the part of apikeys.Service the v1 routes need.
 //
 // An interface declared here, at the consumer, for the reason Auth and Tenancy are:
@@ -51,14 +50,13 @@ func (o options) registerAPIKeyRoutes(r chiRouter) {
 	r.Delete("/v1/accounts/{accountID}/api-keys/{keyID}", o.requireAccountRole(accounts.RoleOwner, o.handleRevokeAPIKey))
 }
 
-
 type apiKeyResponse struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	AccountID string    `json:"account_id"`
-	UserID    string    `json:"user_id"`
-	Scopes    []string  `json:"scopes"`
-	ExpiresAt time.Time `json:"expires_at"`
+	ID           string     `json:"id"`
+	Name         string     `json:"name"`
+	AccountID    string     `json:"account_id"`
+	UserID       string     `json:"user_id"`
+	Scopes       []string   `json:"scopes"`
+	ExpiresAt    time.Time  `json:"expires_at"`
 	CreatedAt    time.Time  `json:"created_at"`
 	LastUsedAt   *time.Time `json:"last_used_at,omitempty"`
 	RevokedAt    *time.Time `json:"revoked_at,omitempty"`
@@ -79,7 +77,6 @@ type mintAPIKeyRequest struct {
 type revokeAPIKeyRequest struct {
 	Reason string `json:"reason"`
 }
-
 
 func (o options) handleMintAPIKey(w http.ResponseWriter, r *http.Request) {
 	user, ok := o.currentUser(w, r)
@@ -170,10 +167,10 @@ func (o options) handleRevokeAPIKey(w http.ResponseWriter, r *http.Request) {
 
 func apiKeyFrom(k apikeys.Key) apiKeyResponse {
 	return apiKeyResponse{
-		ID:        k.ID.String(),
-		Name:      k.Name,
-		AccountID: k.AccountID.String(),
-		UserID:    k.UserID.String(),
+		ID:           k.ID.String(),
+		Name:         k.Name,
+		AccountID:    k.AccountID.String(),
+		UserID:       k.UserID.String(),
 		Scopes:       append([]string{}, k.Scopes...),
 		ExpiresAt:    k.ExpiresAt,
 		CreatedAt:    k.CreatedAt,
@@ -193,7 +190,6 @@ func apiKeyIDFrom(r *http.Request) (id.UUID, bool) {
 }
 
 const keyIDParam = "keyID"
-
 
 func (o options) writeAPIKeyError(w http.ResponseWriter, r *http.Request, err error) {
 	var fieldErr *apikeys.FieldError
@@ -231,7 +227,6 @@ func (o options) writeAPIKeyError(w http.ResponseWriter, r *http.Request, err er
 		unexpected(w, r, o.logger, err)
 	}
 }
-
 
 // Introspector resolves a presented token to a claim document.
 //
@@ -331,7 +326,6 @@ func (o options) mayIntrospect(w http.ResponseWriter, r *http.Request, caller ap
 	}
 	return true
 }
-
 
 func (o options) presentedAPIKey(r *http.Request) string {
 	token := bearerToken(r)

@@ -1,6 +1,5 @@
 package ci
 
-
 import (
 	"fmt"
 	"os"
@@ -83,7 +82,6 @@ func eventTypesFromManifest(source string) ([]string, error) {
 	}
 	return got, nil
 }
-
 
 func TestTheManifestReaderReadsTheRealShape(t *testing.T) {
 	const document = `name: identity

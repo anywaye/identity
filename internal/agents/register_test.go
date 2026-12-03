@@ -10,7 +10,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 const claimUIRegisterTest = "https://anywaye.example"
 
 type registerFixture struct {

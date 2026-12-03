@@ -1,6 +1,5 @@
 package oauth
 
-
 import (
 	"os"
 	"regexp"

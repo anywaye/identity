@@ -11,14 +11,13 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 var errBusDown = errors.New("nats: no servers available for connection")
 
 type recordingPublisher struct {
 	mu        sync.Mutex
 	published []Envelope
-	failFor map[id.UUID]error
-	blocked chan struct{}
+	failFor   map[id.UUID]error
+	blocked   chan struct{}
 }
 
 func newRecordingPublisher() *recordingPublisher {

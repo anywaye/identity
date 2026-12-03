@@ -14,7 +14,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 func TestOIDCAuthorizationCodeRoundTrip(t *testing.T) {
 	t.Parallel()
 
@@ -203,7 +202,7 @@ func TestOIDCPKCERefusals(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
+		name       string
 		challenge  string
 		method     string
 		wantDetail string
@@ -432,8 +431,8 @@ func TestOIDCLoginStateMustMatch(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		presented string
+		name       string
+		presented  string
 		dropCookie bool
 	}{
 		{name: "a state from a different flow", presented: "oidc.not-the-one-that-was-issued"},
@@ -789,7 +788,7 @@ func TestOIDCUnknownScope(t *testing.T) {
 	tests := []struct {
 		name  string
 		scope string
-		want string
+		want  string
 	}{
 		{name: "a standard scope identity does not implement", scope: "openid phone", want: `unknown scope "phone"`},
 		{name: "address", scope: "openid address", want: `unknown scope "address"`},
@@ -1293,8 +1292,8 @@ func TestTheLoginRefusalCarriesItsReasonToTheLoginUI(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		form url.Values
+		name     string
+		form     url.Values
 		wantCode string
 		wantStep string
 	}{
@@ -1504,8 +1503,8 @@ func TestOIDCClientRegistrationValidation(t *testing.T) {
 			wantField: "name",
 		},
 		{
-			name: "no redirect URIs",
-			body: `{"name":"Anytalk","redirect_uris":[],"grant_types":["authorization_code"],"scopes":["openid"]}`,
+			name:      "no redirect URIs",
+			body:      `{"name":"Anytalk","redirect_uris":[],"grant_types":["authorization_code"],"scopes":["openid"]}`,
 			wantField: "redirect_uris",
 		},
 		{
@@ -1612,7 +1611,6 @@ func TestOIDCClientListIsAnArrayNotNull(t *testing.T) {
 		t.Errorf("body = %s, want []", trimmed)
 	}
 }
-
 
 func (f *oidcFixture) revoke(t *testing.T, client registered) {
 	t.Helper()

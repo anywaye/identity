@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"errors"
 	"net/http"
@@ -45,10 +44,9 @@ func (o options) requireSessionLinkMint(next http.HandlerFunc) http.HandlerFunc 
 	}
 }
 
-
 type mintSessionLinkRequest struct {
 	UserID string `json:"user_id"`
-	Email string `json:"email"`
+	Email  string `json:"email"`
 	Window *int64 `json:"expires_in"`
 }
 
@@ -56,7 +54,6 @@ type sessionLinkResponse struct {
 	Token     string    `json:"token"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
-
 
 func (o options) handleMintSessionLink(w http.ResponseWriter, r *http.Request) {
 	var body *mintSessionLinkRequest
@@ -89,7 +86,6 @@ func (o options) handleMintSessionLink(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusCreated, sessionLinkResponse{Token: link.Token, ExpiresAt: link.ExpiresAt})
 }
-
 
 type redeemSessionLinkRequest struct {
 	Token string `json:"token"`
@@ -167,4 +163,3 @@ func (o options) writeSessionLinkError(w http.ResponseWriter, r *http.Request, e
 		unexpected(w, r, o.logger, err)
 	}
 }
-

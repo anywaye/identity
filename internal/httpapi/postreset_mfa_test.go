@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"encoding/json"
 	"net/http"

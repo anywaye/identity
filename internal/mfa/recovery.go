@@ -10,7 +10,6 @@ import (
 	"strings"
 )
 
-
 var recoveryAlphabet = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 const recoveryGroup = 4

@@ -6,7 +6,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 const (
 	EventOIDCClientCreated = "identity.oidc_client.created"
 

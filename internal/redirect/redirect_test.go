@@ -32,7 +32,6 @@ func TestAllow(t *testing.T) {
 			want: true,
 		},
 
-
 		{
 			name: "the empty string",
 			give: "",

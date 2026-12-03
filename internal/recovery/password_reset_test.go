@@ -15,7 +15,6 @@ import (
 	"github.com/anywaye/identity/internal/tenancy"
 )
 
-
 func TestAResetForAnUnknownAddressSendsNothingAndWritesNothing(t *testing.T) {
 	h := newHarness(t, false)
 
@@ -418,7 +417,6 @@ func TestAMalformedAddressIsRefusedAndNoRowIsWritten(t *testing.T) {
 		t.Errorf("%d rows exist after four malformed requests", got)
 	}
 }
-
 
 func (h *harness) requestReset(t *testing.T, who account) string {
 	t.Helper()

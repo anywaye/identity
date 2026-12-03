@@ -15,7 +15,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/dbtest"
 )
 
-
 func mfaKey(t *testing.T) string {
 	t.Helper()
 	return base64.RawURLEncoding.EncodeToString([]byte("identity-cmd-mfa-wiring-key-32!!"))

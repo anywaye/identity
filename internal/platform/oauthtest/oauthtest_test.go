@@ -11,7 +11,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/oauthtest"
 )
 
-
 func fetchUserInfo(t *testing.T, uid string) map[string]json.RawMessage {
 	t.Helper()
 

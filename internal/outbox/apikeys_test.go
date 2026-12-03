@@ -9,7 +9,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 func TestAPIKeyEventsValidateAgainstCoreSchema(t *testing.T) {
 	t.Parallel()
 

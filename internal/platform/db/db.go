@@ -19,7 +19,7 @@ const (
 )
 
 var (
-	ErrNoDatabaseURL = errors.New("no DATABASE_URL configured")
+	ErrNoDatabaseURL  = errors.New("no DATABASE_URL configured")
 	ErrInvalidOptions = errors.New("invalid pool options")
 )
 

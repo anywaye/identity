@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"context"
 	"net/http"
@@ -14,12 +13,12 @@ import (
 )
 
 type operatorFixture struct {
-	handler http.Handler
-	auth    *fakeAuth
-	subject   id.UUID
-	keyHolder id.UUID
-	keyID  id.UUID
-	apiKey string
+	handler       http.Handler
+	auth          *fakeAuth
+	subject       id.UUID
+	keyHolder     id.UUID
+	keyID         id.UUID
+	apiKey        string
 	strangerToken string
 	session       string
 }
@@ -44,8 +43,8 @@ func newOperatorFixtureWithGrant(t *testing.T, scopes []string) *operatorFixture
 		handler: New(nil,
 			WithAuth(auth),
 			WithAPIKeyCaller(newFakeAPIKeyCaller(auth.user, apikeys.Key{
-				ID:     keyID,
-				UserID: keyHolder,
+				ID:        keyID,
+				UserID:    keyHolder,
 				AccountID: id.MustNew(),
 				Scopes:    scopes,
 			})),
@@ -85,7 +84,6 @@ func (f *operatorFixture) credential(name string) string {
 		return ""
 	}
 }
-
 
 func TestAnOperatorDisablesAndReEnables(t *testing.T) {
 	f := newOperatorFixture(t)
@@ -216,15 +214,14 @@ func TestDisablingIsRepeatableAndNeitherDirectionInspectsTheAccountsState(t *tes
 	}
 }
 
-
 func TestTheOperatorRoutesAreReachableByExactlyOneCredential(t *testing.T) {
 	cases := []struct {
-		name string
+		name       string
 		credential string
-		build func(t *testing.T) *operatorFixture
-		want  int
-		wantCode string
-		reached bool
+		build      func(t *testing.T) *operatorFixture
+		want       int
+		wantCode   string
+		reached    bool
 	}{
 		{
 			name:       "a token holding users:disable",
@@ -358,7 +355,6 @@ func TestTheOperatorSessionRefusalNamesTheScopeATokenWouldNeed(t *testing.T) {
 	}
 }
 
-
 func TestTheOperatorRoutesRefusalsAreTheStatusesThisServicePromises(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -470,7 +466,6 @@ func TestTheOperatorRefusalsCarryATraceID(t *testing.T) {
 			"the same value", TraceHeader, header, problem.TraceID)
 	}
 }
-
 
 func TestTheOperatorRoutesAreVisibleToEveryRouterWalk(t *testing.T) {
 	want := []operationKey{

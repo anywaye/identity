@@ -7,7 +7,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 const (
 	EventUserEmailVerified = "identity.user.email_verified"
 

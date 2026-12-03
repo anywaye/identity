@@ -9,15 +9,14 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-
 type recoveryMatrixEndpoint struct {
-	name   string
-	method string
-	pattern string
+	name        string
+	method      string
+	pattern     string
 	anonymous   int
 	withSession int
 	withToken   int
-	body string
+	body        string
 }
 
 func recoveryMatrixEndpoints() []recoveryMatrixEndpoint {
@@ -76,7 +75,7 @@ func TestTheRecoveryAuthorizationMatrix(t *testing.T) {
 	for _, endpoint := range recoveryMatrixEndpoints() {
 		t.Run(endpoint.name, func(t *testing.T) {
 			for _, column := range []struct {
-				name string
+				name       string
 				credential string
 				want       int
 			}{

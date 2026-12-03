@@ -1,6 +1,5 @@
 package oauth
 
-
 import (
 	"context"
 	"crypto/ecdsa"
@@ -31,8 +30,8 @@ const appleClientSecretLifetime = 180 * 24 * time.Hour
 // for months and there is no rotation machinery.
 type AppleSecretInputs struct {
 	ServicesID string
-	TeamID string
-	KeyID string
+	TeamID     string
+	KeyID      string
 	PrivateKey string
 }
 

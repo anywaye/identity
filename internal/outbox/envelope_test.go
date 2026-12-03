@@ -9,7 +9,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 func TestEnvelopeValidatesAgainstCoreSchema(t *testing.T) {
 	t.Parallel()
 

@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"context"
 	"errors"
@@ -72,7 +71,6 @@ func (o options) requireAdminToken(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-
 type bulkRevokeRequest struct {
 	InvitationIDs []string `json:"invitation_ids"`
 	Confirm       bool     `json:"confirm"`
@@ -80,12 +78,12 @@ type bulkRevokeRequest struct {
 
 type auditLogResponse struct {
 	Entries []auditLogEntry `json:"entries"`
-	Next string `json:"next,omitempty"`
+	Next    string          `json:"next,omitempty"`
 }
 
 type auditLogEntry struct {
-	ID string `json:"id"`
-	Action string `json:"action"`
+	ID          string `json:"id"`
+	Action      string `json:"action"`
 	ActorUserID string `json:"actor_user_id"`
 	ActorKeyID  string `json:"actor_key_id"`
 	Target      string `json:"target"`
@@ -111,7 +109,6 @@ type bulkRevokeResponse struct {
 	Requested int `json:"requested"`
 	Revoked   int `json:"revoked"`
 }
-
 
 func (o options) handleListAuditLog(w http.ResponseWriter, r *http.Request) {
 	account, ok := accountFrom(r.Context())

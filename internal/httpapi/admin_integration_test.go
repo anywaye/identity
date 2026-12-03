@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"context"
 	"encoding/json"
@@ -25,15 +24,14 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 type adminWorld struct {
 	handler http.Handler
 	pool    *pgxpool.Pool
 	clock   *clock.Fake
 
-	accountID  id.UUID
-	ownerID    id.UUID
-	invitation id.UUID
+	accountID   id.UUID
+	ownerID     id.UUID
+	invitation  id.UUID
 	tokenSecret string
 	tokenID     id.UUID
 }
@@ -151,7 +149,6 @@ func (w *adminWorld) revokePath(invitation id.UUID) string {
 func (w *adminWorld) bulkPath() string {
 	return "/v1/accounts/" + w.accountID.String() + "/admin/invitation-revocations"
 }
-
 
 func TestTheAuditRecordIsWrittenInTheSameTransactionAsTheAction(t *testing.T) {
 	w := newAdminWorld(t)

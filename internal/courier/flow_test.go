@@ -25,7 +25,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 type noOpAccessRevoker struct{}
 
 func (noOpAccessRevoker) RevokeAccessTokensForUser(context.Context, db.Querier, id.UUID, time.Time) error {
@@ -306,7 +305,6 @@ func TestTheSuppressionNeverReachesTheAddress(t *testing.T) {
 	}
 }
 
-
 func (f *recoveryFlow) requestReset(t *testing.T, email string) error {
 	t.Helper()
 	return f.svc.RequestPasswordReset(context.Background(), email)
@@ -324,7 +322,6 @@ func (f *recoveryFlow) liveTokens(t *testing.T) int {
 	}
 	return count
 }
-
 
 const testLinkPrefix = "https://app.example.com/reset"
 

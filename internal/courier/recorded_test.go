@@ -12,13 +12,12 @@ import (
 	"testing"
 )
 
-
 type recordedCase struct {
-	name    string
-	status  int
-	headers map[string]string
-	body    string
-	request MessageRequest
+	name       string
+	status     int
+	headers    map[string]string
+	body       string
+	request    MessageRequest
 	wantType   string
 	wantErrIs  error
 	wantCode   string

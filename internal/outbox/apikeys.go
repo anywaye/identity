@@ -6,7 +6,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 const (
 	EventAPIKeyCreated = "identity.api_key.created"
 

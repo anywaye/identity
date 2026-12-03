@@ -1,6 +1,5 @@
 package courier
 
-
 import (
 	"context"
 	"errors"

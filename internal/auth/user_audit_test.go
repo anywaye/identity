@@ -1,6 +1,5 @@
 package auth
 
-
 import (
 	"context"
 	"errors"
@@ -22,7 +21,7 @@ type auditCall struct {
 
 type fakeAuditRecorder struct {
 	calls []auditCall
-	err error
+	err   error
 }
 
 func (f *fakeAuditRecorder) Append(_ context.Context, q db.Querier, e useraudit.Entry) (useraudit.Record, error) {

@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"bufio"
 	"fmt"
@@ -10,15 +9,15 @@ import (
 )
 
 type openAPIDocument struct {
-	Path string
+	Path        string
 	SpecVersion string
 	InfoVersion string
-	Operations map[operationKey]documentedOperation
+	Operations  map[operationKey]documentedOperation
 }
 
 type documentedOperation struct {
-	Method string
-	Path   string
+	Method      string
+	Path        string
 	OperationID string
 }
 
@@ -195,7 +194,6 @@ func normalisePath(path string) string {
 	}
 	return trimmed
 }
-
 
 type yamlLine struct {
 	indent int

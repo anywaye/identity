@@ -9,7 +9,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 func TestTheLifecycleAllowsExactlyTheseTransitions(t *testing.T) {
 	cases := []struct {
 		name string

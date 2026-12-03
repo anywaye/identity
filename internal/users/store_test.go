@@ -11,7 +11,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 func TestStoreCreateAndReadBack(t *testing.T) {
 	pool := dbtest.Pool(t)
 	store := NewStore(pool)

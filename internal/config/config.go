@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	DefaultPort = "8080"
+	DefaultPort     = "8080"
 	DefaultLogLevel = "info"
 
 	minPort = 1
@@ -67,13 +67,13 @@ const DefaultMFAIssuer = "anywaye identity"
 
 // Config is the fully validated service configuration.
 type Config struct {
-	Port string
+	Port        string
 	DatabaseURL string
-	LogLevel string
+	LogLevel    string
 
-	OIDCIssuer     string
-	OIDCSigningKey string
-	OIDCKeyID      string
+	OIDCIssuer        string
+	OIDCSigningKey    string
+	OIDCKeyID         string
 	OIDCAllowInsecure bool
 
 	OIDCLoginUIURL string
@@ -113,27 +113,27 @@ type Config struct {
 // route at once — which is the honest shape of "how long is a minute of
 // abuse".
 type RateLimit struct {
-	Window time.Duration
-	Signup int
-	Signin int
+	Window          time.Duration
+	Signup          int
+	Signin          int
 	SignupTimestamp int
-	Recovery int
-	AgentRegister int
+	Recovery        int
+	AgentRegister   int
 }
 
 const (
-	OAuthRedirectBaseURLVar = "OAUTH_REDIRECT_BASE_URL"
-	OAuthEncryptionKeyVar = "OAUTH_ENCRYPTION_KEY"
-	OAuthGoogleClientIDVar     = "OAUTH_GOOGLE_CLIENT_ID"
-	OAuthGoogleClientSecretVar = "OAUTH_GOOGLE_CLIENT_SECRET"
-	OAuthGitHubClientIDVar     = "OAUTH_GITHUB_CLIENT_ID"
-	OAuthGitHubClientSecretVar = "OAUTH_GITHUB_CLIENT_SECRET"
+	OAuthRedirectBaseURLVar       = "OAUTH_REDIRECT_BASE_URL"
+	OAuthEncryptionKeyVar         = "OAUTH_ENCRYPTION_KEY"
+	OAuthGoogleClientIDVar        = "OAUTH_GOOGLE_CLIENT_ID"
+	OAuthGoogleClientSecretVar    = "OAUTH_GOOGLE_CLIENT_SECRET"
+	OAuthGitHubClientIDVar        = "OAUTH_GITHUB_CLIENT_ID"
+	OAuthGitHubClientSecretVar    = "OAUTH_GITHUB_CLIENT_SECRET"
 	OAuthMicrosoftClientIDVar     = "OAUTH_MICROSOFT_CLIENT_ID"
 	OAuthMicrosoftClientSecretVar = "OAUTH_MICROSOFT_CLIENT_SECRET"
-	OAuthAppleClientIDVar = "OAUTH_APPLE_CLIENT_ID"
-	OAuthAppleTeamIDVar = "OAUTH_APPLE_TEAM_ID"
-	OAuthAppleKeyIDVar = "OAUTH_APPLE_KEY_ID"
-	OAuthApplePrivateKeyVar = "OAUTH_APPLE_PRIVATE_KEY"
+	OAuthAppleClientIDVar         = "OAUTH_APPLE_CLIENT_ID"
+	OAuthAppleTeamIDVar           = "OAUTH_APPLE_TEAM_ID"
+	OAuthAppleKeyIDVar            = "OAUTH_APPLE_KEY_ID"
+	OAuthApplePrivateKeyVar       = "OAUTH_APPLE_PRIVATE_KEY"
 
 	OAuthGoogleAuthorizeURLVar    = "OAUTH_GOOGLE_AUTHORIZE_URL"
 	OAuthGoogleTokenURLVar        = "OAUTH_GOOGLE_TOKEN_URL"
@@ -145,8 +145,8 @@ const (
 	OAuthMicrosoftAuthorizeURLVar = "OAUTH_MICROSOFT_AUTHORIZE_URL"
 	OAuthMicrosoftTokenURLVar     = "OAUTH_MICROSOFT_TOKEN_URL"
 	OAuthMicrosoftUserInfoURLVar  = "OAUTH_MICROSOFT_USERINFO_URL"
-	OAuthAppleAuthorizeURLVar = "OAUTH_APPLE_AUTHORIZE_URL"
-	OAuthAppleTokenURLVar     = "OAUTH_APPLE_TOKEN_URL"
+	OAuthAppleAuthorizeURLVar     = "OAUTH_APPLE_AUTHORIZE_URL"
+	OAuthAppleTokenURLVar         = "OAUTH_APPLE_TOKEN_URL"
 
 	NATSURLVar = "NATS_URL"
 

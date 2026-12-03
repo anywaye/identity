@@ -14,7 +14,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/oauthtest"
 )
 
-
 const fakeRedirectURI = "https://identity.anywaye.com/v1/auth/oauth/google/callback"
 
 func newTestClient(t *testing.T) *oauth.Client {

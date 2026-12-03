@@ -10,7 +10,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-
 func installForTest(t *testing.T, provider *sdktrace.TracerProvider) func() {
 	t.Helper()
 	previous := otel.GetTracerProvider()

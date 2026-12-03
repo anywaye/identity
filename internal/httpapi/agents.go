@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"context"
 	"errors"
@@ -62,11 +61,11 @@ type claimAgentRequest struct {
 }
 
 type claimAgentResponse struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
-	ClaimedAt string `json:"claimed_at"`
-	Token issuedAgentToken `json:"token"`
+	ID        string           `json:"id"`
+	Name      string           `json:"name"`
+	Status    string           `json:"status"`
+	ClaimedAt string           `json:"claimed_at"`
+	Token     issuedAgentToken `json:"token"`
 }
 
 func claimedAtOr(agent agents.Agent, fallback time.Time) string {
@@ -122,9 +121,9 @@ func (o options) handleClaimAgent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, claimAgentResponse{
-		ID:     claimed.Agent.ID.String(),
-		Name:   claimed.Agent.Name,
-		Status: claimed.Agent.Status,
+		ID:        claimed.Agent.ID.String(),
+		Name:      claimed.Agent.Name,
+		Status:    claimed.Agent.Status,
 		ClaimedAt: claimedAtOr(claimed.Agent, o.clk.Now()),
 		Token: issuedAgentToken{
 			ID:        claimed.Token.ID.String(),
@@ -146,15 +145,14 @@ func (o options) writeAgentClaimError(w http.ResponseWriter, r *http.Request, er
 	}
 }
 
-
 type agentClaimPreviewResponse struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Username string `json:"username"`
-	Status   string `json:"status"`
-	CreatedAt string `json:"created_at"`
-	Device map[string]any `json:"device"`
-	ClaimExpiresAt string `json:"claim_expires_at"`
+	ID             string         `json:"id"`
+	Name           string         `json:"name"`
+	Username       string         `json:"username"`
+	Status         string         `json:"status"`
+	CreatedAt      string         `json:"created_at"`
+	Device         map[string]any `json:"device"`
+	ClaimExpiresAt string         `json:"claim_expires_at"`
 }
 
 func (o options) handleListAgents(w http.ResponseWriter, r *http.Request) {
@@ -192,11 +190,11 @@ func (o options) handleAgentClaimPreview(w http.ResponseWriter, r *http.Request)
 	}
 
 	writeJSON(w, http.StatusOK, agentClaimPreviewResponse{
-		ID:       preview.Agent.ID.String(),
-		Name:     preview.Agent.Name,
-		Username: preview.Agent.Username,
-		Status:   preview.Agent.Status,
-		CreatedAt: preview.Agent.CreatedAt.UTC().Format(time.RFC3339),
+		ID:             preview.Agent.ID.String(),
+		Name:           preview.Agent.Name,
+		Username:       preview.Agent.Username,
+		Status:         preview.Agent.Status,
+		CreatedAt:      preview.Agent.CreatedAt.UTC().Format(time.RFC3339),
 		Device:         normaliseDevice(preview.Agent.Device),
 		ClaimExpiresAt: preview.ClaimLinkExpiresAt.UTC().Format(time.RFC3339),
 	})
@@ -210,7 +208,6 @@ func normaliseDevice(device map[string]any) map[string]any {
 }
 
 const agentClaimTokenParam = "token"
-
 
 func (o options) registerAgentPublicRoutes(r chiRouter) {
 	if o.agents == nil {
@@ -234,7 +231,6 @@ func (o options) registerAgentPublicRoutes(r chiRouter) {
 	r.Delete("/v1/agents/tokens/{tokenID}", o.agentClaimedOnly(o.handleRevokeAgentToken))
 	r.Post("/v1/agents/tokens/{tokenID}/rotate", o.agentClaimedOnly(o.handleRotateAgentToken))
 }
-
 
 type agentContextKey struct{}
 
@@ -295,7 +291,6 @@ func agentTokenIDFrom(r *http.Request) (id.UUID, bool) {
 }
 
 const agentTokenIDParam = "tokenID"
-
 
 type registerAgentRequest struct {
 	Name     string         `json:"name"`
@@ -390,7 +385,6 @@ func (o options) writeAgentRegistrationError(w http.ResponseWriter, r *http.Requ
 	}
 }
 
-
 func (o options) handleRefreshAgentClaimLink(w http.ResponseWriter, r *http.Request) {
 	owner, ok := agentFrom(r.Context())
 	if !ok {
@@ -443,15 +437,14 @@ type refreshAgentClaimResponse struct {
 	Claim agentClaim   `json:"claim"`
 }
 
-
 type agentHomeResponse struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Username string `json:"username"`
-	Status string `json:"status"`
+	ID                 string  `json:"id"`
+	Name               string  `json:"name"`
+	Username           string  `json:"username"`
+	Status             string  `json:"status"`
 	Claimed            bool    `json:"claimed"`
 	ClaimedByAccountID *string `json:"claimed_by_account_id,omitempty"`
-	ClaimedAt *string `json:"claimed_at,omitempty"`
+	ClaimedAt          *string `json:"claimed_at,omitempty"`
 }
 
 func (o options) handleAgentHome(w http.ResponseWriter, r *http.Request) {
@@ -479,7 +472,6 @@ func (o options) handleAgentHome(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, out)
 }
-
 
 type mintAgentTokenRequest struct {
 	Name      string `json:"name"`

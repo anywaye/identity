@@ -16,15 +16,14 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 type mfaMatrixEndpoint struct {
-	name   string
-	method string
-	pattern string
-	anonymous int
+	name          string
+	method        string
+	pattern       string
+	anonymous     int
 	authenticated int
-	body func(t *testing.T, s *mfaServer) string
-	path func(t *testing.T, s *mfaServer) string
+	body          func(t *testing.T, s *mfaServer) string
+	path          func(t *testing.T, s *mfaServer) string
 }
 
 func mfaMatrixEndpoints() []mfaMatrixEndpoint {
@@ -150,7 +149,6 @@ func isMFASurfaceRoute(route string) bool {
 	path := strings.TrimPrefix(route, strings.SplitN(route, " ", 2)[0]+" ")
 	return strings.HasPrefix(path, "/v1/mfa") || path == "/v1/session/mfa"
 }
-
 
 func (s *mfaServer) send(t *testing.T, endpoint mfaMatrixEndpoint, token string, _ enrolledUser) *httptest.ResponseRecorder {
 	t.Helper()

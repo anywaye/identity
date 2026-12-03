@@ -18,7 +18,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 const fakeKeyPrefix = apikeys.Prefix
 
 const (
@@ -88,7 +87,6 @@ func (f *fakeAPIKeys) Revoke(_ context.Context, in apikeys.RevokeInput) (apikeys
 	f.revoked = append(f.revoked, in)
 	return apikeys.Key{ID: in.KeyID, AccountID: in.AccountID}, nil
 }
-
 
 func TestMintAPIKeyReturnsTheSecretOnce(t *testing.T) {
 	t.Parallel()
@@ -312,7 +310,6 @@ func TestExpiresInIsSecondsAndOptional(t *testing.T) {
 	}
 }
 
-
 func TestTheAPIKeyRoutesRequireAnOwner(t *testing.T) {
 	t.Parallel()
 
@@ -437,7 +434,6 @@ func TestEveryScopeIsEnforcedOnItsRoutes(t *testing.T) {
 	}
 }
 
-
 func TestRevokeWorksWithAndWithoutABody(t *testing.T) {
 	t.Parallel()
 
@@ -504,7 +500,6 @@ func TestRevokeRefusesAMalformedKeyId(t *testing.T) {
 		})
 	}
 }
-
 
 func TestAPIKeyErrorMapping(t *testing.T) {
 	t.Parallel()
@@ -628,7 +623,6 @@ func TestTheRoutesAreAbsentWithoutTheService(t *testing.T) {
 		}
 	}
 }
-
 
 type fakeAPIKeyCaller struct {
 	mu sync.Mutex

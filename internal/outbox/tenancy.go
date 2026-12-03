@@ -8,7 +8,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 const (
 	EventAccountCreated = "identity.account.created"
 

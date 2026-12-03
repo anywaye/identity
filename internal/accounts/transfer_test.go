@@ -13,7 +13,6 @@ import (
 	"github.com/anywaye/identity/internal/tenancy"
 )
 
-
 type transferFixture struct {
 	account Account
 	owner   id.UUID

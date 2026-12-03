@@ -16,7 +16,6 @@ import (
 
 var errNoRows = pgx.ErrNoRows
 
-
 // Store is the four tables this package owns.
 type Store struct {
 	pool db.Pool

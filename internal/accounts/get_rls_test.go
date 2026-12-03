@@ -15,7 +15,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 func newRealPolicyHarness(t *testing.T) *harness {
 	t.Helper()
 

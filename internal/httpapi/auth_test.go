@@ -39,7 +39,6 @@ func parseUUIDish(s string) (string, error) {
 	return s, nil
 }
 
-
 type fakeAuth struct {
 	mu sync.Mutex
 
@@ -47,36 +46,36 @@ type fakeAuth struct {
 	token string
 	login auth.LoginResult
 
-	registerErr error
-	loginErr    error
-	authErr     error
-	logoutErr   error
+	registerErr     error
+	loginErr        error
+	authErr         error
+	logoutErr       error
 	secondFactorErr error
-	secondFactor auth.LoginResult
-	disableErr error
-	enableErr  error
-	updateNameErr error
+	secondFactor    auth.LoginResult
+	disableErr      error
+	enableErr       error
+	updateNameErr   error
 
-	registered []auth.RegisterInput
-	loggedIn   []auth.LoginInput
-	loggedOut  []string
+	registered            []auth.RegisterInput
+	loggedIn              []auth.LoginInput
+	loggedOut             []string
 	updatedDisplayNameFor []id.UUID
 	updatedDisplayName    *string
-	updateThemeErr  error
-	updatedThemeFor []id.UUID
-	updatedTheme    *string
-	disableInputs []auth.DisableInput
-	enableInputs  []auth.EnableInput
-	searched      []searchCall
-	searchResults []users.DirectoryEntry
-	searchErr     error
-	counts    users.UserCounts
-	countsErr error
-	disabled   []id.UUID
-	disabledAt []time.Time
-	enabled    []id.UUID
-	completed []auth.CompleteSecondFactorInput
-	lastAuthToken string
+	updateThemeErr        error
+	updatedThemeFor       []id.UUID
+	updatedTheme          *string
+	disableInputs         []auth.DisableInput
+	enableInputs          []auth.EnableInput
+	searched              []searchCall
+	searchResults         []users.DirectoryEntry
+	searchErr             error
+	counts                users.UserCounts
+	countsErr             error
+	disabled              []id.UUID
+	disabledAt            []time.Time
+	enabled               []id.UUID
+	completed             []auth.CompleteSecondFactorInput
+	lastAuthToken         string
 
 	sessions         []auth.Session
 	listErr          error
@@ -216,7 +215,6 @@ func (f *fakeAuth) SearchUsers(_ context.Context, query string, limit int) ([]us
 	return f.searchResults, nil
 }
 
-
 func (f *fakeAuth) UserCounts(_ context.Context) (users.UserCounts, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -267,7 +265,6 @@ func decodeProblem(t *testing.T, rec *httptest.ResponseRecorder) Problem {
 	}
 	return p
 }
-
 
 func TestRegisterHappyPath(t *testing.T) {
 	t.Parallel()
@@ -463,7 +460,6 @@ func TestRegisterUnknownFieldsAreRejected(t *testing.T) {
 	}
 }
 
-
 func TestRegisterHoneypotFieldIsRefusedBeforeTheServiceIsCalled(t *testing.T) {
 	t.Parallel()
 
@@ -515,7 +511,6 @@ func TestRegisterEmptyHoneypotIsAccepted(t *testing.T) {
 		t.Error("an empty honeypot was refused")
 	}
 }
-
 
 func TestLoginHappyPathSetsTheHostCookieAndReturnsTheToken(t *testing.T) {
 	t.Parallel()
@@ -724,7 +719,6 @@ func TestLoginToleratesAnUnparseableRemoteAddr(t *testing.T) {
 	}
 }
 
-
 func TestMeAcceptsTheCookie(t *testing.T) {
 	t.Parallel()
 
@@ -856,7 +850,6 @@ func TestMePrefersTheAuthorizationHeaderOverTheCookie(t *testing.T) {
 		t.Errorf("the service was given %q, want the header's header-token", got)
 	}
 }
-
 
 func TestUpdateMeSetsTheDisplayName(t *testing.T) {
 	t.Parallel()
@@ -1250,7 +1243,6 @@ func TestMeOmitsTheThemeWhenUnset(t *testing.T) {
 	}
 }
 
-
 func TestLogoutClearsTheCookieAndRevokes(t *testing.T) {
 	t.Parallel()
 
@@ -1343,7 +1335,6 @@ func TestLogoutWithAStaleTokenStillClearsTheCookie(t *testing.T) {
 		t.Errorf("the stale cookie was not cleared: %+v", cookies)
 	}
 }
-
 
 func TestUnexpectedErrorsAre500WithTheCauseInTheLog(t *testing.T) {
 	t.Parallel()
@@ -1511,7 +1502,6 @@ func TestProbesAreUnaffectedByTheV1Surface(t *testing.T) {
 	}
 }
 
-
 func (f *fakeAuth) hasRegistered() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -1579,7 +1569,6 @@ func (panickingAuth) UpdateTheme(context.Context, id.UUID, *string) error {
 func (panickingAuth) SearchUsers(context.Context, string, int) ([]users.DirectoryEntry, error) {
 	panic("handler exploded")
 }
-
 
 func (panickingAuth) UserCounts(context.Context) (users.UserCounts, error) {
 	panic("handler exploded")

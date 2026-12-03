@@ -10,7 +10,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 const eventColumns = `id, agent_id, action, actor_user_id, actor_token_id, trace_id, occurred_at`
 
 // Action is one of the things that can be done to an agent.

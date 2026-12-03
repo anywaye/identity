@@ -1,6 +1,5 @@
 package client
 
-
 import (
 	"encoding/json"
 	"errors"
@@ -78,7 +77,6 @@ func (p *problem) render(kind string) string {
 	}
 	return p.redactor.String(msg)
 }
-
 
 // UnauthenticatedError is 401: the credential was absent, unknown, expired or
 // revoked. identity answers all four with one body, and so does this.
@@ -184,7 +182,7 @@ func (e *UnknownProblemError) ProblemCode() string { return e.Code() }
 //     would be a lie about `type` and `title`.
 type CallError struct {
 	Operation string
-	Status int
+	Status    int
 
 	message string
 
@@ -386,7 +384,6 @@ func sanitiseProblem(p generated.Problem, r Redactor) generated.Problem {
 	out.Detail = r.String(p.Detail)
 	out.Instance = r.String(p.Instance)
 	out.Code = generated.ProblemCode(r.String(string(p.Code)))
-
 
 	if p.Errors != nil {
 		fields := make([]generated.FieldError, len(*p.Errors))

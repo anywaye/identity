@@ -29,12 +29,12 @@ var errNoRows = pgx.ErrNoRows
 // as on every other credential column here — the presented value is never stored,
 // so a database dump is not a set of passwords waiting to be redeemed.
 type Token struct {
-	ID      id.UUID
-	UserID  id.UUID
-	Purpose Purpose
-	Email   string
-	TargetEmail string
-	TargetMinted bool
+	ID               id.UUID
+	UserID           id.UUID
+	Purpose          Purpose
+	Email            string
+	TargetEmail      string
+	TargetMinted     bool
 	TokenConsumedAt  *time.Time
 	TargetConsumedAt *time.Time
 	CreatedAt        time.Time

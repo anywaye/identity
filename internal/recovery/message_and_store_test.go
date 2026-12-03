@@ -9,7 +9,6 @@ import (
 	"github.com/anywaye/identity/internal/sessions"
 )
 
-
 func TestNoSubjectCarriesAToken(t *testing.T) {
 	const token = "Zz3vK7mXpR2tY8wB4cN6dF0gH1jK5lM9oP3qS7uV2wX4yZ8"
 

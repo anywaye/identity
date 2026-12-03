@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-
 var (
 	mintKey  = []byte("a-test-key-that-is-32-bytes-long!!")
 	otherKey = []byte("a-different-key-32-bytes-long!!!!!!")
@@ -22,9 +21,9 @@ func TestVerify(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name string
-		mint Pair
-		key *Service
+		name      string
+		mint      Pair
+		key       *Service
 		presentAt time.Time
 		want      bool
 	}{

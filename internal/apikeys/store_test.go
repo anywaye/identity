@@ -19,17 +19,16 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 var testInstant = time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
 
 type fixture struct {
-	pool  *pgxpool.Pool
-	clk   *clock.Fake
-	store *Store
-	user  id.UUID
+	pool    *pgxpool.Pool
+	clk     *clock.Fake
+	store   *Store
+	user    id.UUID
 	account id.UUID
 	other   id.UUID
-	owner id.UUID
+	owner   id.UUID
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -650,7 +649,6 @@ func TestTheDatabaseTierActuallyRan(t *testing.T) {
 		t.Fatalf("the test database is not reachable: %v", err)
 	}
 }
-
 
 func (f *fixture) issueAs(t *testing.T, userID, accountID id.UUID, name string, scopes ...string) Key {
 	t.Helper()

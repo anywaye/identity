@@ -1,6 +1,5 @@
 package ci
 
-
 import (
 	"regexp"
 	"strings"
@@ -8,9 +7,9 @@ import (
 )
 
 var auditTriggers = []struct {
-	Table string
+	Table    string
 	Function string
-	Trigger string
+	Trigger  string
 }{
 	{"account_audit_log", "account_audit_log_is_append_only", "account_audit_log_append_only"},
 	{"user_audit_log", "user_audit_log_is_append_only", "user_audit_log_append_only"},

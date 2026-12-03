@@ -17,7 +17,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/dbtest"
 )
 
-
 func testKeyPEM(t *testing.T) string {
 	t.Helper()
 
@@ -36,13 +35,13 @@ func oidcConfig(t *testing.T, dsn string) config.Config {
 	t.Helper()
 
 	return config.Config{
-		Port:           "0",
-		LogLevel:       "error",
-		DatabaseURL:    dsn,
-		OIDCIssuer:     "https://identity.test",
-		OIDCSigningKey: testKeyPEM(t),
-		OIDCKeyID:      "anywaye-wiring-test",
-		OIDCLoginUIURL: "https://login.example.com/sign-in/oidc",
+		Port:                  "0",
+		LogLevel:              "error",
+		DatabaseURL:           dsn,
+		OIDCIssuer:            "https://identity.test",
+		OIDCSigningKey:        testKeyPEM(t),
+		OIDCKeyID:             "anywaye-wiring-test",
+		OIDCLoginUIURL:        "https://login.example.com/sign-in/oidc",
 		SignupSigningKeyValue: signupKeyValue,
 	}
 }

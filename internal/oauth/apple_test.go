@@ -1,6 +1,5 @@
 package oauth
 
-
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"

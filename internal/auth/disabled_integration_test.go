@@ -1,6 +1,5 @@
 package auth
 
-
 import (
 	"context"
 	"errors"
@@ -249,7 +248,6 @@ func TestTheRevocationIsNotSomethingThatMerelyExpires(t *testing.T) {
 	}
 }
 
-
 func TestTheDisableLeavesARecordNamingTheOperatorInTheDatabase(t *testing.T) {
 	f := newDisabledIntegrationFixture(t)
 	ctx := context.Background()
@@ -447,7 +445,6 @@ func countUserAuditRows(t *testing.T, pool *pgxpool.Pool, subject id.UUID) int {
 	}
 	return n
 }
-
 
 func countLiveTokens(t *testing.T, pool *pgxpool.Pool, subject id.UUID) int {
 	t.Helper()

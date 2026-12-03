@@ -16,8 +16,8 @@ import (
 
 const (
 	StatusUnclaimed = "unclaimed"
-	StatusClaimed = "claimed"
-	StatusDisabled = "disabled"
+	StatusClaimed   = "claimed"
+	StatusDisabled  = "disabled"
 )
 
 // AllStatuses is the closed set, in lifecycle order.
@@ -80,7 +80,6 @@ func MayTransition(from, to string) bool {
 	}
 	return false
 }
-
 
 // Prefix is what every credential this package issues begins with.
 //
@@ -203,13 +202,13 @@ func (a Agent) IsClaimed() bool { return a.ClaimedByAccountID != nil }
 // and there is no column and no field that could hold it later. A careless
 // `%+v` in an audit path has a digest to write down and nothing else.
 type Token struct {
-	ID          id.UUID
-	AgentID     id.UUID
-	Name        string
-	TokenDigest string
-	CreatedAt   time.Time
-	ExpiresAt   time.Time
-	LastUsedAt *time.Time
+	ID            id.UUID
+	AgentID       id.UUID
+	Name          string
+	TokenDigest   string
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
+	LastUsedAt    *time.Time
 	RevokedAt     *time.Time
 	RevokedReason *string
 }

@@ -1,6 +1,5 @@
 package client
 
-
 import (
 	"context"
 	"encoding/json"
@@ -20,10 +19,10 @@ const fakeToken = "anywaye_FAKE_FAKE_FAKE_FAKE_FAKE_FAKE_FAKE_FAKE_FAKE_FA"
 const fakeSessionToken = "FAKEfakeSessionTokenFAKEfakeSessionTokenFAKEfake"
 
 var leakyResponseHeaders = map[string]string{
-	"Set-Cookie": "__Host-session=" + fakeToken + "; Path=/; Secure; HttpOnly; SameSite=Lax",
-	"Authorization": "Bearer " + fakeToken,
+	"Set-Cookie":      "__Host-session=" + fakeToken + "; Path=/; Secure; HttpOnly; SameSite=Lax",
+	"Authorization":   "Bearer " + fakeToken,
 	"X-Debug-Request": "Cookie: __Host-session=" + fakeToken,
-	"X-Request-Id": fakeToken,
+	"X-Request-Id":    fakeToken,
 }
 
 const leakyProblemBody = `{
@@ -331,7 +330,6 @@ func TestTheGeneratedSecretBearingTypesAreSafeToPrint(t *testing.T) {
 		t.Errorf("SafeToLog printed a LoginRequest's password: %s", got)
 	}
 }
-
 
 func leakyServer(t *testing.T) *httptest.Server {
 	t.Helper()

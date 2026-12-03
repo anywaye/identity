@@ -10,7 +10,6 @@ import (
 	"github.com/anywaye/identity/internal/agents"
 )
 
-
 func newPreviewWorld(t *testing.T) *claimWorld {
 	t.Helper()
 	return newClaimWorld(t)
@@ -49,7 +48,6 @@ func getHome(t *testing.T, w *claimWorld, token string) *httptest.ResponseRecord
 	t.Helper()
 	return requestAs(t, w.handler, token, http.MethodGet, "/v1/agents/home", "")
 }
-
 
 func TestThePreviewRendersTheShapeTheClaimScreenReads(t *testing.T) {
 	w := newPreviewWorld(t)
@@ -120,7 +118,6 @@ func TestThePreviewRendersTheShapeTheClaimScreenReads(t *testing.T) {
 	}
 }
 
-
 func TestThePreviewCannotTellTheFourWaysALinkIsDeadApart(t *testing.T) {
 	w := newPreviewWorld(t)
 
@@ -170,7 +167,6 @@ func TestThePreviewCannotTellTheFourWaysALinkIsDeadApart(t *testing.T) {
 	}
 }
 
-
 func TestThePreviewClaimsNothingAndMintsNothing(t *testing.T) {
 	w := newPreviewWorld(t)
 
@@ -212,7 +208,6 @@ func TestThePreviewClaimsNothingAndMintsNothing(t *testing.T) {
 		t.Error("the claim after the preview minted no credential, so the agent has nothing to present")
 	}
 }
-
 
 func TestTheHomeIsWhoTheCredentialIs(t *testing.T) {
 	w := newPreviewWorld(t)

@@ -8,7 +8,6 @@ import (
 	"github.com/anywaye/identity/internal/deletion"
 )
 
-
 // Deletion is the slice of internal/deletion this surface needs.
 //
 // It is one method rather than the service type, for the reason `Auth` and

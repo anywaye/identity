@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel"
-	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/propagation"
-	"go.opentelemetry.io/otel/sdk/resource"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 	"go.opentelemetry.io/otel/trace"
@@ -549,7 +549,9 @@ func Install(ctx context.Context, opts Options) (Shutdown, error) {
 		defer cancel()
 		err1 := provider.Shutdown(flushCtx)
 		err2 := meterProvider.Shutdown(flushCtx)
-		if err1 != nil { return err1 }
+		if err1 != nil {
+			return err1
+		}
 		return err2
 	}, nil
 }

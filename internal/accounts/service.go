@@ -14,7 +14,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 // UnitOfWork runs a function inside a transaction. db.TxRunner implements it;
 // the interface is the seam that lets these rules be tested without Postgres.
 type UnitOfWork interface {
@@ -106,12 +105,12 @@ type InvitationMailer interface {
 // and the mail is the only thing that takes it out of the process. The same
 // rule the Invitation struct's comment states.
 type OutgoingInvitation struct {
-	ID id.UUID
-	Email string
-	Token string
+	ID          id.UUID
+	Email       string
+	Token       string
 	AccountName string
-	InvitedBy string
-	Role string
+	InvitedBy   string
+	Role        string
 }
 
 // Service is the tenancy use cases.
@@ -145,7 +144,7 @@ func NewService(
 
 // CreateInput is a request to create an account.
 type CreateInput struct {
-	Name string
+	Name  string
 	Owner id.UUID
 }
 
@@ -689,7 +688,7 @@ func (s *Service) InviteRole(ctx context.Context, accountID id.UUID, email, role
 // AcceptInput is a request to redeem an invitation.
 type AcceptInput struct {
 	Token string
-	User id.UUID
+	User  id.UUID
 }
 
 // Accept redeems an invitation: it creates the membership, marks the invitation
@@ -789,7 +788,7 @@ type ChangeRoleInput struct {
 	AccountID id.UUID
 	UserID    id.UUID
 	Role      Role
-	Actor id.UUID
+	Actor     id.UUID
 }
 
 // ChangeRole moves a membership to a new role.
@@ -916,8 +915,8 @@ func (s *Service) RemoveMember(ctx context.Context, in RemoveMemberInput) error 
 // TransferInput is a request to hand an account to another member.
 type TransferInput struct {
 	AccountID id.UUID
-	ToUserID id.UUID
-	Actor id.UUID
+	ToUserID  id.UUID
+	Actor     id.UUID
 }
 
 // Transferred is the result of a successful transfer: both memberships, at the
@@ -928,9 +927,9 @@ type TransferInput struct {
 // no longer the owner of this account" without a second request to find out what
 // they are now.
 type Transferred struct {
-	Account Account
+	Account       Account
 	PreviousOwner Membership
-	NewOwner Membership
+	NewOwner      Membership
 }
 
 // TransferOwnership hands an account to another member.

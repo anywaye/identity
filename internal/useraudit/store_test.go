@@ -1,6 +1,5 @@
 package useraudit
 
-
 import (
 	"context"
 	"errors"

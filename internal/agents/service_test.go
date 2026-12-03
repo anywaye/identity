@@ -17,7 +17,6 @@ import (
 	"github.com/anywaye/identity/internal/tenancy"
 )
 
-
 var serviceInstant = time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
 
 type serviceFixture struct {

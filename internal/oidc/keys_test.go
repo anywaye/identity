@@ -14,7 +14,6 @@ import (
 	"github.com/zitadel/oidc/v3/pkg/op"
 )
 
-
 func TestLoadSigningKey(t *testing.T) {
 	t.Parallel()
 

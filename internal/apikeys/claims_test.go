@@ -10,7 +10,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 func claimKey() Key {
 	return Key{
 		ID:        id.MustNew(),

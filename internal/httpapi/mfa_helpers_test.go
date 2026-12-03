@@ -18,7 +18,6 @@ import (
 	"github.com/anywaye/identity/internal/sessions"
 )
 
-
 var testMFAKey = testKey32("identity-httpapi-mfa-key-32-byte")
 
 const testMFAIssuer = "anywaye identity"

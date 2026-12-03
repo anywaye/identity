@@ -9,9 +9,9 @@ import (
 )
 
 type fakeTx struct {
-	committed  bool
-	rolledBack bool
-	commitErr  error
+	committed             bool
+	rolledBack            bool
+	commitErr             error
 	queryerUsedByFunction Querier
 }
 
@@ -56,12 +56,12 @@ func (t *fakeTx) Begin(context.Context) (pgx.Tx, error) {
 func (t *fakeTx) Conn() *pgx.Conn { return nil }
 
 type fakePool struct {
-	tx *fakeTx
+	tx   *fakeTx
 	pool poolFacts
 }
 
 type poolFacts struct {
-	began bool
+	began       bool
 	poolQuerier Querier
 }
 

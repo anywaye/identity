@@ -17,11 +17,10 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 var (
-	ErrNotFound = errors.New("oidc client not found")
-	ErrRevoked = errors.New("oidc client is revoked")
-	ErrInvalidSecret = errors.New("oidc client secret is invalid")
+	ErrNotFound       = errors.New("oidc client not found")
+	ErrRevoked        = errors.New("oidc client is revoked")
+	ErrInvalidSecret  = errors.New("oidc client secret is invalid")
 	ErrAlreadyRevoked = errors.New("oidc client is already revoked")
 )
 
@@ -62,16 +61,16 @@ const (
 
 // Client is one OIDC registration.
 type Client struct {
-	ID id.UUID
-	AccountID id.UUID
-	ClientID string
-	Name string
+	ID           id.UUID
+	AccountID    id.UUID
+	ClientID     string
+	Name         string
 	SecretDigest string
 	RedirectURIs []string
-	GrantTypes []string
-	Scopes    []string
-	CreatedAt time.Time
-	CreatedBy id.UUID
+	GrantTypes   []string
+	Scopes       []string
+	CreatedAt    time.Time
+	CreatedBy    id.UUID
 
 	RevokedAt    *time.Time
 	RevokedBy    *id.UUID

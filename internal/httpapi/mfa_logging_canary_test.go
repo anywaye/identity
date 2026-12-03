@@ -19,7 +19,6 @@ const (
 func TestNoSecretReachesTheLogs(t *testing.T) {
 	s := newCanaryServer(t)
 
-
 	secret := canarySecret
 	code := canaryCode
 	if !mfa.IsRecoveryCode(canaryRecovery) {
@@ -31,7 +30,6 @@ func TestNoSecretReachesTheLogs(t *testing.T) {
 	if _, err := mfa.Code(secret, s.clock.Now()); err != nil {
 		t.Fatalf("the secret canary is not a usable TOTP secret: %v", err)
 	}
-
 
 	created := sendWith(t, s.handler, http.MethodPost, "/v1/mfa/enrollments", s.token, "", `{}`)
 	if created.Code != http.StatusCreated {
@@ -98,13 +96,11 @@ func TestNoSecretReachesTheLogs(t *testing.T) {
 		t.Fatalf("the store failure = %d, want 500; body: %s", rec.Code, rec.Body)
 	}
 
-
 	logs := s.logs.rendered()
 	if strings.TrimSpace(logs) == "" {
 		t.Fatal("nothing was logged at all, so the absence assertions below would pass vacuously. " +
 			"The store failure above is the request that should have logged, so an empty log means the harness is wrong.")
 	}
-
 
 	forbidden := []string{
 		serviceSecret,

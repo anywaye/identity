@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-
 func TestSettingsValidateAcceptsAbsentOAuth(t *testing.T) {
 	t.Parallel()
 

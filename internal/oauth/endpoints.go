@@ -8,21 +8,21 @@ import (
 
 const (
 	GoogleAuthorizeURL = "https://accounts.google.com/o/oauth2/v2/auth"
-	GoogleTokenURL = "https://oauth2.googleapis.com/token"
-	GoogleUserInfoURL = "https://openidconnect.googleapis.com/v1/userinfo"
+	GoogleTokenURL     = "https://oauth2.googleapis.com/token"
+	GoogleUserInfoURL  = "https://openidconnect.googleapis.com/v1/userinfo"
 
 	GitHubAuthorizeURL = "https://github.com/login/oauth/authorize"
-	GitHubTokenURL = "https://github.com/login/oauth/access_token"
-	GitHubUserInfoURL = "https://api.github.com/user"
-	GitHubEmailsURL = "https://api.github.com/user/emails?per_page=100"
+	GitHubTokenURL     = "https://github.com/login/oauth/access_token"
+	GitHubUserInfoURL  = "https://api.github.com/user"
+	GitHubEmailsURL    = "https://api.github.com/user/emails?per_page=100"
 
 	MicrosoftAuthorizeURL = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
-	MicrosoftTokenURL = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
-	MicrosoftUserInfoURL = "https://graph.microsoft.com/oidc/userinfo"
+	MicrosoftTokenURL     = "https://login.microsoftonline.com/common/oauth2/v2.0/token"
+	MicrosoftUserInfoURL  = "https://graph.microsoft.com/oidc/userinfo"
 
 	AppleAuthorizeURL = "https://appleid.apple.com/auth/authorize"
-	AppleTokenURL = "https://appleid.apple.com/auth/token"
-	AppleJWKSURL = "https://appleid.apple.com/auth/keys"
+	AppleTokenURL     = "https://appleid.apple.com/auth/token"
+	AppleJWKSURL      = "https://appleid.apple.com/auth/keys"
 )
 
 // ErrInvalidEndpoint means an endpoint override is a value this service cannot
@@ -47,8 +47,8 @@ var ErrInvalidEndpoint = errors.New("oauth endpoint override is not a usable url
 // variable name.
 type EndpointError struct {
 	Provider string
-	Field string
-	Reason error
+	Field    string
+	Reason   error
 }
 
 func (e *EndpointError) Error() string {
@@ -78,8 +78,8 @@ type ProviderEndpoints struct {
 type endpointOverride struct {
 	field string
 	value string
-	get func(Provider) string
-	set func(*Provider, string)
+	get   func(Provider) string
+	set   func(*Provider, string)
 }
 
 func (e ProviderEndpoints) overrides() []endpointOverride {

@@ -31,14 +31,13 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 const (
-	oidcTestIssuer   = "https://identity.test"
-	oidcTestKeyID    = "anywaye-test-key"
-	oidcTestRedirect = "https://app.example.com/cb"
-	oidcTestPassword = "correct horse battery staple"
+	oidcTestIssuer    = "https://identity.test"
+	oidcTestKeyID     = "anywaye-test-key"
+	oidcTestRedirect  = "https://app.example.com/cb"
+	oidcTestPassword  = "correct horse battery staple"
 	oidcTestUserAgent = "identity-oidc-test/1"
-	oidcTestLoginUI = "https://login.example.com/sign-in/oidc"
+	oidcTestLoginUI   = "https://login.example.com/sign-in/oidc"
 )
 
 type oidcFixture struct {
@@ -50,8 +49,8 @@ type oidcFixture struct {
 	account  id.UUID
 	owner    id.UUID
 	email    string
-	tenancy *accounts.Service
-	jar *cookieJar
+	tenancy  *accounts.Service
+	jar      *cookieJar
 }
 
 func (f *oidcFixture) signOut() {

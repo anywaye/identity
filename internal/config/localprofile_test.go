@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-
 const localEnvPath = "../../config/local.env"
 
 const (

@@ -36,10 +36,10 @@ var (
 
 // Tokens is what a provider issued for one authorization code.
 type Tokens struct {
-	AccessToken string
+	AccessToken  string
 	RefreshToken string
-	ExpiresAt *time.Time
-	IDToken string
+	ExpiresAt    *time.Time
+	IDToken      string
 }
 
 // Identity is what a provider says about the person behind a token.
@@ -54,13 +54,13 @@ type Identity struct {
 // It holds no state between calls and caches nothing, so a test drives it with an
 // httptest server and production drives it with the provider's real endpoints.
 type Client struct {
-	http *http.Client
+	http         *http.Client
 	redirectBase string
 }
 
 // ClientOptions configures a Client.
 type ClientOptions struct {
-	HTTPClient *http.Client
+	HTTPClient      *http.Client
 	RedirectBaseURL string
 }
 

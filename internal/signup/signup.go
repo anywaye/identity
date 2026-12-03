@@ -22,7 +22,7 @@ const (
 // and a presented pair cannot be told apart by anything but their values —
 // there is no "minted" flag for a forger to set.
 type Pair struct {
-	Timestamp int64 `json:"timestamp"`
+	Timestamp int64  `json:"timestamp"`
 	Signature string `json:"signature"`
 }
 

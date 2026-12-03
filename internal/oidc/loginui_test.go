@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-
 const testLoginUIURL = "https://login.example.com/sign-in/oidc"
 
 func testProviderFor(t *testing.T, loginUI string) *Provider {

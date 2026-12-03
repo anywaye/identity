@@ -10,7 +10,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 // ErrNoAccountID means a claim document was asked for from a token with no
 // account, and one was refused rather than defaulted.
 //
@@ -21,8 +20,8 @@ import (
 var ErrNoAccountID = errors.New("an api key claim document requires an account_id and this token has none")
 
 const (
-	ClaimScopes = "scopes"
-	ClaimScope = "scope"
+	ClaimScopes    = "scopes"
+	ClaimScope     = "scope"
 	ClaimAccountID = "account_id"
 )
 
@@ -37,17 +36,17 @@ const (
 type Claims struct {
 	Active bool `json:"active"`
 
-	Subject string `json:"sub,omitempty"`
+	Subject   string `json:"sub,omitempty"`
 	AccountID string `json:"account_id,omitempty"`
-	Scopes string `json:"scopes,omitempty"`
-	Scope  string `json:"scope,omitempty"`
+	Scopes    string `json:"scopes,omitempty"`
+	Scope     string `json:"scope,omitempty"`
 
 	TokenID string `json:"jti,omitempty"`
-	Name string `json:"name,omitempty"`
-	Role string `json:"role,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Role    string `json:"role,omitempty"`
 
-	IssuedAt  int64 `json:"iat,omitempty"`
-	ExpiresAt int64 `json:"exp,omitempty"`
+	IssuedAt   int64 `json:"iat,omitempty"`
+	ExpiresAt  int64 `json:"exp,omitempty"`
 	LastUsedAt int64 `json:"last_used_at,omitempty"`
 }
 

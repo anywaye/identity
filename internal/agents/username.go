@@ -7,11 +7,11 @@ import (
 )
 
 const (
-	usernameMin = 3
-	usernameMax = 39
-	usernameBaseMax = 24
+	usernameMin       = 3
+	usernameMax       = 39
+	usernameBaseMax   = 24
 	usernameSuffixLen = 6
-	usernameAlphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+	usernameAlphabet  = "abcdefghijklmnopqrstuvwxyz0123456789"
 )
 
 // ErrInvalidUsername is a caller-supplied handle that does not fit the shape.

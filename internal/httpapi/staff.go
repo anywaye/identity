@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"context"
 	"errors"
@@ -61,7 +60,6 @@ func staffFrom(ctx context.Context) (users.User, bool) {
 	return user, true
 }
 
-
 type operatorMeResponse struct {
 	User operatorMeUser `json:"user"`
 }
@@ -100,7 +98,6 @@ type operatorAccountEntry struct {
 type operatorAccountsResponse struct {
 	Accounts []operatorAccountEntry `json:"accounts"`
 }
-
 
 func (o options) handleOperatorMe(w http.ResponseWriter, r *http.Request) {
 	staff, ok := staffFrom(r.Context())

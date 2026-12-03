@@ -1,6 +1,5 @@
 package auth
 
-
 import (
 	"context"
 	"errors"
@@ -16,7 +15,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/users"
 )
-
 
 type fakeSocialRegistry struct {
 	providers map[string]oauth.Provider
@@ -87,12 +85,12 @@ type fakeAccounts struct {
 	nextID  int
 
 	createQueriers []db.Querier
-	readQueriers []db.Querier
+	readQueriers   []db.Querier
 
 	lookupErr error
 	createErr error
 
-	refreshed []refreshCall
+	refreshed       []refreshCall
 	refreshQueriers []db.Querier
 }
 
@@ -254,7 +252,6 @@ func (f *socialFixture) linkOwner(email string) users.User {
 }
 
 func (f *socialFixture) sessionsMinted() int { return len(f.auth.sessions.minted) }
-
 
 func TestASeenProviderIdentitySignsInAsItsOwner(t *testing.T) {
 	t.Parallel()
@@ -563,7 +560,6 @@ func TestTheFourOutcomesAreReachableAndAreTheOnesTheCodeNames(t *testing.T) {
 	}
 }
 
-
 func TestTheAddressCollisionRefusesRatherThanLinks(t *testing.T) {
 	t.Parallel()
 
@@ -632,7 +628,6 @@ func TestTheAddressCollisionRefusalIsOnlyOnTheSignInPath(t *testing.T) {
 			f.store.creates[0].UserID, caller.ID)
 	}
 }
-
 
 func TestLinkingReturnsNoSessionAndNoChallenge(t *testing.T) {
 	t.Parallel()
@@ -774,7 +769,6 @@ func TestRelinkingYourOwnIdentityRewritesTheCredentialAndMintsNothing(t *testing
 	}
 }
 
-
 func TestAnUnconfiguredProviderIsRefusedBeforeAnyProviderCall(t *testing.T) {
 	t.Parallel()
 
@@ -877,7 +871,6 @@ func TestANilRegistryIsARefusalRatherThanADereference(t *testing.T) {
 			"resolved the provider, so nothing may be spent.", f.client.calls)
 	}
 }
-
 
 func TestSealedTokensAreStoredAndThePlaintextIsNot(t *testing.T) {
 	t.Parallel()
@@ -993,7 +986,6 @@ func TestAFailingSealerRefusesBeforeAnyWrite(t *testing.T) {
 	}
 }
 
-
 func TestANewSocialAccountHasAPasswordNobodyCanLogInWith(t *testing.T) {
 	t.Parallel()
 
@@ -1031,7 +1023,6 @@ func TestANewSocialAccountHasAPasswordNobodyCanLogInWith(t *testing.T) {
 		}
 	}
 }
-
 
 func TestAFailedCreateLeavesNoConnectedAccount(t *testing.T) {
 	t.Parallel()
@@ -1107,7 +1098,6 @@ func TestALookupFailureIsNotMistakenForANewIdentity(t *testing.T) {
 	}
 }
 
-
 func TestASocialSignInStillGetsAChallengeForATwoFactorAccount(t *testing.T) {
 	t.Parallel()
 
@@ -1162,7 +1152,6 @@ func TestASocialSignInStillGetsAChallengeForATwoFactorAccount(t *testing.T) {
 		}
 	})
 }
-
 
 func mustUUID(last byte) id.UUID {
 	var out id.UUID

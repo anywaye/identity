@@ -8,7 +8,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 )
 
-
 // ErrNoCredential is returned when the credential GUC could not be set.
 //
 // It is a sentinel, and for the same reason ErrNoIdentity is one: a failure here

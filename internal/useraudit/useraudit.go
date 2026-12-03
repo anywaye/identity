@@ -65,8 +65,8 @@ const maxTraceIDLength = 64
 // (machine) 500s on a zero key, because a token call without one is a wiring
 // fault rather than a request.
 type Actor struct {
-	UserID id.UUID
-	KeyID id.UUID
+	UserID  id.UUID
+	KeyID   id.UUID
 	TraceID string
 }
 
@@ -95,9 +95,9 @@ func (a Actor) validate() error {
 // Entry is a request to record one event. It is what an operation builds from its
 // own inputs; Record is what comes back out of the table.
 type Entry struct {
-	UserID id.UUID
-	Action Action
-	Actor  Actor
+	UserID     id.UUID
+	Action     Action
+	Actor      Actor
 	OccurredAt time.Time
 }
 

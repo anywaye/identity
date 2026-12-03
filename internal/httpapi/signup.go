@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"net/http"
 	"time"
@@ -44,7 +43,6 @@ func (o options) registerSignupRoutes(r chiRouter) {
 
 	r.Post("/v1/signup-timestamp", o.rateLimit("/v1/signup-timestamp", o.handleMintSignupTimestamp))
 }
-
 
 func (o options) handleMintSignupTimestamp(w http.ResponseWriter, r *http.Request) {
 	pair := o.signup.Mint(o.clk.Now())

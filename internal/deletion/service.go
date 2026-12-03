@@ -144,7 +144,7 @@ func NewService(
 // cannot be given the right policy identity.
 type DeleteInput struct {
 	UserID id.UUID
-	At time.Time
+	At     time.Time
 }
 
 // Delete removes the user, and everything that belongs to them and to nobody

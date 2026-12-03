@@ -11,11 +11,10 @@ import (
 	"github.com/anywaye/identity/internal/tenancy"
 )
 
-
 // Service is the agent principal's use cases.
 type Service struct {
-	store *Store
-	pool  db.Pool
+	store   *Store
+	pool    db.Pool
 	claimUI string
 }
 
@@ -37,11 +36,11 @@ func (s *Service) ListAgents(ctx context.Context, accountID id.UUID) ([]Agent, e
 }
 
 type ClaimInput struct {
-	Token string
+	Token   string
 	Account id.UUID
-	User id.UUID
+	User    id.UUID
 	TraceID string
-	Now time.Time
+	Now     time.Time
 }
 
 // Claimed is the result of a successful claim.
@@ -57,8 +56,8 @@ type ClaimInput struct {
 // `Registered` states: the digest is the only part of a credential any struct
 // holds, and the plaintext travels into one response and is dropped.
 type Claimed struct {
-	Agent Agent
-	Token Token
+	Agent          Agent
+	Token          Token
 	TokenPlaintext string
 }
 

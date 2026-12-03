@@ -22,12 +22,11 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 type fakeTenancy struct {
-	provisioned []tenancyCall
-	err error
+	provisioned  []tenancyCall
+	err          error
 	queriersUsed []db.Querier
-	addOwnerErr error
+	addOwnerErr  error
 }
 
 type tenancyCall struct {
@@ -189,7 +188,6 @@ func newServiceWithTenancy(t *testing.T, pool *pgxpool.Pool, tenancy PersonalAcc
 		nil,
 	)
 }
-
 
 func TestIntegrationRegisterProvisionsTenancyInTheSameTransaction(t *testing.T) {
 	svc, pool, _ := newIntegrationService(t)

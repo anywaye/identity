@@ -344,7 +344,6 @@ func digestNoRowHas(real string) string {
 func TestTheNoRowDigestIsNeverTheDigestItWasDerivedFrom(t *testing.T) {
 	const idWithZeroInCharacter28 = "a1b2c3d4-e5f6-4a8b-9c0d-1e203a4b5c6d"
 
-
 	for _, tc := range []struct {
 		name string
 		real string

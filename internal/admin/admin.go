@@ -73,7 +73,7 @@ const (
 
 // Page is one page of the audit trail, as the route's query string spells it.
 type Page struct {
-	Limit int
+	Limit  int
 	Before string
 }
 
@@ -144,8 +144,8 @@ func encodeCursor(occurredAt time.Time, rowID id.UUID) string {
 // table an operator reads during an incident; its row id is what an operator
 // needs anyway, because that is the id they revoke by.
 type Actor struct {
-	UserID id.UUID
-	KeyID id.UUID
+	UserID  id.UUID
+	KeyID   id.UUID
 	TraceID string
 }
 
@@ -159,11 +159,11 @@ func (a Actor) validate() error {
 // Entry is a request to record one admin action. It is what an operation builds
 // from its own inputs; Record is what comes back out of the table.
 type Entry struct {
-	AccountID id.UUID
-	Action    Action
-	Actor     Actor
-	Target string
-	Affected int
+	AccountID  id.UUID
+	Action     Action
+	Actor      Actor
+	Target     string
+	Affected   int
 	OccurredAt time.Time
 }
 
@@ -178,7 +178,7 @@ type Record struct {
 	Affected    int
 	TraceID     string
 	OccurredAt  time.Time
-	Next string
+	Next        string
 }
 
 func (e Entry) validate() error {
@@ -239,7 +239,7 @@ type Service struct {
 	store   AuditStore
 	revoker InvitationRevoker
 	clock   clock.Clock
-	reads db.QuerierSource
+	reads   db.QuerierSource
 }
 
 // NewService builds the admin use cases.
@@ -344,7 +344,7 @@ func (s *Service) RevokeInvitation(ctx context.Context, in RevokeInvitationInput
 
 // RevokeInvitationsInput is many invitations and the admin revoking them.
 type RevokeInvitationsInput struct {
-	AccountID id.UUID
+	AccountID     id.UUID
 	InvitationIDs []id.UUID
 	Actor         Actor
 }
@@ -370,7 +370,7 @@ func (s *Service) RevokeInvitations(ctx context.Context, in RevokeInvitationsInp
 		AccountID: in.AccountID,
 		Action:    ActionInvitationsRevoked,
 		Actor:     in.Actor,
-		Target: "invitation-revocations",
+		Target:    "invitation-revocations",
 	}
 	return s.Audited(ctx, entry, func(ctx context.Context, q db.Querier) (int, error) {
 		return s.revoker.RevokePendingInvitations(ctx, q, in.AccountID, ids)

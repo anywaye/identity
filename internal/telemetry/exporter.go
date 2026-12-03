@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel/exporters/otlp/otlptrace"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 )
 
@@ -128,7 +128,6 @@ const (
 )
 
 var _ Exporter = (*otlptrace.Exporter)(nil)
-
 
 // OTLPMetricExporter builds an OTLP/HTTP metric exporter for the given endpoint.
 func OTLPMetricExporter(ctx context.Context, endpoint string) (*otlpmetrichttp.Exporter, error) {

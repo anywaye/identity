@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-
 func TestCipherSealAndOpenRoundTrip(t *testing.T) {
 	t.Parallel()
 

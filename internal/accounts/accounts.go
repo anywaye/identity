@@ -89,8 +89,8 @@ type Role string
 
 const (
 	RoleMember Role = "member"
-	RoleAdmin Role = "admin"
-	RoleOwner Role = "owner"
+	RoleAdmin  Role = "admin"
+	RoleOwner  Role = "owner"
 )
 
 // AllRoles is every role, weakest first.
@@ -179,9 +179,9 @@ func ParseInvitableRole(s string) (Role, error) {
 
 // Account is a row in the accounts table.
 type Account struct {
-	ID id.UUID
-	Name string
-	Slug string
+	ID        id.UUID
+	Name      string
+	Slug      string
 	Personal  bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -209,11 +209,11 @@ type Invitation struct {
 	Role        Role
 	TokenDigest string
 	ExpiresAt   time.Time
-	AcceptedAt *time.Time
-	RevokedAt *time.Time
-	InvitedBy id.UUID
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	AcceptedAt  *time.Time
+	RevokedAt   *time.Time
+	InvitedBy   id.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // Slugify turns a human name into a storable slug.

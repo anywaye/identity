@@ -11,7 +11,6 @@ import (
 	"github.com/anywaye/identity/internal/recovery"
 )
 
-
 var allPurposes = []recovery.Purpose{
 	recovery.PurposePasswordReset,
 	recovery.PurposeVerifyEmail,
@@ -27,7 +26,7 @@ func deploymentEnv(overrides map[string]string) map[string]string {
 		"EMAIL_VERIFICATION_LINK_TEMPLATE": "https://app.example.com/verify-email?token={token}",
 		"INVITATION_LINK_TEMPLATE":         "https://app.example.com/invitations/accept?token={token}",
 		"EMAIL_CHANGE_LINK_TEMPLATE":       "https://app.example.com/confirm-change?token={token}",
-		"SIGNUP_SIGNING_KEY": base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")),
+		"SIGNUP_SIGNING_KEY":               base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")),
 	}
 	for key, value := range overrides {
 		if value == "" {
@@ -228,7 +227,7 @@ func TestEveryPurposeThisAdapterCanDeliverHasAVariableToConfigureItsLink(t *test
 
 func TestTheConstructorRefusesAPurposeWithNoLinkTemplate(t *testing.T) {
 	cases := []struct {
-		name string
+		name      string
 		templates map[recovery.Purpose]string
 		wantNamed recovery.Purpose
 	}{

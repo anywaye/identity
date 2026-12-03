@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-
 func TestProblemMatchesTheCoreEnvelope(t *testing.T) {
 	t.Parallel()
 
@@ -97,15 +96,15 @@ func TestProblemTitlesAreStablePerCode(t *testing.T) {
 	t.Parallel()
 
 	cases := map[string]string{
-		CodeUnauthorized:     "Unauthorized",
-		CodeValidationFailed: "Validation failed",
-		CodeConflict:         "Conflict",
-		CodeNotFound:         "Not found",
-		CodeInternal:         "Internal server error",
-		CodeAccountLocked:    "Account locked",
-		CodeMethodNotAllowed: "Method not allowed",
-		CodeInvalidJSON:      "Malformed request body",
-		CodePayloadTooLarge:  "Request body too large",
+		CodeUnauthorized:             "Unauthorized",
+		CodeValidationFailed:         "Validation failed",
+		CodeConflict:                 "Conflict",
+		CodeNotFound:                 "Not found",
+		CodeInternal:                 "Internal server error",
+		CodeAccountLocked:            "Account locked",
+		CodeMethodNotAllowed:         "Method not allowed",
+		CodeInvalidJSON:              "Malformed request body",
+		CodePayloadTooLarge:          "Request body too large",
 		CodeAccountOwnershipConflict: "Account ownership conflict",
 	}
 

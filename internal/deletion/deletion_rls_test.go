@@ -18,7 +18,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 func realPool(t *testing.T) db.Pool { return dbtest.Pool(t) }
 
 func unq() string { return id.MustNew().String()[0:12] }

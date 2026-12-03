@@ -13,7 +13,6 @@ import (
 	"github.com/anywaye/identity/internal/recovery"
 )
 
-
 const (
 	courierURLVariable = "TEST_COURIER_URL"
 
@@ -176,7 +175,6 @@ func renderInvitationTestLink(t *testing.T, token string) string {
 	return rendered
 }
 
-
 type liveCourier struct {
 	mailer *RecoveryMailer
 
@@ -279,4 +277,3 @@ func renderTestLink(t *testing.T, purpose recovery.Purpose, token string) string
 	}
 	return rendered
 }
-

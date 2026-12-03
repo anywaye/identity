@@ -38,10 +38,10 @@ type Server struct {
 
 	closer func()
 
-	Code string
+	Code         string
 	AccessToken  string
 	RefreshToken string
-	ExpiresIn int
+	ExpiresIn    int
 
 	ProviderUID string
 	Email       string
@@ -53,10 +53,10 @@ type Server struct {
 
 	UnverifiedEmail bool
 
-	appleKey *ecdsa.PrivateKey
-	appleKeyID string
-	unpublishedKey *ecdsa.PrivateKey
-	unpublishedKeyID string
+	appleKey          *ecdsa.PrivateKey
+	appleKeyID        string
+	unpublishedKey    *ecdsa.PrivateKey
+	unpublishedKeyID  string
 	useUnpublishedKey bool
 
 	clientID string
@@ -425,7 +425,7 @@ func (s *Server) serveEmails(w http.ResponseWriter, r *http.Request) {
 	out := make([]map[string]any, 0, len(s.Emails))
 	for _, e := range s.Emails {
 		out = append(out, map[string]any{
-			"email": e.Address,
+			"email":    e.Address,
 			"primary":  e.Primary,
 			"verified": e.Verified && !s.UnverifiedEmail,
 		})

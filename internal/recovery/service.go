@@ -14,7 +14,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 // UnitOfWork runs a function inside a transaction. db.TxRunner implements it; the
 // interface is the seam that lets the ordering below be tested without Postgres.
 type UnitOfWork interface {
@@ -104,16 +103,16 @@ type EventAppender interface {
 
 // Service is the recovery use cases.
 type Service struct {
-	uow      UnitOfWork
-	read     db.QuerierSource
-	tokens   TokenStore
-	users    UserStore
-	sessions SessionStore
-	access   AccessTokenRevoker
-	events   EventAppender
-	mailer   Mailer
-	hasher   *users.Hasher
-	clk      clock.Clock
+	uow          UnitOfWork
+	read         db.QuerierSource
+	tokens       TokenStore
+	users        UserStore
+	sessions     SessionStore
+	access       AccessTokenRevoker
+	events       EventAppender
+	mailer       Mailer
+	hasher       *users.Hasher
+	clk          clock.Clock
 	secondFactor SecondFactorState
 }
 
@@ -180,7 +179,6 @@ func (s *Service) VerificationStatus(ctx context.Context, userID id.UUID) (Verif
 		VerifiedAt: user.EmailVerifiedAt,
 	}, nil
 }
-
 
 // RequestPasswordReset asks for a reset link, and reveals nothing about whether
 // the address has an account.
@@ -363,7 +361,6 @@ func (s *Service) RedeemPasswordReset(ctx context.Context, in RedeemPasswordRese
 	return out, nil
 }
 
-
 // RequestVerification asks for a link that proves the caller reads this account's
 // address.
 //
@@ -488,7 +485,6 @@ func (s *Service) RedeemVerification(ctx context.Context, in RedeemVerificationI
 		return s.events.Append(ctx, q, event)
 	})
 }
-
 
 // RequestEmailChangeInput is a signed-in user and the address they want.
 type RequestEmailChangeInput struct {
@@ -725,7 +721,6 @@ func (s *Service) ConfirmEmailChangeNew(ctx context.Context, in ConfirmEmailChan
 	return out, nil
 }
 
-
 func (s *Service) redeemableFor(ctx context.Context, q db.Querier, userID id.UUID) error {
 	user, err := s.users.ByID(ctx, q, userID)
 	if err != nil {
@@ -806,9 +801,9 @@ type mintParams struct {
 	UserID  id.UUID
 	Purpose Purpose
 	Kind    messageKind
-	Email string
-	Target string
-	Now    time.Time
+	Email   string
+	Target  string
+	Now     time.Time
 }
 
 // Recipient is where this flow's message goes.

@@ -13,7 +13,6 @@ import (
 	"github.com/anywaye/identity/internal/recovery"
 )
 
-
 type sentRequest struct {
 	method string
 	path   string
@@ -156,10 +155,10 @@ func TestTheAdapterPutsCouriersRequestOnTheWire(t *testing.T) {
 
 func TestTheTwoEmailChangeHalvesPutTheirOwnFieldsOnTheWire(t *testing.T) {
 	cases := []struct {
-		name     string
-		message  recovery.Message
-		wantType string
-		wantURL string
+		name         string
+		message      recovery.Message
+		wantType     string
+		wantURL      string
 		wantPrevious string
 	}{
 		{

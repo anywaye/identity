@@ -9,8 +9,8 @@ import (
 
 // Service is the application registry use case.
 type Service struct {
-	pool db.Pool
-	read db.QuerierSource
+	pool  db.Pool
+	read  db.QuerierSource
 	store *Store
 }
 

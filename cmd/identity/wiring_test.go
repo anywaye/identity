@@ -22,7 +22,6 @@ func discardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
-
 func testDatabaseURL(t *testing.T) string {
 	t.Helper()
 

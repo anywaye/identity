@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-
 func TestTxRunnerCommitsWhenTheFunctionSucceeds(t *testing.T) {
 	t.Parallel()
 

@@ -21,7 +21,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 func realService(pool *pgxpool.Pool, clk clock.Clock) *Service {
 	return NewService(
 		db.TxRunner{Pool: pool},
@@ -53,16 +52,16 @@ func realTenancy(pool *pgxpool.Pool, clk clock.Clock) *accounts.Service {
 }
 
 type serviceFixture struct {
-	pool *pgxpool.Pool
+	pool      *pgxpool.Pool
 	ownerPool *pgxpool.Pool
 	clk       *clock.Fake
 	svc       *Service
 	store     *Store
 	tenancy   *accounts.Service
-	seq int
+	seq       int
 
-	owner  id.UUID
-	member id.UUID
+	owner     id.UUID
+	member    id.UUID
 	account   id.UUID
 	elsewhere id.UUID
 }
@@ -276,9 +275,9 @@ func TestMintingTwiceGivesTwoDifferentTokens(t *testing.T) {
 
 func TestAMintIsValidatedBeforeAnythingIsWritten(t *testing.T) {
 	tests := []struct {
-		name string
-		give      func(f *serviceFixture) MintInput
-		wantField string
+		name              string
+		give              func(f *serviceFixture) MintInput
+		wantField         string
 		wantAuthorization bool
 	}{
 		{

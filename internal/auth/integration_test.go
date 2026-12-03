@@ -24,7 +24,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 func newIntegrationService(t *testing.T) (*Service, *pgxpool.Pool, *clock.Fake) {
 	t.Helper()
 	svc, pool, clk, _ := newIntegrationServiceWithMFA(t)

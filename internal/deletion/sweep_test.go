@@ -11,7 +11,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 type sweepLog struct{ calls []string }
 
 func (l *sweepLog) RevokeAllForUser(_ context.Context, _ db.Querier, _ id.UUID) error {

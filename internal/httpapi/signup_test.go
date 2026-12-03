@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"encoding/json"
 	"net/http"
@@ -22,7 +21,6 @@ func newSignupVerifyHandler(t *testing.T) (*fakeAuth, *fakeSignup, *clock.Fake) 
 	f := newFakeAuth()
 	return f, su, clk
 }
-
 
 func TestMintSignupTimestampIsPublicAndHandsOutOnlyThePair(t *testing.T) {
 	t.Parallel()
@@ -63,7 +61,6 @@ func TestMintSignupTimestampIsPublicAndHandsOutOnlyThePair(t *testing.T) {
 	}
 }
 
-
 func TestRegisterVerifiesTheSignedTimestamp(t *testing.T) {
 	t.Parallel()
 
@@ -71,8 +68,8 @@ func TestRegisterVerifiesTheSignedTimestamp(t *testing.T) {
 	forged := otherKey.Mint(mintAt)
 
 	tests := []struct {
-		name string
-		pair *signup.Pair
+		name    string
+		pair    *signup.Pair
 		advance time.Duration
 		want    int
 	}{

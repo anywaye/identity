@@ -2,7 +2,6 @@ package applications
 
 import (
 	"context"
-
 )
 
 // Create validates and inserts a new application.

@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-
 func TestNewStateBindsTheProvider(t *testing.T) {
 	t.Parallel()
 

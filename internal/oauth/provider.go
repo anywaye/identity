@@ -11,10 +11,10 @@ import (
 )
 
 const (
-	ProviderGoogle = "google"
-	ProviderGitHub = "github"
+	ProviderGoogle    = "google"
+	ProviderGitHub    = "github"
 	ProviderMicrosoft = "microsoft"
-	ProviderApple = "apple"
+	ProviderApple     = "apple"
 )
 
 var knownProviders = []string{ProviderGoogle, ProviderGitHub, ProviderMicrosoft, ProviderApple}
@@ -34,15 +34,15 @@ var (
 // Google() and GitHub(), with this deployment's endpoint overrides applied once at
 // startup, and nothing mutates them after that.
 type Provider struct {
-	Name string
-	ClientID     string
-	ClientSecret string
-	Scopes []string
-	AuthorizeURL string
-	TokenURL string
-	UserInfoURL string
-	EmailsURL string
-	JWKSURL string
+	Name                  string
+	ClientID              string
+	ClientSecret          string
+	Scopes                []string
+	AuthorizeURL          string
+	TokenURL              string
+	UserInfoURL           string
+	EmailsURL             string
+	JWKSURL               string
 	ExtraAuthorizeOptions []oauth2.AuthCodeOption
 }
 
@@ -57,11 +57,11 @@ type Provider struct {
 // replace them.
 func Google() Provider {
 	return Provider{
-		Name:         ProviderGoogle,
-		Scopes:       []string{"openid", "email", "profile"},
-		AuthorizeURL: GoogleAuthorizeURL,
-		TokenURL:     GoogleTokenURL,
-		UserInfoURL:  GoogleUserInfoURL,
+		Name:                  ProviderGoogle,
+		Scopes:                []string{"openid", "email", "profile"},
+		AuthorizeURL:          GoogleAuthorizeURL,
+		TokenURL:              GoogleTokenURL,
+		UserInfoURL:           GoogleUserInfoURL,
 		ExtraAuthorizeOptions: []oauth2.AuthCodeOption{oauth2.AccessTypeOffline},
 	}
 }
@@ -189,7 +189,7 @@ func (p Provider) RedirectURI(baseURL string) string {
 // credentials for, and that is on purpose: an unauthenticated endpoint that
 // distinguishes those two is a way to enumerate a deployment's configuration.
 type Registry struct {
-	byName map[string]Provider
+	byName       map[string]Provider
 	redirectBase string
 }
 

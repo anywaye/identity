@@ -20,9 +20,9 @@ const uniqueViolation = "23505"
 // email and an already-hashed digest: this package does not decide what a valid
 // address is or how to hash a password, and the store does not try to help.
 type CreateParams struct {
-	Email               string
-	PasswordDigest      string
-	ApplicationID       *id.UUID
+	Email          string
+	PasswordDigest string
+	ApplicationID  *id.UUID
 }
 
 // Store is the users table.
@@ -426,9 +426,9 @@ type DirectoryEntry struct {
 }
 
 const (
-	MinSearchLength = 2
+	MinSearchLength    = 2
 	DefaultSearchLimit = 25
-	MaxSearchLimit = 50
+	MaxSearchLimit     = 50
 )
 
 // Search returns the users whose email or display name contains query,
@@ -532,6 +532,7 @@ func isEmailTaken(err error) bool {
 	}
 	return pgErr.Code == uniqueViolation
 }
+
 // UserCounts is the staff directory's aggregate counts.
 //
 // Four numbers and nothing else: the console renders them as a summary, and a

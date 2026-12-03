@@ -71,10 +71,10 @@ func WithAuth(a Auth) Option {
 }
 
 type userResponse struct {
-	ID    string `json:"id"`
-	Email string `json:"email"`
+	ID          string  `json:"id"`
+	Email       string  `json:"email"`
 	DisplayName *string `json:"display_name,omitempty"`
-	Theme *string `json:"theme,omitempty"`
+	Theme       *string `json:"theme,omitempty"`
 }
 
 type sessionResponse struct {
@@ -89,12 +89,12 @@ type challengeResponse struct {
 }
 
 type registerRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email       string `json:"email"`
+	Password    string `json:"password"`
 	Website     string `json:"website"`
 	Application string `json:"application,omitempty"`
-	Timestamp int64  `json:"timestamp"`
-	Signature string `json:"signature"`
+	Timestamp   int64  `json:"timestamp"`
+	Signature   string `json:"signature"`
 }
 
 type loginRequest struct {
@@ -103,8 +103,8 @@ type loginRequest struct {
 }
 
 type updateMeRequest struct {
-	DisplayName string `json:"display_name"`
-	Theme *string `json:"theme"`
+	DisplayName string  `json:"display_name"`
+	Theme       *string `json:"theme"`
 }
 
 func (o options) registerRoutes(r chiRouter) {
@@ -424,8 +424,8 @@ type sessionListItem struct {
 	CreatedAt time.Time `json:"created_at"`
 	ExpiresAt time.Time `json:"expires_at"`
 	UserAgent string    `json:"user_agent"`
-	IP      string `json:"ip"`
-	Current bool   `json:"current"`
+	IP        string    `json:"ip"`
+	Current   bool      `json:"current"`
 }
 
 type sessionListResponse struct {

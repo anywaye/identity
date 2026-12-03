@@ -25,7 +25,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 func newTestServer(t *testing.T) (http.Handler, *pgxpool.Pool, *clock.Fake) {
 	t.Helper()
 
@@ -539,7 +538,6 @@ func TestEndToEndWriteFailureIs500AndLeaksNothing(t *testing.T) {
 	}
 }
 
-
 func TestEndToEndThemeSetGetSwitchAndClear(t *testing.T) {
 	h, _, _ := newTestServer(t)
 	email := dbtest.UniqueEmail(t)
@@ -657,7 +655,6 @@ func TestEndToEndInvalidThemeLeavesTheStoredPreferenceUnchanged(t *testing.T) {
 		t.Errorf("GET after the refused write = %v, want dark", theme)
 	}
 }
-
 
 func assertUserCreatedEvent(t *testing.T, pool *pgxpool.Pool, userID, email string, published bool) {
 	t.Helper()

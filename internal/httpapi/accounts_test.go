@@ -18,7 +18,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 func TestTenancyStatusCodes(t *testing.T) {
 	tests := []struct {
 		name       string

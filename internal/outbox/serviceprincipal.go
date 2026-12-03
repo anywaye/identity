@@ -7,9 +7,9 @@ import (
 )
 
 const (
-	EventServicePrincipalCreated  = "identity.service_principal.created"
-	EventServicePrincipalRevoked  = "identity.service_principal.revoked"
-	EventServicePrincipalRotated  = "identity.service_principal.rotated"
+	EventServicePrincipalCreated = "identity.service_principal.created"
+	EventServicePrincipalRevoked = "identity.service_principal.revoked"
+	EventServicePrincipalRotated = "identity.service_principal.rotated"
 )
 
 // NewServicePrincipalCreated announces a new non-human identity. The secret is

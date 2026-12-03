@@ -18,7 +18,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 type harness struct {
 	svc     *Service
 	store   *Store
@@ -271,7 +270,6 @@ func TestCreateRejectsATakenSlugThroughTheService(t *testing.T) {
 		t.Errorf("%d accounts exist after a refused create, want 1", count)
 	}
 }
-
 
 func TestInviteLifecycle(t *testing.T) {
 	h := newHarness(t)
@@ -534,7 +532,6 @@ func TestInviteNormalizesTheEmail(t *testing.T) {
 		t.Errorf("a second invitation to the same address in a different case = %v, want ErrInvitationEmailTaken", err)
 	}
 }
-
 
 func TestInviteRefusesTheOwnerRole(t *testing.T) {
 	h := newHarness(t)

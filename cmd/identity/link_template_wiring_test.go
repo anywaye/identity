@@ -11,7 +11,6 @@ import (
 
 const signupKey = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY"
 
-
 func courierEnv(links map[string]string) map[string]string {
 	env := map[string]string{
 		"COURIER_BASE_URL":         "https://courier.example.com",

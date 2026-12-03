@@ -11,14 +11,13 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 // Profile is one user's claims, before scopes have been applied.
 type Profile struct {
-	UserID id.UUID
-	Email  string
-	Name string
+	UserID        id.UUID
+	Email         string
+	Name          string
 	EmailVerified bool
-	Accounts []Membership
+	Accounts      []Membership
 }
 
 // Membership is one account a user belongs to, and what they may do in it.

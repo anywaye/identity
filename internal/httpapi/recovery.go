@@ -11,7 +11,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 // Recovery is the part of recovery.Service the v1 routes need.
 //
 // Declared here, at the consumer, for the reason Auth and MFA are: the handlers
@@ -67,7 +66,6 @@ func (o options) registerRecoveryRoutes(r chiRouter) {
 	r.Post("/v1/email-changes/new-address", o.sessionCredentialOnly(o.handleConfirmEmailChangeNew))
 }
 
-
 type acceptedResponse struct {
 	Status string `json:"status"`
 }
@@ -88,18 +86,17 @@ type passwordResetRequest struct {
 }
 
 type verificationStatusResponse struct {
-	Email string `json:"email"`
+	Email           string     `json:"email"`
 	EmailVerified   bool       `json:"email_verified"`
 	EmailVerifiedAt *time.Time `json:"email_verified_at,omitempty"`
 }
 
 type emailChangeResponse struct {
-	CurrentEmail string    `json:"current_email"`
-	NewEmail     string    `json:"new_email"`
-	ExpiresAt    time.Time `json:"expires_at"`
-	EmailVerified *bool `json:"email_verified,omitempty"`
+	CurrentEmail  string    `json:"current_email"`
+	NewEmail      string    `json:"new_email"`
+	ExpiresAt     time.Time `json:"expires_at"`
+	EmailVerified *bool     `json:"email_verified,omitempty"`
 }
-
 
 func (o options) handleRequestPasswordReset(w http.ResponseWriter, r *http.Request) {
 	var body *emailRequest
@@ -238,7 +235,6 @@ func (o options) handleConfirmEmailChangeNew(w http.ResponseWriter, r *http.Requ
 		EmailVerified: &verified,
 	})
 }
-
 
 func (o options) writeRecoveryError(w http.ResponseWriter, r *http.Request, err error) {
 	var fieldErr *users.FieldError

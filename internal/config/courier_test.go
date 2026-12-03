@@ -13,9 +13,9 @@ func TestTheCourierBlockIsAllOrNothing(t *testing.T) {
 	const validLink = "https://app.example.com/reset?token=" + recoveryTokenPlaceholder
 
 	cases := []struct {
-		name    string
-		env     map[string]string
-		wantErr error
+		name        string
+		env         map[string]string
+		wantErr     error
 		wantEnabled bool
 		wantNoToken bool
 	}{

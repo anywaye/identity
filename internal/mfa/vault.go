@@ -13,7 +13,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 // SealPrefix marks the format version of a sealed secret.
 //
 // It is in the stored value rather than in the schema because a rotation has to

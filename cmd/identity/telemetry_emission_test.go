@@ -18,7 +18,6 @@ import (
 	"github.com/anywaye/identity/internal/httpapi"
 )
 
-
 type otlpReceiver struct {
 	mu       sync.Mutex
 	calls    []receivedExport

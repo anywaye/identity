@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"os"
 	"path/filepath"
@@ -211,7 +210,6 @@ func TestAPathItemsOwnFieldsAreNotOperations(t *testing.T) {
 	}
 }
 
-
 func TestTheReaderRefusesRatherThanUnderReading(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -294,7 +292,6 @@ func TestTwoOperationsThatNormaliseOntoOneAreAnError(t *testing.T) {
 	}
 }
 
-
 func TestARenamedPathParameterIsNotDrift(t *testing.T) {
 	if got := normalisePath("/v1/accounts/{accountID}"); got != normalisePath("/v1/accounts/{account_id}") {
 		t.Errorf("chi's `{accountID}` and the document's `{account_id}` normalise to %q "+
@@ -334,8 +331,6 @@ func TestTheRootPathKeepsItsSlash(t *testing.T) {
 			"that compares equal to nothing", got)
 	}
 }
-
-
 
 func contractOf(pairs ...string) map[operationKey]documentedOperation {
 	out := map[operationKey]documentedOperation{}

@@ -1,6 +1,5 @@
 package admin
 
-
 import (
 	"context"
 	"errors"
@@ -17,11 +16,10 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 type fakeWorld struct {
-	audit map[id.UUID]Record
-	revoked map[id.UUID]bool
-	nextID int
+	audit     map[id.UUID]Record
+	revoked   map[id.UUID]bool
+	nextID    int
 	appendErr error
 }
 
@@ -47,7 +45,7 @@ func (s *staging) QueryRow(context.Context, string, ...any) pgx.Row {
 }
 
 type fakeTx struct {
-	world *fakeWorld
+	world     *fakeWorld
 	committed bool
 }
 
@@ -97,9 +95,9 @@ func (s *fakeStore) List(_ context.Context, _ db.Querier, accountID id.UUID, pag
 }
 
 type fakeRevoker struct {
-	world *fakeWorld
-	err error
-	revokedIn int
+	world      *fakeWorld
+	err        error
+	revokedIn  int
 	allRevoked int
 }
 
@@ -134,7 +132,6 @@ var (
 	_ InvitationRevoker = (*fakeRevoker)(nil)
 )
 
-
 func testService(t *testing.T) (*Service, *fakeWorld, *fakeTx, *fakeRevoker) {
 	t.Helper()
 
@@ -160,7 +157,6 @@ func testActor() Actor {
 func committedRevoked(world *fakeWorld) int {
 	return len(world.revoked)
 }
-
 
 func TestAnAdminActionIsRecordedInTheSameTransaction(t *testing.T) {
 	t.Parallel()
@@ -267,7 +263,6 @@ func TestTheCountInTheAuditRecordIsTheMutationsOwn(t *testing.T) {
 	_ = world
 }
 
-
 func TestTheBulkActionRefusesAnUnboundedRequest(t *testing.T) {
 	t.Parallel()
 
@@ -349,7 +344,6 @@ func TestTheAuditTrailPageIsBounded(t *testing.T) {
 		})
 	}
 }
-
 
 func TestNothingOnThisSurfaceCanRecordAToken(t *testing.T) {
 	t.Parallel()

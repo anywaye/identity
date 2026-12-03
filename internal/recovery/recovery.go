@@ -139,7 +139,7 @@ var (
 // still takes one argument and returns one error, and no implementation learns
 // about courier.
 type Message struct {
-	To string
+	To      string
 	Subject string
 	Body    string
 

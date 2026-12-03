@@ -1,6 +1,5 @@
 package ci
 
-
 import (
 	"os"
 	"path/filepath"

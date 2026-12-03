@@ -8,8 +8,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"strings"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -80,9 +80,9 @@ type CreateParams struct {
 // and never the token, so the raw credential cannot be written by accident from
 // here.
 type NewInvitation struct {
-	AccountID id.UUID
-	Email     string
-	Role      Role
+	AccountID   id.UUID
+	Email       string
+	Role        Role
 	CreatedAt   time.Time
 	TokenDigest string
 	ExpiresAt   time.Time
@@ -106,9 +106,9 @@ type NewInvitation struct {
 // one. Carried on the shared struct rather than a second type so a future caller
 // of either query cannot reach the anonymous shape by accident.
 type MemberSummary struct {
-	Account Account
-	Role    Role
-	UserID id.UUID
+	Account  Account
+	Role     Role
+	UserID   id.UUID
 	JoinedAt time.Time
 }
 
@@ -361,9 +361,6 @@ func (s *Store) RemoveMember(ctx context.Context, q db.Querier, accountID, userI
 	}
 	return nil
 }
-
-
-
 
 // SolelyOwnedTeamAccounts returns the non-personal accounts where userID holds
 // the only owner role.
@@ -742,7 +739,6 @@ func isUniqueViolation(err error) bool {
 	}
 	return pgErr.Code == uniqueViolation
 }
-
 
 // Search returns the accounts whose name or slug contains query, ordered by
 // name, bounded by limit. It is the staff directory's read over the accounts

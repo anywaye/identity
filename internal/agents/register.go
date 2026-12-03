@@ -11,7 +11,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 )
 
-
 // ServiceOpt configures a Service at construction.
 type ServiceOpt func(*Service)
 
@@ -45,14 +44,13 @@ var ErrNoClaimUI = errors.New("no claim UI configured; set the claim UI base bef
 // a README can name the same string without one being a literal.
 const ClaimUIBaseEnvVar = "AGENT_CLAIM_UI_URL"
 
-
 // RegisterInput is what a registration needs, and every field says who chose it.
 type RegisterInput struct {
-	Name string
+	Name     string
 	Username string
-	Device map[string]any
-	TraceID string
-	Now time.Time
+	Device   map[string]any
+	TraceID  string
+	Now      time.Time
 }
 
 // Registered is a successful registration: the principal, the credential and the
@@ -64,10 +62,10 @@ type RegisterInput struct {
 // once and dropped. Token goes into the response and the OS keyring; ClaimLink
 // goes into the claim URL. Neither is stored.
 type Registered struct {
-	Agent Agent
-	Token Token
-	TokenPlaintext string
-	ClaimURL string
+	Agent              Agent
+	Token              Token
+	TokenPlaintext     string
+	ClaimURL           string
 	ClaimLinkExpiresAt time.Time
 }
 
@@ -192,13 +190,12 @@ const defaultTokenName = "bootstrap"
 // ErrInvalidName is a registration whose display name is missing or too long.
 var ErrInvalidName = fmt.Errorf("a name is required and must be between 1 and 120 characters")
 
-
 // RefreshClaimInput is what a refresh needs. The presented token is the only
 // credential; everything else is the request's own context.
 type RefreshClaimInput struct {
-	Token string
+	Token   string
 	TraceID string
-	Now time.Time
+	Now     time.Time
 }
 
 // RefreshedClaim is a successful refresh: the principal, still unclaimed, with a

@@ -6,7 +6,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 // EventUserDeleted is emitted when a person ends their own account.
 //
 // IT IS A DIFFERENT EVENT FROM `identity.session.revoked`, and the difference is

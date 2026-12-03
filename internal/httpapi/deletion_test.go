@@ -16,10 +16,9 @@ import (
 	"github.com/anywaye/identity/internal/platform/clock"
 )
 
-
 type fakeDeletion struct {
-	calls []deletion.DeleteInput
-	err   error
+	calls    []deletion.DeleteInput
+	err      error
 	onDelete func()
 }
 

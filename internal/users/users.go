@@ -11,7 +11,7 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("user not found")
+	ErrNotFound   = errors.New("user not found")
 	ErrEmailTaken = errors.New("email already registered")
 )
 
@@ -64,19 +64,19 @@ func fieldErr(field, code string) error {
 // login has to read it; it is never rendered and never leaves this package in a
 // response body.
 type User struct {
-	ID id.UUID
-	Email string
-	DisplayName *string
-	Preferences Preferences
+	ID                  id.UUID
+	Email               string
+	DisplayName         *string
+	Preferences         Preferences
 	PasswordDigest      string
 	FailedLoginAttempts int
-	LockedUntil *time.Time
-	EmailVerifiedAt *time.Time
-	DisabledAt *time.Time
-	IsStaff                bool
-	SignupApplicationID    *id.UUID
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	LockedUntil         *time.Time
+	EmailVerifiedAt     *time.Time
+	DisabledAt          *time.Time
+	IsStaff             bool
+	SignupApplicationID *id.UUID
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 // DisabledError is a credential refused because the account was turned off by a

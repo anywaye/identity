@@ -12,7 +12,6 @@ import (
 	"github.com/anywaye/identity/internal/sessions"
 )
 
-
 // RedeemedSessionTTL is how long a session minted by a link lives.
 //
 // IT IS A SEPARATE CONSTANT FROM `SessionLinkTTL` rather than a reuse, and the
@@ -39,7 +38,7 @@ const RedeemedSessionTTL = 30 * 24 * time.Hour
 // public route, which is an open redirector with a session attached. There is
 // nothing to allow-list because there is nothing here to allow-list.
 type RedeemSessionLinkInput struct {
-	Token string
+	Token     string
 	UserAgent string
 	IP        *netip.Addr
 }

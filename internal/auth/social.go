@@ -1,6 +1,5 @@
 package auth
 
-
 import (
 	"context"
 	"crypto/rand"
@@ -94,7 +93,7 @@ func NewSocialService(
 // SocialCallbackInput is one completed provider round trip.
 type SocialCallbackInput struct {
 	Provider string
-	Code string
+	Code     string
 
 	LinkTo users.User
 
@@ -311,4 +310,3 @@ func (s *SocialService) unusablePassword() (string, error) {
 	}
 	return digest, nil
 }
-

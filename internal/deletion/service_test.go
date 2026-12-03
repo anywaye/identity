@@ -16,13 +16,11 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
-
 type fakeAccounts struct {
-	personal []accounts.Account
-	solelyOwned []accounts.Account
+	personal        []accounts.Account
+	solelyOwned     []accounts.Account
 	deletedAccounts []id.UUID
-	deleteErr error
+	deleteErr       error
 }
 
 func (s *fakeAccounts) PersonalAccounts(_ context.Context, _ db.Querier, _ id.UUID) ([]accounts.Account, error) {
@@ -42,7 +40,7 @@ func (s *fakeAccounts) Delete(_ context.Context, _ db.Querier, accountID id.UUID
 }
 
 type fakeUsers struct {
-	deleted []id.UUID
+	deleted   []id.UUID
 	byAccount map[id.UUID]id.UUID
 	err       error
 }

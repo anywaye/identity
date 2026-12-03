@@ -14,7 +14,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 var (
 	ErrSubjectNotFound = errors.New("no such user to mint a session link for")
 
@@ -53,7 +52,7 @@ type SecondFactorState interface {
 // service has exactly one.
 type MintSessionLinkInput struct {
 	UserID id.UUID
-	Email string
+	Email  string
 	Window time.Duration
 }
 

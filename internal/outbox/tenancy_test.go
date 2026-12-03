@@ -8,7 +8,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 func tenancyTestIDs() (account, user, invitation id.UUID) {
 	return id.MustNew(), id.MustNew(), id.MustNew()
 }

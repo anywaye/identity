@@ -10,7 +10,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 func TestTheTransferResponseCarriesBothMembershipsAndTheDemotion(t *testing.T) {
 	accountID := id.MustNew()
 	heir := id.MustNew()

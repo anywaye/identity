@@ -20,7 +20,7 @@ var ErrEmptyPassword = errors.New("password must not be empty")
 // explicit constructor call.
 type Hasher struct {
 	params *argon2id.Params
-	dummy string
+	dummy  string
 }
 
 // DefaultParams returns the hashing parameters.

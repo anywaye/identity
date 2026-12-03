@@ -23,7 +23,6 @@ import (
 
 var start = time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
 
-
 type fakeUsers struct {
 	byEmail map[string]users.User
 	byID    map[id.UUID]users.User
@@ -31,9 +30,9 @@ type fakeUsers struct {
 
 	createErr error
 	recordErr error
-	cleared int
+	cleared   int
 	searchErr error
-	creates int
+	creates   int
 }
 
 func newFakeUsers() *fakeUsers {
@@ -179,15 +178,15 @@ func (f *fakeUsers) Counts(_ context.Context, _ db.Querier) (users.UserCounts, e
 }
 
 type fakeSessions struct {
-	minted []sessions.NewSession
-	live   map[string]id.UUID
-	owners map[id.UUID]id.UUID
-	nextID int
-	revoked []id.UUID
+	minted     []sessions.NewSession
+	live       map[string]id.UUID
+	owners     map[id.UUID]id.UUID
+	nextID     int
+	revoked    []id.UUID
 	createErr  error
 	byTokenErr error
 	listErr    error
-	nowSeen []time.Time
+	nowSeen    []time.Time
 
 	listedFor  []id.UUID
 	revokedOne []revokeOneCall
@@ -196,7 +195,7 @@ type fakeSessions struct {
 type revokeOneCall struct {
 	userID    id.UUID
 	sessionID id.UUID
-	found bool
+	found     bool
 }
 
 func newFakeSessions() *fakeSessions {
@@ -294,8 +293,8 @@ func (f *fakeSessions) RevokeOneForUser(_ context.Context, _ db.Querier, userID,
 }
 
 type fakeEvents struct {
-	appended []outbox.Envelope
-	appendErr error
+	appended     []outbox.Envelope
+	appendErr    error
 	queriersUsed []db.Querier
 }
 
@@ -309,8 +308,8 @@ func (f *fakeEvents) Append(_ context.Context, q db.Querier, e outbox.Envelope) 
 }
 
 type fakeUnitOfWork struct {
-	ran     int
-	querier db.Querier
+	ran      int
+	querier  db.Querier
 	failWith error
 }
 
@@ -324,7 +323,7 @@ func (f *fakeUnitOfWork) Do(ctx context.Context, fn func(context.Context, db.Que
 
 type fakeAccessRevoker struct {
 	sweeps []accessSweepCall
-	err error
+	err    error
 }
 
 type accessSweepCall struct {
@@ -508,7 +507,6 @@ func mustHash(t *testing.T, password string) string {
 	return digest
 }
 
-
 func TestRegisterCreatesTheUserAndTheEventInOneTransaction(t *testing.T) {
 	t.Parallel()
 
@@ -688,7 +686,6 @@ func TestRegisterUsesTheInjectedClock(t *testing.T) {
 		t.Errorf("event time = %s, want the injected clock's %s", got, later)
 	}
 }
-
 
 func TestLoginSucceedsAndMintsASession(t *testing.T) {
 	t.Parallel()
@@ -1049,7 +1046,6 @@ func TestLoginRecordsTheRequestAddress(t *testing.T) {
 		t.Errorf("IP = %v, want 203.0.113.7 recorded for the incident trail", minted.IP)
 	}
 }
-
 
 func TestAuthenticateResolvesATokenToItsUser(t *testing.T) {
 	t.Parallel()

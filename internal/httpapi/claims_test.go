@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"bufio"
 	"fmt"
@@ -14,7 +13,6 @@ const (
 	readmePath   = "../../README.md"
 	manifestPath = "../../anywaye.yml"
 )
-
 
 var readmeAbsent = map[string]string{
 	"/oidc/introspect":           "the OIDC provider declines it; absent from its discovery document",
@@ -261,8 +259,6 @@ func TestTheReadmeDeclaredAbsencesAreStillAbsent(t *testing.T) {
 	}
 }
 
-
-
 const (
 	injectedUndocumentedRoute = "/v1/claims-fault-injection"
 
@@ -343,15 +339,14 @@ func undocumentedSocialLoginRoutes(t *testing.T, served map[operationKey]string)
 	return "served under " + socialLoginPrefix + " with no README row: " + strings.Join(reported, ", ")
 }
 
-
 var manifestCapabilityEvidence = map[string][]string{
 	"Authentication":       {"/v1/users", "/v1/session"},
 	"sessions":             {"/v1/session"},
 	"MFA":                  {"/v1/mfa"},
 	"accounts and tenancy": {"/v1/accounts", "/v1/invitations/accept"},
 	"scoped API tokens":    {"/v1/accounts/{}/api-keys", "/v1/introspections"},
-	"social login":      {"/v1/auth/oauth/{}", "/v1/auth/oauth/{}/callback"},
-	"the OIDC provider": {"/oidc/authorize", "/oidc/token"},
+	"social login":         {"/v1/auth/oauth/{}", "/v1/auth/oauth/{}/callback"},
+	"the OIDC provider":    {"/oidc/authorize", "/oidc/token"},
 }
 
 const manifestCapabilityCount = 7
@@ -497,7 +492,6 @@ func TestTheManifestCapabilityTableIsExactlyWhatItClaimsToBe(t *testing.T) {
 		"unknown claim. Delete the capability from anywaye.yml's description, or restore the "+
 		"entry and re-pin.\n\n  now: %v", len(manifestCapabilityEvidence), manifestCapabilityCount, names)
 }
-
 
 var roadmapSurface = map[string][]string{
 	"skeleton":              {"/healthz", "/readyz"},

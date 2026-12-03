@@ -15,24 +15,23 @@ import (
 	"github.com/anywaye/identity/internal/sessions"
 )
 
-
 type fakeSecondFactor struct {
 	enabled map[id.UUID]bool
 
-	verifyErr error
+	verifyErr  error
 	enabledErr error
-	createErr error
-	commitErr error
+	createErr  error
+	commitErr  error
 
 	challengeToken string
-	claim mfa.Claim
-	claimUser id.UUID
+	claim          mfa.Claim
+	claimUser      id.UUID
 
 	enabledCalls  int
 	challenges    []mfa.CreateChallengeInput
 	verifications []CompleteSecondFactorInput
 	commits       int
-	committed id.UUID
+	committed     id.UUID
 }
 
 func newFakeSecondFactor() *fakeSecondFactor {

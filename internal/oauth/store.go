@@ -28,30 +28,30 @@ var (
 // tokens. Nothing in this package decrypts one; that happens in the use case that
 // is about to make a provider call, and never on a path that renders a response.
 type Account struct {
-	ID          id.UUID
-	UserID      id.UUID
-	Provider    string
-	ProviderUID string
-	AccessTokenCiphertext string
+	ID                     id.UUID
+	UserID                 id.UUID
+	Provider               string
+	ProviderUID            string
+	AccessTokenCiphertext  string
 	RefreshTokenCiphertext string
-	ExpiresAt *time.Time
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ExpiresAt              *time.Time
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
 }
 
 // NewAccount is the input to Store.Create.
 type NewAccount struct {
-	UserID                id.UUID
-	Provider              string
-	ProviderUID           string
-	AccessTokenCiphertext string
+	UserID                 id.UUID
+	Provider               string
+	ProviderUID            string
+	AccessTokenCiphertext  string
 	RefreshTokenCiphertext string
-	ExpiresAt *time.Time
+	ExpiresAt              *time.Time
 }
 
 // StoredTokens is the input to Store.RefreshTokens.
 type StoredTokens struct {
-	AccessTokenCiphertext string
+	AccessTokenCiphertext  string
 	RefreshTokenCiphertext string
 	ExpiresAt              *time.Time
 }

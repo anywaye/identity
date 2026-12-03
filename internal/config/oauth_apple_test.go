@@ -1,6 +1,5 @@
 package config
 
-
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"

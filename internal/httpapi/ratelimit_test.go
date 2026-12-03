@@ -10,7 +10,6 @@ import (
 	"github.com/anywaye/identity/internal/ratelimit"
 )
 
-
 func TestRateLimitingDoesNotBecomeAnEnumerationOracle(t *testing.T) {
 	clk := clock.NewFake(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
 	limiter := ratelimit.New(clk, map[string]ratelimit.Limit{

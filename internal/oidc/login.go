@@ -7,7 +7,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 // PathAuthorizeCallback is where the library sends the browser back to once the
 // login UI has authenticated somebody.
 //
@@ -30,9 +29,9 @@ const PathAuthorizeCallback = PathAuthorize + "/callback"
 // loginui.go. A page on this service's own origin could escape it by
 // construction, and a page on somebody else's cannot be escaped here.
 type LoginBanner struct {
-	RequestID string
+	RequestID  string
 	ClientName string
-	LoginHint string
+	LoginHint  string
 }
 
 // LoginBanner returns what the login UI needs for a request id.

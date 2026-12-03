@@ -9,7 +9,6 @@ import (
 	"github.com/anywaye/identity/internal/oidc"
 )
 
-
 func TestLoadOIDC(t *testing.T) {
 	t.Parallel()
 
@@ -31,8 +30,8 @@ func TestLoadOIDC(t *testing.T) {
 			},
 		},
 		{
-			name: "an issuer with no key",
-			env:  map[string]string{"OIDC_ISSUER": "https://identity.anywaye.com"},
+			name:    "an issuer with no key",
+			env:     map[string]string{"OIDC_ISSUER": "https://identity.anywaye.com"},
 			wantErr: ErrInvalidOIDC,
 		},
 		{
@@ -187,8 +186,8 @@ func TestTheLoginUIIsPartOfTheOIDCBlock(t *testing.T) {
 			wantErr: ErrInvalidOIDC,
 		},
 		{
-			name: "a login UI with nothing to apply it to",
-			env:  map[string]string{oidc.LoginUIEnvVar: "https://login.anywaye.com/sign-in/oidc"},
+			name:    "a login UI with nothing to apply it to",
+			env:     map[string]string{oidc.LoginUIEnvVar: "https://login.anywaye.com/sign-in/oidc"},
 			wantErr: ErrInvalidOIDC,
 		},
 		{
@@ -208,7 +207,7 @@ func TestTheLoginUIIsPartOfTheOIDCBlock(t *testing.T) {
 				"OIDC_SIGNING_KEY":    keyPEM,
 				"OIDC_SIGNING_KEY_ID": "anywaye-2026-09",
 				oidc.LoginUIEnvVar:    "https://login.anywaye.com/sign-in/oidc",
-				"SIGNUP_SIGNING_KEY": base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")),
+				"SIGNUP_SIGNING_KEY":  base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")),
 			},
 		},
 	}
@@ -245,7 +244,7 @@ func TestLoadTrimsTheSigningKey(t *testing.T) {
 		"OIDC_SIGNING_KEY":    "  -----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----  ",
 		"OIDC_SIGNING_KEY_ID": "k1",
 		oidc.LoginUIEnvVar:    "https://login.anywaye.com/sign-in/oidc",
-		"SIGNUP_SIGNING_KEY": base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")),
+		"SIGNUP_SIGNING_KEY":  base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")),
 	}
 	cfg, err := Load(mapOf(env))
 	if err != nil {

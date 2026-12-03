@@ -25,7 +25,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 type recoveryServerFixture struct {
 	handler http.Handler
 	pool    *pgxpool.Pool

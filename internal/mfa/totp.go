@@ -8,7 +8,6 @@ import (
 	"github.com/pquerna/otp/hotp"
 )
 
-
 func hotpOptions(digits, algorithm string) (hotp.ValidateOpts, error) {
 	var d otp.Digits
 	switch digits {

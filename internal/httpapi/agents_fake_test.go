@@ -10,7 +10,7 @@ import (
 
 type fakeAgents struct {
 	claims []agents.Claimed
-	err error
+	err    error
 
 	regErr     error
 	refreshErr error
@@ -45,7 +45,6 @@ func (f *fakeAgents) Claim(_ context.Context, in agents.ClaimInput) (agents.Clai
 	return agents.Claimed{Agent: agent}, nil
 }
 
-
 func (f *fakeAgents) PreviewClaim(_ context.Context, in agents.PreviewInput) (agents.ClaimPreview, error) {
 	if f.previewErr != nil {
 		return agents.ClaimPreview{}, f.previewErr
@@ -57,7 +56,6 @@ func (f *fakeAgents) PreviewClaim(_ context.Context, in agents.PreviewInput) (ag
 	}
 	return agents.ClaimPreview{}, agents.ErrNotFound
 }
-
 
 func (f *fakeAgents) Register(_ context.Context, in agents.RegisterInput) (agents.Registered, error) {
 	if f.regErr != nil {

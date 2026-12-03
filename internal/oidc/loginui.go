@@ -6,7 +6,6 @@ import (
 	"net/url"
 )
 
-
 // LoginUIEnvVar is the variable that names the login UI.
 //
 // It is exported so the refusal an operator reads names the variable they have
@@ -21,18 +20,18 @@ var (
 )
 
 const (
-	LoginParamRequestID = "request_id"
-	LoginParamState = "state"
-	LoginParamStep = "step"
-	LoginParamClientName = "client_name"
-	LoginParamLoginHint = "login_hint"
-	LoginParamError = "error"
+	LoginParamRequestID   = "request_id"
+	LoginParamState       = "state"
+	LoginParamStep        = "step"
+	LoginParamClientName  = "client_name"
+	LoginParamLoginHint   = "login_hint"
+	LoginParamError       = "error"
 	LoginParamErrorDetail = "error_detail"
-	LoginParamRetryAfter = "retry_after"
+	LoginParamRetryAfter  = "retry_after"
 )
 
 const (
-	LoginStepPassword = "password"
+	LoginStepPassword  = "password"
 	LoginStepChallenge = "challenge"
 )
 
@@ -40,8 +39,8 @@ const (
 	LoginErrorInteractionExpired = "interaction_expired"
 	LoginErrorMissingCredentials = "missing_credentials"
 	LoginErrorInvalidCredentials = "invalid_credentials"
-	LoginErrorChallengeRejected = "challenge_rejected"
-	LoginErrorAccountLocked = "account_locked"
+	LoginErrorChallengeRejected  = "challenge_rejected"
+	LoginErrorAccountLocked      = "account_locked"
 )
 
 // LoginRedirectParams is one redirect to the login UI.
@@ -54,14 +53,14 @@ const (
 // because a login UI that renders `if (params.error)` would show an empty
 // failure banner.
 type LoginRedirectParams struct {
-	RequestID string
-	State string
-	Step string
-	ClientName string
-	LoginHint string
-	Error string
+	RequestID   string
+	State       string
+	Step        string
+	ClientName  string
+	LoginHint   string
+	Error       string
 	ErrorDetail string
-	RetryAfter string
+	RetryAfter  string
 }
 
 // Values is the query this service adds, as url.Values.

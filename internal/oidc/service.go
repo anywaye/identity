@@ -12,7 +12,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 // UnitOfWork runs a function inside a transaction. db.TxRunner implements it;
 // the interface is the seam that lets these rules be tested without Postgres.
 type UnitOfWork interface {
@@ -205,7 +204,7 @@ type RevokeInput struct {
 	AccountID id.UUID
 	ClientID  id.UUID
 	RevokedBy id.UUID
-	Reason string
+	Reason    string
 }
 
 // Revoke stops honoring a registration and announces it.

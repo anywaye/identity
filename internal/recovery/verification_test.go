@@ -7,7 +7,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/dbtest"
 )
 
-
 func TestAVerificationProvesTheAddressAndNothingElse(t *testing.T) {
 	h := newHarness(t, false)
 	who := h.registerSimple()
@@ -174,7 +173,6 @@ func TestVerificationStatusIsA200WithABooleanRatherThanAnError(t *testing.T) {
 		t.Errorf("after: %+v, want verified at %s", after, h.now())
 	}
 }
-
 
 func (h *harness) requestVerification(t *testing.T, who account) string {
 	t.Helper()

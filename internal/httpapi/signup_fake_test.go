@@ -14,7 +14,7 @@ type fakeSignup struct {
 
 	verifyResult *bool
 
-	mints []time.Time
+	mints    []time.Time
 	verifies []fakeVerifyCall
 }
 

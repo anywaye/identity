@@ -14,7 +14,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 func TestLastOwnerProtectionUnderTheRealPolicies(t *testing.T) {
 	t.Run("the only owner cannot demote themselves", func(t *testing.T) {
 		h := newRealAccountHarness(t)

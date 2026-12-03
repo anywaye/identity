@@ -1,6 +1,5 @@
 package ci
 
-
 import (
 	"fmt"
 	"os"
@@ -264,7 +263,6 @@ func TestTheScheduleIsStatedAndTheWindowInTheReadmeMatchesIt(t *testing.T) {
 		t.Errorf("the schedule is `%s`, so the data-loss window is no longer 24 hours, and README.md still says it is.", schedule)
 	}
 }
-
 
 func TestTheBackupConfigReaderReadsTheRealShape(t *testing.T) {
 	const document = `---

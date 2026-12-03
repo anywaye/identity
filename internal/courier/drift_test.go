@@ -12,7 +12,6 @@ import (
 	"github.com/anywaye/identity/internal/recovery"
 )
 
-
 func sprint(t *testing.T, thing any, verb string) (out string) {
 	t.Helper()
 	defer func() {

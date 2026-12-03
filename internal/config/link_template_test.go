@@ -9,7 +9,6 @@ import (
 	"github.com/anywaye/identity/internal/recovery"
 )
 
-
 const defaultTemplate = "https://app.example.com/reset?token=" + recoveryTokenPlaceholder
 
 const invitationLink = "https://app.example.com/invitations/accept?token=" + recoveryTokenPlaceholder
@@ -20,8 +19,8 @@ func TestTheDefaultLinkTemplateIsTheDefaultForEveryPurpose(t *testing.T) {
 	const changeLink = "https://app.example.com/confirm-change?token=" + recoveryTokenPlaceholder
 
 	credentials := map[string]string{
-		"COURIER_BASE_URL": "https://courier.example.com",
-		"COURIER_TOKEN":    "svc-3f9a1c7e5b2d8046",
+		"COURIER_BASE_URL":   "https://courier.example.com",
+		"COURIER_TOKEN":      "svc-3f9a1c7e5b2d8046",
 		"SIGNUP_SIGNING_KEY": base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")),
 	}
 
@@ -342,7 +341,7 @@ func TestABlankLinkTemplateIsAbsentRatherThanBroken(t *testing.T) {
 		"RECOVERY_LINK_TEMPLATE":           defaultTemplate,
 		"EMAIL_VERIFICATION_LINK_TEMPLATE": "   ",
 		"INVITATION_LINK_TEMPLATE":         invitationLink,
-		"SIGNUP_SIGNING_KEY": base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")),
+		"SIGNUP_SIGNING_KEY":               base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")),
 	}))
 	if err != nil {
 		t.Fatalf("a blank variable must be absent, not a startup failure: %v", err)

@@ -51,8 +51,8 @@ func (e *LockedError) Error() string {
 // wrong number of minutes. TestTheFactorLockoutIsThisLockout runs one table
 // through both.
 type Lockout struct {
-	FailedAttempts int `json:"failed_attempts"`
-	LockedUntil *time.Time `json:"locked_until,omitempty"`
+	FailedAttempts int        `json:"failed_attempts"`
+	LockedUntil    *time.Time `json:"locked_until,omitempty"`
 }
 
 // Locked reports whether the account is locked as of now. A lock whose instant

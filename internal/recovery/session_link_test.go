@@ -11,7 +11,6 @@ import (
 	"github.com/anywaye/identity/internal/sessions"
 )
 
-
 type sessionLinkFor struct {
 	token  string
 	rowID  id.UUID
@@ -137,11 +136,11 @@ func TestASessionLinkIsSpentOnceUnderConcurrency(t *testing.T) {
 
 func TestALinkAnswersIdenticallyForEveryWayOfBeingWrong(t *testing.T) {
 	cases := []struct {
-		name string
-		mint func(t *testing.T, h *harness, who account) (digest string, purpose Purpose)
+		name      string
+		mint      func(t *testing.T, h *harness, who account) (digest string, purpose Purpose)
 		presented Purpose
-		elapsed  time.Duration
-		wantLive bool
+		elapsed   time.Duration
+		wantLive  bool
 	}{
 		{
 			name: "a token that never existed",

@@ -19,16 +19,15 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 const testIssuer = "anywaye identity"
 
 type harness struct {
-	t     *testing.T
-	pool  *pgxpool.Pool
-	clk   *clock.Fake
-	store *Store
-	svc   *Service
-	user  users.User
+	t      *testing.T
+	pool   *pgxpool.Pool
+	clk    *clock.Fake
+	store  *Store
+	svc    *Service
+	user   users.User
 	secret string
 	codes  []string
 }
@@ -166,7 +165,6 @@ func (h *harness) events(eventType string) []outbox.Envelope {
 	}
 	return out
 }
-
 
 func TestAnEnrollmentIsNotMFAUntilItIsConfirmed(t *testing.T) {
 	h := newHarness(t)
@@ -361,7 +359,6 @@ func TestStartingAnEnrollmentReplacesThePendingOne(t *testing.T) {
 	}
 }
 
-
 func TestARotatedSecretInvalidatesTheOldOne(t *testing.T) {
 	h := newHarness(t)
 	h.enroll()
@@ -412,7 +409,6 @@ func TestARotatedSecretInvalidatesTheOldOne(t *testing.T) {
 		t.Errorf("the new secret does not work after the rotation: %v", err)
 	}
 }
-
 
 func TestARecoveryCodeIsAcceptedInPlaceOfATOTPCodeAndIsSingleUse(t *testing.T) {
 	h := newHarness(t)
@@ -571,7 +567,6 @@ func (h *harness) credentialID() id.UUID {
 	}
 	return credential.ID
 }
-
 
 func TestDisablingRequiresASecondFactor(t *testing.T) {
 	h := newHarness(t)

@@ -12,13 +12,12 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 // AuthRequest is a validated authorization request, waiting for a user.
 type AuthRequest struct {
 	ID          id.UUID
 	ClientRowID id.UUID
-	ClientID string
-	ClientName string
+	ClientID    string
+	ClientName  string
 
 	RedirectURI         string
 	State               string
@@ -33,9 +32,9 @@ type AuthRequest struct {
 	Subject  *id.UUID
 	AuthTime *time.Time
 
-	CreatedAt  time.Time
-	ExpiresAt  time.Time
-	CodeDigest *string
+	CreatedAt      time.Time
+	ExpiresAt      time.Time
+	CodeDigest     *string
 	CodeConsumedAt *time.Time
 }
 

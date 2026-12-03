@@ -1,6 +1,5 @@
 package client
 
-
 import (
 	"encoding/json"
 	"errors"
@@ -33,7 +32,6 @@ func problemBody(code string, status int) []byte {
 	}
 	return body
 }
-
 
 func TestEveryProblemCodeMapsToItsOwnType(t *testing.T) {
 	for _, tc := range []struct {
@@ -336,14 +334,14 @@ func TestIsRetryableIsNarrow(t *testing.T) {
 
 func TestProblemFieldsAreRedacted(t *testing.T) {
 	leaky, marshalErr := json.Marshal(map[string]any{
-		"type":     "https://docs.anywaye.com/errors/validation_failed",
-		"title":    "Validation failed",
-		"status":   422,
-		"detail":   "the token " + apiCredential + " was rejected",
-		"instance": "/v1/me",
-		"code":     "validation_failed",
-		"trace_id": "0af7651916cd43dd8448eb211c80319c",
-		"errors":   []map[string]string{{"field": "token", "code": "invalid_format"}},
+		"type":                                "https://docs.anywaye.com/errors/validation_failed",
+		"title":                               "Validation failed",
+		"status":                              422,
+		"detail":                              "the token " + apiCredential + " was rejected",
+		"instance":                            "/v1/me",
+		"code":                                "validation_failed",
+		"trace_id":                            "0af7651916cd43dd8448eb211c80319c",
+		"errors":                              []map[string]string{{"field": "token", "code": "invalid_format"}},
 		"an_extension_member_nobody_declared": apiCredential,
 	})
 	if marshalErr != nil {

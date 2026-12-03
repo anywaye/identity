@@ -14,7 +14,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 func newAccountUser(t *testing.T, pool *pgxpool.Pool) id.UUID {
 	t.Helper()
 

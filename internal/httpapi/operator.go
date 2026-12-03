@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"context"
 	"errors"
@@ -73,7 +72,6 @@ func operatorActorFrom(ctx context.Context) (useraudit.Actor, bool) {
 }
 
 var errNoOperatorActor = errors.New("an operator route reached its handler with no api key in context")
-
 
 func (o options) handleDisableUser(w http.ResponseWriter, r *http.Request) {
 	userID, ok := operatorSubject(r)

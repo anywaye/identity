@@ -8,12 +8,12 @@ import (
 )
 
 type fakeApplications struct {
-	listErr    error
-	getErr     error
-	createErr  error
-	updateErr  error
-	deleteErr  error
-	apps       []applications.Application
+	listErr   error
+	getErr    error
+	createErr error
+	updateErr error
+	deleteErr error
+	apps      []applications.Application
 }
 
 func newFakeApplications() *fakeApplications {

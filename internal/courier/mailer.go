@@ -13,7 +13,6 @@ import (
 	"github.com/anywaye/identity/internal/recovery"
 )
 
-
 // ErrUnsupportedMessage means identity rendered a message courier has no type for.
 //
 // IT IS ITS OWN SENTINEL RATHER THAN A 422 COURIER ANSWERED, because the client
@@ -412,7 +411,6 @@ func (m *RecoveryMailer) log(msg string, attrs ...any) {
 	}
 	m.logger.Warn(msg, attrs...)
 }
-
 
 const bodyMarker = "\n\n    "
 

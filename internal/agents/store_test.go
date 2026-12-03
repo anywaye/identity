@@ -15,7 +15,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 var testInstant = time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
 
 type fixture struct {

@@ -17,7 +17,6 @@ import (
 	"github.com/anywaye/identity/internal/sessions"
 )
 
-
 // UnitOfWork runs a function inside a transaction. db.TxRunner implements it; the
 // interface is what lets the ordering rules be tested without Postgres.
 type UnitOfWork interface {
@@ -69,14 +68,14 @@ type SessionRevoker interface {
 
 // Service is the second-factor use cases.
 type Service struct {
-	uow      UnitOfWork
-	read     db.QuerierSource
-	store    CredentialStore
-	events   EventAppender
-	sessions SessionRevoker
-	vault    Vault
-	clk      clock.Clock
-	issuer   string
+	uow              UnitOfWork
+	read             db.QuerierSource
+	store            CredentialStore
+	events           EventAppender
+	sessions         SessionRevoker
+	vault            Vault
+	clk              clock.Clock
+	issuer           string
 	pendingRotations bool
 }
 
@@ -110,7 +109,6 @@ func NewService(
 	}
 }
 
-
 // Status is what GET /v1/mfa returns.
 //
 // RecoveryCodesRemaining is on it, and that is the packet's "the honest thing is
@@ -124,7 +122,6 @@ type Status struct {
 	EnrolledAt             *time.Time
 	RecoveryCodesRemaining int
 }
-
 
 // StartEnrollmentInput is a request to begin enrolling a second factor.
 type StartEnrollmentInput struct {
@@ -146,7 +143,7 @@ type StartedEnrollment struct {
 	Credential      Credential
 	Secret          string
 	ProvisioningURI string
-	Replaced bool
+	Replaced        bool
 }
 
 // StartEnrollment generates a secret and stores it, unconfirmed.
@@ -237,7 +234,7 @@ func (s *Service) StartEnrollment(ctx context.Context, in StartEnrollmentInput) 
 type ConfirmInput struct {
 	UserID       id.UUID
 	EnrollmentID id.UUID
-	Factor string
+	Factor       string
 }
 
 // ConfirmedEnrollment is a live credential and its one-time recovery codes.
@@ -247,8 +244,8 @@ type ConfirmInput struct {
 // reasoning is the one internal/oidc/service.go states for a client secret, and
 // it is the reasoning the whole of this package is built on.
 type ConfirmedEnrollment struct {
-	Credential    Credential
-	RecoveryCodes []string
+	Credential           Credential
+	RecoveryCodes        []string
 	ReplacedCredentialID id.UUID
 }
 
@@ -369,7 +366,6 @@ func (s *Service) matchPendingFactor(ctx context.Context, pending Credential, co
 	return matched, nil
 }
 
-
 // CreateChallengeInput is a request to record a login waiting on a factor.
 type CreateChallengeInput struct {
 	UserID    id.UUID
@@ -445,12 +441,12 @@ func (s *Service) CreateChallenge(ctx context.Context, in CreateChallengeInput) 
 // VerifyFactor — and a caller that could construct one itself would be able to
 // skip the verification that produced it.
 type Claim struct {
-	userID       id.UUID
-	credentialID id.UUID
-	method       string
-	step int64
-	recoveryCodeID id.UUID
-	challengeID id.UUID
+	userID                 id.UUID
+	credentialID           id.UUID
+	method                 string
+	step                   int64
+	recoveryCodeID         id.UUID
+	challengeID            id.UUID
 	recoveryCodesRemaining int
 }
 
@@ -692,7 +688,6 @@ func (s *Service) Commit(ctx context.Context, q db.Querier, claim Claim, now tim
 	return s.store.ClearFactorFailures(ctx, q, claim.credentialID)
 }
 
-
 // RegenerateRecoveryCodesInput is a request for a new set of recovery codes.
 type RegenerateRecoveryCodesInput struct {
 	UserID id.UUID
@@ -786,7 +781,6 @@ func (s *Service) Disable(ctx context.Context, in DisableInput) error {
 		return s.events.Append(ctx, q, event)
 	})
 }
-
 
 // StatusFor is what GET /v1/mfa reads.
 //

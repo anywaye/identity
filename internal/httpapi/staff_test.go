@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"context"
 	"encoding/json"
@@ -51,7 +50,6 @@ func sendStaff(t *testing.T, h http.Handler, method, target, credential string) 
 	h.ServeHTTP(rec, req)
 	return rec
 }
-
 
 func TestOperatorMeReportsTheSignedInStaffUser(t *testing.T) {
 	f := newStaffFixture(t, true)
@@ -111,9 +109,9 @@ func TestOperatorMeReportsTheSignedInStaffUser(t *testing.T) {
 
 func TestOperatorMeRefusesEverybodyElse(t *testing.T) {
 	cases := []struct {
-		name       string
-		staff      bool
-		credential string
+		name            string
+		staff           bool
+		credential      string
 		unauthenticated bool
 		want            int
 		wantCode        string
@@ -186,7 +184,6 @@ func TestAMachineKeyNeverSatisfiesTheHumanSurface(t *testing.T) {
 		t.Error("a machine key reached the directory search")
 	}
 }
-
 
 func TestTheStaffDirectorySearchReturnsTheMinimalProjection(t *testing.T) {
 	f := newStaffFixture(t, true)
@@ -388,7 +385,6 @@ func TestADirectoryFailureIsA500WithNothingInIt(t *testing.T) {
 	}
 }
 
-
 func TestAStaffHumanDisablesAndReEnables(t *testing.T) {
 	f := newStaffFixture(t, true)
 	subject := id.MustNew()
@@ -546,7 +542,6 @@ func TestTheStaffMutationsRefusalsAreTheStatusesThisServicePromises(t *testing.T
 		})
 	}
 }
-
 
 func TestTheDriftWalkSeesTheStaffSurface(t *testing.T) {
 	want := []operationKey{

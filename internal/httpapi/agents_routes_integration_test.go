@@ -16,13 +16,12 @@ import (
 	"github.com/anywaye/identity/internal/ratelimit"
 )
 
-
 const agentHTTPClaimUI = "https://anywaye.example"
 
 type agentServer struct {
 	handler http.Handler
 	clk     *clock.Fake
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
 }
 
 func newAgentServer(t *testing.T, limiterMax int) *agentServer {
@@ -39,7 +38,7 @@ func newAgentServer(t *testing.T, limiterMax int) *agentServer {
 	}
 	if limiterMax > 0 {
 		opts = append(opts, WithRateLimiter(ratelimit.New(clk, map[string]ratelimit.Limit{
-			"/v1/agents": {Max: limiterMax, Window: time.Minute},
+			"/v1/agents":               {Max: limiterMax, Window: time.Minute},
 			"/v1/agents/claim/{token}": {Max: limiterMax, Window: time.Minute},
 		})))
 	}

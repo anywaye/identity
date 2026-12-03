@@ -11,7 +11,6 @@ import (
 	"github.com/anywaye/identity/internal/recovery"
 )
 
-
 func envWithSignupKey(env map[string]string) map[string]string {
 	out := make(map[string]string, len(env)+1)
 	for k, v := range env {
@@ -25,8 +24,8 @@ func TestAMailerIsCouriersOrUnavailableAndNothingElse(t *testing.T) {
 	const token = "svc-7f3a9c1e4b8d2056-the-credential"
 
 	cases := []struct {
-		name string
-		env  map[string]string
+		name        string
+		env         map[string]string
 		wantCourier bool
 	}{
 		{

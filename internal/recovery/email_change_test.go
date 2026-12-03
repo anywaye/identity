@@ -12,7 +12,6 @@ import (
 	"github.com/anywaye/identity/internal/sessions"
 )
 
-
 func TestAnEmailChangeNeedsBothAddressesConfirmed(t *testing.T) {
 	h := newHarness(t, true)
 	who := h.registerSimple()
@@ -266,7 +265,6 @@ func TestAnEmailChangeTokenIsNotAResetOrAVerificationToken(t *testing.T) {
 	assertNotVerified(t, h, who)
 	assertPasswordIs(t, h, who, "correct horse battery staple")
 }
-
 
 func (h *harness) requestEmailChange(t *testing.T, who account, target string) id.UUID {
 	t.Helper()

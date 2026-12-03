@@ -22,16 +22,15 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 type oidcMFAFixture struct {
-	handler  http.Handler
-	pool     *pgxpool.Pool
-	clock    *clock.Fake
-	second   *mfa.Service
-	email    string
-	userID   id.UUID
-	secret   string
-	recovery string
+	handler   http.Handler
+	pool      *pgxpool.Pool
+	clock     *clock.Fake
+	second    *mfa.Service
+	email     string
+	userID    id.UUID
+	secret    string
+	recovery  string
 	requestID string
 	jar       *cookieJar
 }
@@ -241,7 +240,6 @@ func seedAuthRequest(t *testing.T, pool *pgxpool.Pool, store *oidc.Store, client
 	return created.ID.String()
 }
 
-
 func TestTheOIDCLoginInteractionChallengesAnMFAUser(t *testing.T) {
 	f := newOIDCMFAFixture(t, true)
 
@@ -297,7 +295,6 @@ func TestTheOIDCLoginInteractionSignsInAnAccountWithNoSecondFactor(t *testing.T)
 		t.Error("the password step set no session cookie for a user with no second factor")
 	}
 }
-
 
 func TestTheOIDCChallengeStepFinishesTheFlow(t *testing.T) {
 	f := newOIDCMFAFixture(t, true)

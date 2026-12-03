@@ -21,9 +21,9 @@ const (
 )
 
 var (
-	ErrNoSigningKey = errors.New("no OIDC signing key configured")
+	ErrNoSigningKey   = errors.New("no OIDC signing key configured")
 	ErrWeakSigningKey = errors.New("OIDC signing key is too small")
-	ErrKeyID = errors.New("OIDC signing key id is missing or unsafe")
+	ErrKeyID          = errors.New("OIDC signing key id is missing or unsafe")
 )
 
 var keyIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)

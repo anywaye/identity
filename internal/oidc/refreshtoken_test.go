@@ -8,7 +8,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 func mustDigest(t *testing.T) string {
 	t.Helper()
 

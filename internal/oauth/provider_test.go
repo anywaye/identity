@@ -1,6 +1,5 @@
 package oauth
 
-
 import (
 	"errors"
 	"reflect"
@@ -33,7 +32,6 @@ func newTestRegistry(t *testing.T, base string, names ...string) *Registry {
 	}
 	return registry
 }
-
 
 func TestTheProviderDefinitionsAreFixed(t *testing.T) {
 	t.Parallel()
@@ -87,7 +85,6 @@ func TestTheProviderDefinitionsAreFixed(t *testing.T) {
 		})
 	}
 }
-
 
 func TestNewRegistryDropsAProviderWithNoCredentials(t *testing.T) {
 	t.Parallel()
@@ -173,7 +170,6 @@ func TestNewRegistryAcceptsABaseWithATrailingSlash(t *testing.T) {
 		t.Errorf("RedirectURI(%q) = %q, want %q", withSlash.RedirectBase(), got, want)
 	}
 }
-
 
 func TestLookupRefusesAnUnconfiguredProviderAndAnAbsentOneAlike(t *testing.T) {
 	t.Parallel()
@@ -279,7 +275,6 @@ func TestLookupOnAnEmptyRegistryRefusesEverything(t *testing.T) {
 		}
 	}
 }
-
 
 func TestNamesIsSortedAndIndependentOfConfigurationOrder(t *testing.T) {
 	t.Parallel()

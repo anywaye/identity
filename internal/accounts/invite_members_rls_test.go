@@ -14,7 +14,6 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-
 func newRealAccountHarness(t *testing.T) *harness {
 	t.Helper()
 

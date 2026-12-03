@@ -17,7 +17,6 @@ func recording(t *testing.T) (*tracetest.SpanRecorder, func()) {
 	return recorder, restore
 }
 
-
 func TestTheAllowlistCarriesNoNameThatCouldHoldContent(t *testing.T) {
 	forbidden := []string{
 		"prompt",
@@ -164,11 +163,11 @@ func TestAnAllowedNameWithAnImpossibleValueIsDropped(t *testing.T) {
 
 	span := startTestSpan(t)
 	Record(span, map[string]any{
-		"http.request.method": "PROPFIND",
-		"http.response.status_code": 999,
-		"error.type": "user_42_email_invalid",
-		"db.system": "postgresql?account_id=acc_01J9",
-		"http.route": "/v1/accounts/someone@example.com",
+		"http.request.method":             "PROPFIND",
+		"http.response.status_code":       999,
+		"error.type":                      "user_42_email_invalid",
+		"db.system":                       "postgresql?account_id=acc_01J9",
+		"http.route":                      "/v1/accounts/someone@example.com",
 		"http.response.status_code_class": 4.5,
 	})
 	span.End()
@@ -294,7 +293,7 @@ func TestARouteOverTheLengthCeilingIsDroppedNotShortened(t *testing.T) {
 
 	span := startTestSpan(t)
 	Record(span, map[string]any{
-		"http.route": atLimit,
+		"http.route":          atLimit,
 		"http.route.too.long": "/" + strings.Repeat("a", MaxRouteLength),
 		"db.system":           "postgresql?account_id=acc_01J9",
 	})
@@ -317,7 +316,6 @@ func TestARouteOverTheLengthCeilingIsDroppedNotShortened(t *testing.T) {
 			"the shapes a caller most easily smuggles content through", name)
 	}
 }
-
 
 func TestSpanNamesAreTheFleetsGrammar(t *testing.T) {
 	if got, err := SpanName("request"); err != nil || got != "identity.request" {
@@ -362,7 +360,6 @@ func TestMustSpanNamePanicsOnAConstantThatCannotBeRight(t *testing.T) {
 	}()
 	MustSpanName("Not A Segment")
 }
-
 
 func TestTheEndpointContractIsOneVariable(t *testing.T) {
 	table := []struct {
@@ -492,7 +489,6 @@ func TestAMisconfiguredEndpointIsABootFailure(t *testing.T) {
 	}
 }
 
-
 func TestTheExporterAcceptsEveryShapeAnOperatorTypes(t *testing.T) {
 	for _, endpoint := range []string{
 		"http://otel-collector:4318",
@@ -565,7 +561,6 @@ func TestTheExporterRefusesWhatNobodyCouldHaveMeant(t *testing.T) {
 		}
 	}
 }
-
 
 func TestTheTenantGoesOnTheResourceAndNowhereElse(t *testing.T) {
 	resource := Resource(lookupFrom(map[string]string{

@@ -1,6 +1,5 @@
 package httpapi
 
-
 import (
 	"context"
 	"encoding/json"
@@ -35,7 +34,6 @@ func (w *sessionWorld) signedIn(t *testing.T, method, target string) *httptest.R
 	t.Helper()
 	return requestAs(t, w.handler, w.auth.token, method, target, "")
 }
-
 
 func TestListingASessionRendersEverythingButACredential(t *testing.T) {
 	t.Parallel()
@@ -188,7 +186,6 @@ func TestAScopedApiKeyCannotListSessions(t *testing.T) {
 		t.Errorf("code = %q, want %q", p.Code, CodeForbidden)
 	}
 }
-
 
 func TestRevokingASessionTakesTheIdFromThePathAndTheCredentialFromTheRequest(t *testing.T) {
 	t.Parallel()
