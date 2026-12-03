@@ -15,23 +15,22 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 const (
-	PathAuthorize = "/oidc/authorize"
-	PathToken = "/oidc/token"
-	PathUserinfo = "/oidc/userinfo"
-	PathLogin = "/oidc/login"
-	PathJWKS = "/.well-known/jwks.json"
-	PathDiscovery = "/.well-known/openid-configuration"
+	PathAuthorize                = "/oidc/authorize"
+	PathToken                    = "/oidc/token"
+	PathUserinfo                 = "/oidc/userinfo"
+	PathLogin                    = "/oidc/login"
+	PathJWKS                     = "/.well-known/jwks.json"
+	PathDiscovery                = "/.well-known/openid-configuration"
 	PathOAuthAuthorizationServer = "/.well-known/oauth-authorization-server"
 )
 
 // Config is what it takes to be an OpenID Connect provider.
 type Config struct {
-	Issuer string
-	SigningKey *SigningKey
+	Issuer        string
+	SigningKey    *SigningKey
 	AllowInsecure bool
-	LoginUIURL string
+	LoginUIURL    string
 }
 
 // Provider is the assembled OpenID Connect provider.
@@ -233,7 +232,9 @@ func (p *Provider) discovery(ctx context.Context) *oidc.DiscoveryConfiguration {
 	doc.RevocationEndpointAuthSigningAlgValuesSupported = nil
 
 	doc.ResponseTypesSupported = []string{string(oidc.ResponseTypeCode)}
-	doc.GrantTypesSupported = []oidc.GrantType{oidc.GrantTypeCode, oidc.GrantTypeRefreshToken}
+	// Explicit allowlist: zitadel's derived list would also advertise the
+	// implicit and JWT-profile grants, which this provider refuses.
+	doc.GrantTypesSupported = []oidc.GrantType{oidc.GrantTypeCode, oidc.GrantTypeRefreshToken, oidc.GrantTypeClientCredentials}
 
 	doc.TokenEndpointAuthMethodsSupported = []oidc.AuthMethod{oidc.AuthMethodBasic}
 	doc.TokenEndpointAuthSigningAlgValuesSupported = nil

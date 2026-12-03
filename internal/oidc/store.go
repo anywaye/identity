@@ -12,7 +12,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 const (
 	AuthRequestTTL       = 10 * time.Minute
 	AuthorizationCodeTTL = 60 * time.Second
@@ -34,6 +33,11 @@ type Store struct {
 
 // NewStore returns a Store backed by pool.
 func NewStore(pool db.Pool) *Store { return &Store{pool: pool} }
+
+// TxRunner exposes the store's transaction boundary to the OIDC adapter, which
+// needs a credential-scoped transaction to resolve a presented client secret
+// before any account identity is known.
+func (s *Store) TxRunner() db.TxRunner { return db.TxRunner{Pool: s.pool} }
 
 // ErrNoAuthCode means the presented code is not redeemable: it never existed, it
 // has already been spent, or it has expired.

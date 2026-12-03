@@ -1,9 +1,11 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -85,12 +87,41 @@ func (o options) registerOIDCRoutes(r chiRouter) {
 	r.Post(oidc.PathAuthorize, o.handleOIDCAuthorize)
 
 	r.Get(oidc.PathAuthorizeCallback, o.delegateOIDC)
-	r.Post(oidc.PathToken, o.delegateOIDC)
+	r.Post(oidc.PathToken, tokenRequestContext(o.delegateOIDC))
 	r.Get(oidc.PathUserinfo, o.delegateOIDC)
 	r.Post(oidc.PathUserinfo, o.delegateOIDC)
 
 	r.Get(oidc.PathLogin+"/{"+oidcRequestParam+"}", o.handleOIDCLogin)
 	r.Post(oidc.PathLogin+"/{"+oidcRequestParam+"}", o.handleOIDCLogin)
+}
+
+// tokenRequestContext carries the two fields zitadel's client-credentials
+// request struct does not expose: the `audience` form parameter and the digest
+// of the presented client secret. Both are needed only for the machine grant;
+// every other grant reaches the provider with its body restored untouched.
+func tokenRequestContext(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		if err != nil {
+			next(w, r)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		r.ContentLength = int64(len(body))
+		values, err := url.ParseQuery(string(body))
+		if err != nil || values.Get("grant_type") != "client_credentials" {
+			next(w, r)
+			return
+		}
+		ctx := r.Context()
+		if audience := values.Get("audience"); audience != "" {
+			ctx = oidc.WithTokenAudience(ctx, audience)
+		}
+		if _, secret, ok := r.BasicAuth(); ok && secret != "" {
+			ctx = oidc.WithTokenDigest(ctx, oidc.SecretDigest(secret))
+		}
+		next(w, r.WithContext(ctx))
+	}
 }
 
 func (o options) registerOIDCWellKnownRoutes(r chiRouter) {

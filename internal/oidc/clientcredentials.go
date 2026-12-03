@@ -1,0 +1,175 @@
+package oidc
+
+import (
+	"context"
+	"slices"
+
+	"github.com/zitadel/oidc/v3/pkg/oidc"
+	"github.com/zitadel/oidc/v3/pkg/op"
+
+	"github.com/anywaye/identity/internal/platform/db"
+	"github.com/anywaye/identity/internal/tenancy"
+)
+
+// audienceContextKey carries the `audience` form parameter on /oidc/token.
+// zitadel's ClientCredentialsRequest has no audience field, but OAuth clients
+// (including frpc) send one, and an audience-scoped token is the whole point of
+// a reusable machine identity.
+type audienceContextKey struct{}
+
+func WithTokenAudience(ctx context.Context, audience string) context.Context {
+	return context.WithValue(ctx, audienceContextKey{}, audience)
+}
+
+func TokenAudience(ctx context.Context) string {
+	audience, _ := ctx.Value(audienceContextKey{}).(string)
+	return audience
+}
+
+// servicePrincipalRequest is the token request the library passes back to
+// CreateAccessToken and the private-claims hook. Its subject is the principal's
+// row ID, not a user ID, and its audience is the resource it may reach.
+type servicePrincipalRequest struct {
+	principal ServicePrincipal
+	audience  string
+	scopes    []string
+}
+
+func (r servicePrincipalRequest) GetSubject() string    { return r.principal.ID.String() }
+func (r servicePrincipalRequest) GetAudience() []string { return []string{r.audience} }
+func (r servicePrincipalRequest) GetScopes() []string   { return r.scopes }
+
+// servicePrincipalClient is the op.Client shape of a machine identity. It
+// embeds protocolClient for the 15 methods a service principal never uses and
+// overrides the ones that decide which grant and token type are allowed.
+type servicePrincipalClient struct {
+	protocolClient
+}
+
+func (s *Storage) servicePrincipalClient(p ServicePrincipal) op.Client {
+	base := protocolClient{client: Client{
+		ClientID:   p.ClientID,
+		Scopes:     p.Scopes,
+		GrantTypes: []string{GrantClientCredentials},
+	}}
+	return servicePrincipalClient{protocolClient: base}
+}
+
+func (c servicePrincipalClient) GrantTypes() []oidc.GrantType {
+	return []oidc.GrantType{oidc.GrantTypeClientCredentials}
+}
+
+func (c servicePrincipalClient) ResponseTypes() []oidc.ResponseType { return nil }
+
+func (c servicePrincipalClient) LoginURL(string) string { return "" }
+
+func (c servicePrincipalClient) IsScopeAllowed(scope string) bool {
+	return slices.Contains(c.client.Scopes, scope)
+}
+
+// ClientCredentials authenticates a machine identity. The lookup runs inside a
+// credential transaction because service_principals is an account-scoped table:
+// without the presented digest on the transaction, RLS would show no rows at
+// all. A revoked or expired principal is the same refusal as a bad secret, so
+// a caller cannot learn which half of the pair was wrong.
+func (s *Storage) ClientCredentials(ctx context.Context, clientID, secret string) (op.Client, error) {
+	digest := SecretDigest(secret)
+	var principal ServicePrincipal
+	err := tenancy.CredentialResolver{TxRunner: s.store.TxRunner()}.Do(ctx, digest, func(ctx context.Context, q db.Querier) error {
+		found, err := s.store.FindServicePrincipal(ctx, q, clientID, digest)
+		if err != nil {
+			return err
+		}
+		principal = found
+		return nil
+	})
+	if err != nil {
+		return nil, ErrInvalidSecret
+	}
+	if !principal.Active(s.clk.Now()) {
+		return nil, ErrInvalidSecret
+	}
+	return s.servicePrincipalClient(principal), nil
+}
+
+// ClientCredentialsTokenRequest narrows the requested scopes and audience to
+// what the principal was registered for. The library does no scope validation
+// on this grant, so this is the only place that can refuse a widened request.
+func (s *Storage) ClientCredentialsTokenRequest(ctx context.Context, clientID string, scopes []string) (op.TokenRequest, error) {
+	digest := TokenDigestFromContext(ctx)
+	if digest == "" {
+		return nil, ErrInvalidSecret
+	}
+	var principal ServicePrincipal
+	err := tenancy.CredentialResolver{TxRunner: s.store.TxRunner()}.Do(ctx, digest, func(ctx context.Context, q db.Querier) error {
+		found, err := s.store.FindServicePrincipal(ctx, q, clientID, digest)
+		if err != nil {
+			return err
+		}
+		principal = found
+		return nil
+	})
+	if err != nil || !principal.Active(s.clk.Now()) {
+		return nil, ErrInvalidSecret
+	}
+
+	audience := TokenAudience(ctx)
+	if audience == "" {
+		audience = principal.Audiences[0]
+	}
+	if !slices.Contains(principal.Audiences, audience) {
+		return nil, oidc.ErrInvalidScope().WithDescription("audience is not registered for this principal")
+	}
+
+	granted := scopes
+	if len(granted) == 0 {
+		granted = principal.Scopes
+	}
+	for _, scope := range granted {
+		if !slices.Contains(principal.Scopes, scope) || !IsSupportedScope(scope) {
+			return nil, oidc.ErrInvalidScope().WithDescription("scope is not registered for this principal")
+		}
+	}
+	return servicePrincipalRequest{principal: principal, audience: audience, scopes: granted}, nil
+}
+
+// GetPrivateClaimsFromRequest adds machine claims without disturbing human
+// tokens. The library passes already userinfo-filtered scopes to this hook; the
+// local filter keeps that property if a caller ever passes the raw list.
+func (s *Storage) GetPrivateClaimsFromRequest(ctx context.Context, request op.TokenRequest, scopes []string) (map[string]any, error) {
+	if machine, ok := request.(servicePrincipalRequest); ok {
+		return map[string]any{
+			"scope":      spaceDelimited(machine.scopes),
+			"account_id": machine.principal.AccountID.String(),
+			"kind":       "service",
+		}, nil
+	}
+	restricted := make([]string, 0, len(scopes))
+	for _, scope := range scopes {
+		switch scope {
+		case ScopeProfile, ScopeEmail, "address", "phone":
+		default:
+			restricted = append(restricted, scope)
+		}
+	}
+	clientID := ""
+	if audience := request.GetAudience(); len(audience) > 0 {
+		clientID = audience[0]
+	}
+	return s.GetPrivateClaimsFromScopes(ctx, request.GetSubject(), clientID, restricted)
+}
+
+// tokenDigestContextKey is the digest carried from ClientCredentials into
+// ClientCredentialsTokenRequest. The library calls both with the same context.
+type tokenDigestContextKey struct{}
+
+func TokenDigestFromContext(ctx context.Context) string {
+	digest, _ := ctx.Value(tokenDigestContextKey{}).(string)
+	return digest
+}
+
+// withTokenDigest is called by ClientCredentials via a context the caller
+// cannot spoof: both methods are invoked by the library in one request.
+func WithTokenDigest(ctx context.Context, digest string) context.Context {
+	return context.WithValue(ctx, tokenDigestContextKey{}, digest)
+}

@@ -17,7 +17,6 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-
 // Storage is this service's op.Storage.
 //
 // It is built once and shared. Every field is immutable after construction and
@@ -58,10 +57,12 @@ type GitHubIDReader interface {
 var ErrNoGitHubAccount = oauth.ErrNoGitHubAccount
 
 var (
-	_ op.Storage                   = (*Storage)(nil)
-	_ GitHubIDReader               = (*oauth.Store)(nil)
-	_ op.AuthRequest               = (*AuthRequest)(nil)
-	_ op.CanSetUserinfoFromRequest = (*Storage)(nil)
+	_ op.Storage                        = (*Storage)(nil)
+	_ op.ClientCredentialsStorage       = (*Storage)(nil)
+	_ op.CanGetPrivateClaimsFromRequest = (*Storage)(nil)
+	_ GitHubIDReader                    = (*oauth.Store)(nil)
+	_ op.AuthRequest                    = (*AuthRequest)(nil)
+	_ op.CanSetUserinfoFromRequest      = (*Storage)(nil)
 )
 
 // NewStorage wires the adapter.
@@ -74,7 +75,6 @@ var (
 func NewStorage(store *Store, profiles ProfileReader, githubIDs GitHubIDReader, key *SigningKey, clk clock.Clock, read db.QuerierSource, loginBase string) *Storage {
 	return &Storage{store: store, profiles: profiles, githubIDs: githubIDs, key: key, clk: clk, read: read, loginBase: loginBase}
 }
-
 
 // GetClientByClientID returns a registration, or an error the library turns into
 // a 400 on the authorization endpoint.
@@ -258,7 +258,6 @@ func (s *Storage) KeySet(context.Context) ([]op.Key, error) {
 	return []op.Key{PublicKeyOf(s.key)}, nil
 }
 
-
 // CreateAuthRequest records a validated request.
 //
 // prompt=none is refused here rather than answered: with no interaction there is
@@ -352,7 +351,6 @@ func (s *Storage) DeleteAuthRequest(ctx context.Context, requestID string) error
 	return s.store.DeleteAuthRequest(ctx, s.read.Queryer(), rowID)
 }
 
-
 // The op.AuthRequest implementation, on the domain type. Read one section at a
 // time: what the request SAYS, and what it produced.
 
@@ -414,12 +412,18 @@ func (r *AuthRequest) GetSubject() string {
 // build a token response with no user having typed a password.
 func (r *AuthRequest) Done() bool { return r.AuthTime != nil }
 
-
 // CreateAccessToken records an access token and returns its id and expiry.
 //
 // The id becomes the token's `jti` and is the only handle userinfo has on it, so
 // it is minted here, once, and written and signed from the same value.
 func (s *Storage) CreateAccessToken(ctx context.Context, request op.TokenRequest) (string, time.Time, error) {
+	// A machine token has no user row and no oidc_clients registration. The
+	// library only needs a jti and an expiry to sign the JWT; it must not reach
+	// subjectOf/clientRowFor, which would look the principal up in the wrong
+	// tables. Revocation therefore means "no new tokens", not "sweep this row".
+	if _, ok := request.(servicePrincipalRequest); ok {
+		return id.MustNew().String(), s.clk.Now().Add(AccessTokenTTL), nil
+	}
 	subject, err := subjectOf(request)
 	if err != nil {
 		return "", time.Time{}, err
@@ -658,7 +662,6 @@ func (s *Storage) RevokeToken(ctx context.Context, tokenOrTokenID, _, _ string) 
 	return nil
 }
 
-
 // SetUserinfoFromScopes is empty on purpose.
 //
 // The library marks it deprecated and calls SetUserinfoFromRequest instead. An
@@ -686,6 +689,11 @@ func (s *Storage) SetUserinfoFromToken(ctx context.Context, userinfo *oidc.UserI
 	}
 	token, err := s.store.AccessToken(ctx, s.read.Queryer(), parsed)
 	if err != nil {
+		// A service token has no row, so its jti lands here. Refuse it as a
+		// token that identifies nobody rather than turning userinfo into a 500.
+		if errors.Is(err, ErrNoAccessToken) {
+			return ErrNoAccessToken
+		}
 		return err
 	}
 	client, err := s.store.ClientByRowID(ctx, s.read.Queryer(), token.ClientRowID)
@@ -737,8 +745,8 @@ func (s *Storage) setUserinfo(ctx context.Context, userinfo *oidc.UserInfo, subj
 
 const (
 	ClaimEmailVerified = "email_verified"
-	ClaimAccounts = "accounts"
-	ClaimGitHubID = "github_id"
+	ClaimAccounts      = "accounts"
+	ClaimGitHubID      = "github_id"
 )
 
 // GetPrivateClaimsFromScopes fills the access token's custom claims.
@@ -825,7 +833,6 @@ func (s *Storage) ValidateJWTProfileScopes(context.Context, string, []string) ([
 // service's /readyz is the one that probes Postgres — and this method exists only
 // because op.Storage declares it.
 func (s *Storage) Health(context.Context) error { return nil }
-
 
 func subjectOf(request op.TokenRequest) (id.UUID, error) {
 	parsed, err := id.Parse(request.GetSubject())
