@@ -51,9 +51,12 @@ That command:
    pushes the image and the chart and pins the new `image.digest` in
    `chart/values.yaml`;
 4. commits those three files as `release: identity 0.1.14`;
-5. prints the `kubectl apply` command for the Application. Add `--apply`
-   to run it, or `--dry-run` to print every change and command without
-   touching a file or publishing.
+5. prints the `kubectl apply --server-side --force-conflicts` command for the
+   Application. Add `--apply` to run it, or `--dry-run` to print every change
+   and command without touching a file or publishing. Server-side apply is
+   required, not preferred: the Application was created by Argo CD and so has
+   no `last-applied` annotation, and a client-side apply then patches from
+   `resourceVersion: 0` and is rejected with `must be specified for an update`.
 
 The chart ships from the fleet's private OCI registry, because the
 substrate is closed source and a pull-based system needs somewhere to
