@@ -13,8 +13,10 @@
 # applies the Argo CD Application.
 #
 #   <version>   x.y.z semver, e.g. 0.1.14
-#   --apply     run `kubectl apply -f deploy/gitops/argocd-application.yaml`
-#               after the commit. Without it the command is printed.
+#   --apply     run `kubectl apply --server-side --force-conflicts -f
+#               deploy/gitops/argocd-application.yaml` after the commit.
+#               Without it the command is printed. Server-side apply is not
+#               a preference: see the note above APPLY_CMD.
 #   --dry-run   print every command and change without touching a file or
 #               calling publish. The worktree must still be clean.
 #
@@ -37,6 +39,15 @@ PUBLISH="$KIT_DIR/bin/publish"
 CHART_YAML="$REPO/chart/Chart.yaml"
 VALUES="$REPO/chart/values.yaml"
 MANIFEST="$REPO/deploy/gitops/argocd-application.yaml"
+
+# Server-side apply, and both flags earn their place. The Application is a CRD
+# whose objects Argo CD and Helm create, so it carries no last-applied
+# annotation; client-side apply then patches against resourceVersion 0 and the
+# API server rejects the update with `metadata.resourceVersion: Invalid value:
+# 0: must be specified for an update`. Server-side apply sends a field manager
+# instead, and --force-conflicts lets this manager win the fields Argo wrote
+# (targetRevision, IDENTITY_RELEASE), which is the whole point of the run.
+APPLY_CMD=(kubectl apply --server-side --force-conflicts -f "$MANIFEST")
 
 VERSION=""
 APPLY=0
@@ -137,9 +148,11 @@ else
 fi
 
 if [ "$APPLY" -eq 1 ]; then
-  run_or_print kubectl apply -f "$MANIFEST"
+  run_or_print "${APPLY_CMD[@]}"
 else
-  info "not applying; apply with: kubectl apply -f \"$MANIFEST\""
+  printf 'release: not applying; apply with:'
+  printf ' %q' "${APPLY_CMD[@]}"
+  printf '\n'
 fi
 
 info "done: identity $VERSION"
