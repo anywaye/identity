@@ -89,10 +89,17 @@ func parseFile(path string) (yamlMap, error) {
 //     where the next line starts with `-`, a list;
 //   - `- ` starts a list item; an item is a scalar, or a mapping whose
 //     first pair sits on the dash line and whose remaining pairs are
-//     indented past it;
+//     indented past it (a bare `- value` with no colon is the scalar
+//     case, which the Application's finalizers and syncOptions use);
 //   - a value may be single- or double-quoted; the quotes are stripped
 //     and the contents kept verbatim, so a Helm template string such as
 //     `"{{ .Values.image.tag }}"` parses as one scalar;
+//   - a literal or folded block scalar (`|`, `>`, and their chomping
+//     variants) is consumed as one opaque value: its more-indented lines
+//     are skipped rather than parsed as structure. The checks that read
+//     the Argo Application need the keys after the block, not its
+//     contents, and the content is a separate document (the Helm values)
+//     this reader has no reason to interpret;
 //   - a line whose first non-space characters are `{{` is a Helm action
 //     (if/range/end and friends) and is skipped, not parsed — the chart's
 //     templates are Helm first and YAML second;
@@ -206,8 +213,24 @@ func parseMap(lines []yamlLine, i, indent int) (yamlMap, int, error) {
 		}
 		m[key] = parseScalar(value)
 		i++
+		if isBlockScalar(value) {
+			// The block's content is more indented than the key that
+			// opened it. Consume it whole so a `helm.values: |` block
+			// is one value rather than an "unexpected indent" error;
+			// the checks never read inside it.
+			for i < len(lines) && lines[i].indent > ln.indent {
+				i++
+			}
+		}
 	}
 	return m, i, nil
+}
+
+// isBlockScalar reports whether a scalar begins a YAML block scalar.
+// Chomping and indentation indicators (`|-`, `>+`, `|2`) all share the
+// same opening character.
+func isBlockScalar(v string) bool {
+	return strings.HasPrefix(v, "|") || strings.HasPrefix(v, ">")
 }
 
 // parseList parses a list whose dash items are exactly at indent.
@@ -238,7 +261,10 @@ func parseList(lines []yamlLine, i, indent int) ([]any, int, error) {
 		key, value, hasValue := splitKV(rest)
 		if !hasValue {
 			if key == "" {
-				return nil, i, fmt.Errorf("line %d: cannot parse list item %q", i+1, rest)
+				// `- value` — a scalar item, no key to split.
+				list = append(list, parseScalar(rest))
+				i++
+				continue
 			}
 			// `- key:` — a mapping item whose first key opens a
 			// nested block (the Deployment's envFrom is this shape).
