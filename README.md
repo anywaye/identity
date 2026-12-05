@@ -1,6 +1,9 @@
 # identity
 
-**Current direction (2026-10-19):** Ship is the product. The anywaye stack is internal infrastructure; we are not selling or supporting it as a standalone product as of this date. We continue to develop and improve it, treating the founder as the primary customer and keeping "build once, run everywhere" true, with the expectation that it may be offered again later.
+Anywaye is a paid cloud coding harness built on an OpenCode-derived runtime. It owns durable session state and account boundaries in its control plane; sandboxes are compute only. This repository is one service in that product.
+
+`identity` is the authentication and tenancy boundary. It owns users, accounts, sessions, MFA, OIDC provider tokens, scoped machine identities (service principals), and the JWKS other services verify. It does not run agents, route models, or store session transcripts.
+
 
 `identity` is the anywaye service that knows who someone is: auth, sessions,
 MFA, accounts and tenancy, social login, and OIDC. Every other anywaye service —
