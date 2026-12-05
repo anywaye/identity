@@ -53,7 +53,7 @@ image:
   # is REFUSED by the template rather than rendered — see
   # templates/deployment.yaml, and kit's step, which refuses it at the
   # write.
-  digest: "sha256:f731bbe9afa20ed454fe98b2b7672fb15a08febc1d5e4b6de1d8a44d8b44d7a9"
+  digest: "sha256:87ad5ace8ec09075e71e9062c5207c805e51536aae66e0aaddfa3cf236284e26"
   pullPolicy: IfNotPresent
 
 # The read-only pull secret on the box, created once, out of band:
