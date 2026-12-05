@@ -10,7 +10,26 @@ spec:
   source:
     repoURL: oci://ghcr.io/anywaye/charts/identity
     chart: identity
-    targetRevision: 0.1.0
+    targetRevision: 0.1.14
+    # These are the values production runs with. They are applied to the
+    # chart's own defaults, so only the production decisions are repeated
+    # here; ingress.host, ingress.className and the clusterIssuer come
+    # from chart/values.yaml. Do not let a chart regeneration drop this
+    # block: without ingress.enabled the Ingress is not rendered, and
+    # without the env block the service loses its GlitchTip DSN and OTLP
+    # endpoint.
+    helm:
+      values: |
+        ingress:
+          enabled: true
+          tls: true
+        env:
+          AGENT_CLAIM_UI_URL: "https://auth.anywaye.com"
+          PORT: "8080"
+          IDENTITY_ERROR_REPORTING_DSN: "http://c5342cbf-5a88-464e-9576-cc8b40d0730b@glitchtip.default.svc.cluster.local:8095/1"
+          IDENTITY_RELEASE: "0.1.14"
+          OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy.observability:4318"
+          OTEL_SERVICE_NAME: "identity"
   destination:
     server: https://kubernetes.default.svc
     namespace: identity

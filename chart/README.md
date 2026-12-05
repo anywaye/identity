@@ -8,14 +8,21 @@ values commit edits.
 
 ## The loop
 
-The chart is deployed by ArgoCD, pull-only — and **the Application that
-deploys it is not in this repository.** The substrate owns one
-Application per service: kit's static manifest
-(`kit/templates/substrate/manifests/applications/identity.yaml`) syncs
-`oci://ghcr.io/anywaye/charts` / `chart: identity` / `targetRevision:
-0.1.0` — the chart's version as the OCI tag. That is the whole of the
-deploy path: push a values commit, Argo sees it, the box agrees with
-git. A hand edit self-heals; rollback is `git revert`.
+The chart is deployed by ArgoCD, pull-only, from
+`oci://ghcr.io/anywaye/charts/identity` with `chart: identity` and
+`targetRevision` equal to the chart's version — a Helm chart's OCI tag
+is its `version`. This repository's own manifest,
+`deploy/gitops/argocd-application.yaml`, is the production Application
+(including the production `helm.values` block); the substrate also
+carries a static Application for the same name in
+`kit/templates/substrate/manifests/applications/identity.yaml`. Applying
+the repository manifest is the explicit step a release takes; a values
+commit then makes Argo re-render the chart it already pulls. A hand edit
+self-heals; rollback is `git revert`.
+
+`targetRevision` and `chart/Chart.yaml`'s `version` must move together.
+Bump one without the other and Argo reports no error — it simply never
+finds the artifact.
 
 `any gen chart` still emits `templates/application.yaml` (a **git**
 source, `path: chart`), and that file was **deleted** from this chart on
@@ -26,18 +33,47 @@ emission of the file is a cafe-side bug, tracked as the cafe packet that
 removes it; this repository deletes the file and does not edit caf.
 `internal/chart`'s test asserts the file stays absent.
 
-## Shipping the chart
+## Releasing
+
+A release is one command, run from a clean worktree on `master` (or the
+release branch) with the fleet registry credentials already logged in:
+
+    bin/release 0.1.14
+
+That command:
+
+1. refuses a dirty worktree or a version that is not `x.y.z`;
+2. bumps `Chart.yaml` `version` and `appVersion`, `chart/values.yaml`
+   `image.tag`, and `deploy/gitops/argocd-application.yaml`'s
+   `targetRevision` and `IDENTITY_RELEASE`;
+3. calls `$KIT_DIR/bin/publish --service-dir <repo> --tag 0.1.14`
+   (`KIT_DIR` defaults to `$HOME/code/anywaye/kit`), which builds and
+   pushes the image and the chart and pins the new `image.digest` in
+   `chart/values.yaml`;
+4. commits those three files as `release: identity 0.1.14`;
+5. prints the `kubectl apply` command for the Application. Add `--apply`
+   to run it, or `--dry-run` to print every change and command without
+   touching a file or publishing.
 
 The chart ships from the fleet's private OCI registry, because the
 substrate is closed source and a pull-based system needs somewhere to
-pull from:
+pull from. The box pulls it with the read-only secret `values.yaml`
+names (`imagePullSecrets`), created on the box once, out of band. The
+chart names the secret and never contains a credential.
 
-    helm package chart
-    helm push chart-0.1.0.tgz oci://ghcr.io/anywaye/charts/identity
+### What a release must not change
 
-The box pulls it with the read-only secret `values.yaml` names
-(`imagePullSecrets`), created on the box once, out of band. The chart
-names the secret and never contains a credential.
+**`OIDC_SIGNING_KEY` and `OIDC_SIGNING_KEY_ID` stay exactly as they are.**
+Account access tokens and harness run tokens are signed with that key and
+verified by every other service against the published JWKS. Rotating it
+during a version bump invalidates every live token and leaves verifiers
+holding a cached JWKS that no longer matches — a release would take the
+fleet's auth offline for reasons nobody asked for. Key rotation is a
+separate, deliberate deployment decision with its own overlap window.
+
+The same applies to the rest of `identity-secrets`: a release replaces
+the image, not the secret. If a release appears to require a secret
+change, that is a separate change to make and observe on its own.
 
 ## Secrets
 

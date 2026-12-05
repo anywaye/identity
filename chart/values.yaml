@@ -22,7 +22,7 @@
 # Deployment renders when it is present — a digest cannot move, a tag can.
 image:
   repository: ghcr.io/anywaye/identity
-  tag: "0.1.0"
+  tag: "0.1.14"
   # THE DIGEST — THE ONE PART OF THE NAME THAT CANNOT MOVE, AND THE HALF THE
   # POD ACTUALLY PULLS. Written by kit's publish workflow on every
   # `push: true` run: `chart.reusable.yml`'s `pin the image by digest` step

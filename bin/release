@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+#
+# bin/release — cut an identity release in one command.
+#
+# Usage:
+#   bin/release <version> [--apply] [--dry-run]
+#
+# A release is a version bump plus the fleet's published artifacts. The
+# build and push are NOT reimplemented here: kit owns them. This script
+# edits the three files a release touches, hands the image and chart build
+# to $KIT_DIR/bin/publish (which writes image.digest back into
+# chart/values.yaml), commits the result, and — only with --apply —
+# applies the Argo CD Application.
+#
+#   <version>   x.y.z semver, e.g. 0.1.14
+#   --apply     run `kubectl apply -f deploy/gitops/argocd-application.yaml`
+#               after the commit. Without it the command is printed.
+#   --dry-run   print every command and change without touching a file or
+#               calling publish. The worktree must still be clean.
+#
+# KIT_DIR defaults to $HOME/code/anywaye/kit and may be overridden:
+#
+#   KIT_DIR=/path/to/kit bin/release 0.1.14
+#
+# A release must NOT rotate OIDC_SIGNING_KEY or OIDC_SIGNING_KEY_ID. Account
+# access tokens and harness run tokens are signed with that key and verified
+# against the published JWKS, so a new key invalidates every live token and
+# leaves verifiers holding a stale JWKS until they refetch. Key rotation is
+# a separate, deliberate deployment decision — never a side effect of a
+# version bump.
+#
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+KIT_DIR="${KIT_DIR:-$HOME/code/anywaye/kit}"
+PUBLISH="$KIT_DIR/bin/publish"
+CHART_YAML="$REPO/chart/Chart.yaml"
+VALUES="$REPO/chart/values.yaml"
+MANIFEST="$REPO/deploy/gitops/argocd-application.yaml"
+
+VERSION=""
+APPLY=0
+DRY_RUN=0
+
+usage() {
+  sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//; $d'
+}
+
+die() { printf 'release: %s\n' "$*" >&2; exit 1; }
+info() { printf 'release: %s\n' "$*"; }
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --apply)   APPLY=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    --)        shift; break ;;
+    -*)        die "unknown flag $1 (see --help)" ;;
+    *)
+      [ -z "$VERSION" ] || die "unexpected argument $1 (version already \"$VERSION\")"
+      VERSION="$1"; shift ;;
+  esac
+done
+
+[ -n "$VERSION" ] || die "usage: bin/release <version> [--apply] [--dry-run]"
+if ! printf '%s' "$VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+  die "version \"$VERSION\" is not x.y.z semver (for example 0.1.14)"
+fi
+
+for file in "$CHART_YAML" "$VALUES" "$MANIFEST"; do
+  [ -f "$file" ] || die "missing release file: $file"
+done
+[ -x "$PUBLISH" ] || die "kit's publisher is not executable: $PUBLISH (set KIT_DIR; default \$HOME/code/anywaye/kit)"
+
+dirty="$(git -C "$REPO" status --porcelain)"
+if [ -n "$dirty" ]; then
+  printf 'release: working tree is not clean; commit or stash first:\n%s\n' "$dirty" >&2
+  exit 1
+fi
+
+# set_field refuses a file whose field does not appear exactly once: a blind
+# sed that matched twice would rewrite the wrong value, and a pattern that
+# matched nothing would report a release that did not happen.
+set_field() {
+  local file="$1" pattern="$2" replacement="$3" what="$4" count
+  count="$(grep -cE "$pattern" "$file" || true)"
+  if [ "$count" -ne 1 ]; then
+    die "expected exactly one $what in ${file#"$REPO"/}, found $count — refusing a blind rewrite"
+  fi
+  if [ "$DRY_RUN" -eq 1 ]; then
+    info "would set $what in ${file#"$REPO"/}: $replacement"
+  else
+    sed -i -E "s|$pattern|$replacement|" "$file"
+    info "set $what in ${file#"$REPO"/}"
+  fi
+}
+
+run_or_print() {
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf 'release: would run:'
+    printf ' %q' "$@"
+    printf '\n'
+    return 0
+  fi
+  printf 'release: running:'
+  printf ' %q' "$@"
+  printf '\n'
+  "$@"
+}
+
+info "identity release $VERSION (repository $REPO)"
+info "publisher: $PUBLISH"
+
+set_field "$CHART_YAML" '^version:.*' "version: $VERSION" "Chart.yaml version"
+set_field "$CHART_YAML" '^appVersion:.*' "appVersion: \"$VERSION\"" "Chart.yaml appVersion"
+set_field "$VALUES" '^  tag:.*' "  tag: \"$VERSION\"" "chart/values.yaml image.tag"
+set_field "$MANIFEST" '^    targetRevision:.*' "    targetRevision: $VERSION" "Application targetRevision"
+set_field "$MANIFEST" '^[[:space:]]*IDENTITY_RELEASE:.*' "          IDENTITY_RELEASE: \"$VERSION\"" "Application IDENTITY_RELEASE"
+
+if [ "$DRY_RUN" -eq 0 ]; then
+  chart_version="$(sed -n -E 's/^version:[[:space:]]*//p' "$CHART_YAML" | head -1)"
+  [ "$chart_version" = "$VERSION" ] || die "Chart.yaml version is \"$chart_version\" after the edit, want \"$VERSION\""
+fi
+
+# The publisher builds and pushes ghcr.io/anywaye/identity:<version> and the
+# chart, then pins the image digest in chart/values.yaml. --tag keeps kit from
+# bumping the chart version a second time.
+run_or_print "$PUBLISH" --service-dir "$REPO" --tag "$VERSION"
+
+commit_msg="release: identity $VERSION"
+if [ "$DRY_RUN" -eq 1 ]; then
+  printf 'release: would run: git -C %q add -- %q %q %q\n' "$REPO" "$CHART_YAML" "$VALUES" "$MANIFEST"
+  printf 'release: would run: git -C %q commit -m %q\n' "$REPO" "$commit_msg"
+else
+  git -C "$REPO" add -- "$CHART_YAML" "$VALUES" "$MANIFEST"
+  git -C "$REPO" commit -m "$commit_msg"
+fi
+
+if [ "$APPLY" -eq 1 ]; then
+  run_or_print kubectl apply -f "$MANIFEST"
+else
+  info "not applying; apply with: kubectl apply -f \"$MANIFEST\""
+fi
+
+info "done: identity $VERSION"

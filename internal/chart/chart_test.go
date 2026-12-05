@@ -107,11 +107,13 @@ func mustListItem(t *testing.T, l []any, i int, path string) yamlMap {
 }
 
 // TestChartYAMLNamesTheServiceAndCarriesTheVersionTheApplicationPins
-// holds the seam between the chart and the substrate's Application:
-// kit's static manifest (templates/substrate/manifests/applications/
-// identity.yaml) syncs chart identity at targetRevision 0.1.0 from the
-// OCI registry, so the chart's name and version are the two facts that
-// decide whether the sync finds this chart at all.
+// holds the seam between the chart and the Application that runs it:
+// deploy/gitops/argocd-application.yaml is the manifest applied to the
+// cluster, and its targetRevision is the chart's OCI tag. A Helm chart's
+// OCI tag is its version, so the chart's name and version are the two
+// facts that decide whether Argo finds this chart at all. Bumping one
+// without the other is silent: Argo reports no error, it just never finds
+// the artifact.
 func TestChartYAMLNamesTheServiceAndCarriesTheVersionTheApplicationPins(t *testing.T) {
 	root := chartRoot(t)
 	doc := mustParse(t, root, "Chart.yaml")
@@ -121,11 +123,37 @@ func TestChartYAMLNamesTheServiceAndCarriesTheVersionTheApplicationPins(t *testi
 			"syncs is named after the service, the repository and the "+
 			"namespace, all of which are identity", name, "identity")
 	}
-	if version := mustChild(t, doc, "version"); version != "0.1.0" {
-		t.Errorf("Chart.yaml version is %q, want %q — the substrate's "+
-			"Application pins targetRevision 0.1.0, the chart version as "+
-			"the OCI tag", version, "0.1.0")
+	version := mustChild(t, doc, "version")
+	target := applicationTargetRevision(t)
+	if version != target {
+		t.Errorf("Chart.yaml version is %q but deploy/gitops/argocd-application.yaml "+
+			"pins targetRevision %q — the chart's version is the OCI tag the "+
+			"Application pulls, and bumping one without the other means Argo "+
+			"reports no error and never finds the artifact", version, target)
 	}
+	if appVersion := mustChild(t, doc, "appVersion"); appVersion != version {
+		t.Errorf("Chart.yaml appVersion is %q but version is %q — the two are "+
+			"kept equal so a release names one version", appVersion, version)
+	}
+}
+
+// applicationTargetRevision reads the chart tag out of the Application
+// manifest this repository applies. It is a separate file from the chart,
+// which is the point: the test is the seam between them.
+func applicationTargetRevision(t *testing.T) string {
+	t.Helper()
+	root, err := resolveRoot()
+	if err != nil {
+		t.Fatalf("resolve chart root: %v", err)
+	}
+	path := filepath.Join(root, "..", "deploy", "gitops", "argocd-application.yaml")
+	doc, err := parseFile(path)
+	if err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	spec := mustChildMap(t, doc, "spec")
+	source := mustChildMap(t, spec, "source")
+	return mustChild(t, source, "targetRevision")
 }
 
 // TestValuesCarryTheFactsADeploymentEdits holds the deployment-time
@@ -344,11 +372,12 @@ func TestTheChartShipsNoApplication(t *testing.T) {
 	root := chartRoot(t)
 
 	if _, err := os.Stat(filepath.Join(root, "templates", "application.yaml")); !os.IsNotExist(err) {
-		t.Errorf("chart/templates/application.yaml exists — the substrate " +
-			"owns the Application (kit's static manifest, OCI source, " +
-			"targetRevision 0.1.0); two Applications of one name and " +
-			"namespace with different sources fight, and the later apply " +
-			"wins. Delete the file; the generator's emission of it is a " +
+		t.Errorf("chart/templates/application.yaml exists — the Application " +
+			"is owned outside the chart (deploy/gitops/argocd-application.yaml " +
+			"for this repository, or kit's static substrate manifest), and it " +
+			"pins targetRevision to the chart version; two Applications of one " +
+			"name and namespace with different sources fight, and the later " +
+			"apply wins. Delete the file; the generator's emission of it is a " +
 			"caf-side bug, tracked as the caf packet that removes it")
 	}
 
