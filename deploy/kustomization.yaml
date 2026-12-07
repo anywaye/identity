@@ -1,6 +1,8 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-resources:
-  - secret.yaml
+# Empty on purpose: secret.yaml is SOPS-encrypted, so kustomize cannot read it as
+# a resource — its apiVersion is ENC[...] and the build dies on "Object Kind is
+# missing". The ksops generator below is the only thing that touches that file.
+resources: []
 generators:
   - ksops-generator.yaml
