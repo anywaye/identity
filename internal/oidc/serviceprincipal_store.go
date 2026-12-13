@@ -137,3 +137,11 @@ func (s *Store) RotateServicePrincipalSecret(ctx context.Context, q db.Querier, 
 	}
 	return p, nil
 }
+
+// ServicePrincipalByClientID loads a principal by its declared client id. It is
+// the read side of an idempotent provisioner: the row either exists or it does
+// not, and the caller must say which account it is acting in (the table is
+// protected with FORCE ROW LEVEL SECURITY) before calling.
+func (s *Store) ServicePrincipalByClientID(ctx context.Context, q db.Querier, clientID string) (ServicePrincipal, error) {
+	return scanServicePrincipal(q.QueryRow(ctx, scanServicePrincipalSQL+` WHERE client_id = $1`, clientID))
+}
