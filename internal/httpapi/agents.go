@@ -445,6 +445,9 @@ type agentHomeResponse struct {
 	Claimed            bool    `json:"claimed"`
 	ClaimedByAccountID *string `json:"claimed_by_account_id,omitempty"`
 	ClaimedAt          *string `json:"claimed_at,omitempty"`
+	// Ops and other consumers gate on this: the service already computes it in
+	// Owner, but omitting it here made every claimed agent look non-staff.
+	ClaimedByHasStaff bool `json:"claimed_by_has_staff"`
 }
 
 func (o options) handleAgentHome(w http.ResponseWriter, r *http.Request) {
@@ -455,11 +458,12 @@ func (o options) handleAgentHome(w http.ResponseWriter, r *http.Request) {
 	}
 
 	out := agentHomeResponse{
-		ID:       owner.Agent.ID.String(),
-		Name:     owner.Agent.Name,
-		Username: owner.Agent.Username,
-		Status:   owner.Agent.Status,
-		Claimed:  owner.Agent.IsClaimed(),
+		ID:                owner.Agent.ID.String(),
+		Name:              owner.Agent.Name,
+		Username:          owner.Agent.Username,
+		Status:            owner.Agent.Status,
+		Claimed:           owner.Agent.IsClaimed(),
+		ClaimedByHasStaff: owner.ClaimedByHasStaff,
 	}
 	if owner.Agent.ClaimedByAccountID != nil {
 		account := owner.Agent.ClaimedByAccountID.String()

@@ -261,10 +261,12 @@ func TestTheHomeIsWhoTheCredentialIs(t *testing.T) {
 		t.Error("claimed_at is absent, and a bound principal has an instant for it")
 	}
 
-	if len(raw) != 7 {
-		t.Errorf("the home body carries %d fields (%v), want the 7 documented ones — more "+
-			"would be this route saying something about the ACCOUNT rather than about the agent",
-			len(raw), raw)
+	if _, present := raw["claimed_by_has_staff"]; !present {
+		t.Error("the home body has no claimed_by_has_staff — consumers that gate on the " +
+			"claiming account's staff status see every agent as non-staff")
+	}
+	if len(raw) != 8 {
+		t.Errorf("the home body carries %d fields (%v), want the 8 documented ones", len(raw), raw)
 	}
 	for _, absent := range []string{"token", "token_digest", "account_name", "account_slug", "members", "device"} {
 		if _, present := raw[absent]; present {
