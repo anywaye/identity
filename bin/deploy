@@ -18,6 +18,14 @@
 #
 set -euo pipefail
 
+# Portable in-place manifest edit: GNU sed uses -i, BSD/macOS sed needs -i ''.
+sed_inplace() {
+  if sed --version >/dev/null 2>&1; then
+    sed -i "$@"
+  else
+    sed -i '' "$@"
+  fi
+}
 SERVICE="$(basename "$(cd "$(dirname "$0")/.." && pwd)")"
 RESTART=1
 WAIT=0
@@ -74,7 +82,7 @@ if [ -f deploy/argocd-application.yaml ]; then
   if [ "$DRY_RUN" -eq 1 ]; then
     echo "deploy: would bump targetRevision to $VERSION in deploy/argocd-application.yaml"
   else
-    sed -i "s/targetRevision:.*/targetRevision: $VERSION/" deploy/argocd-application.yaml
+    sed_inplace "s/targetRevision:.*/targetRevision: $VERSION/" deploy/argocd-application.yaml
     echo "deploy: bumped targetRevision to $VERSION in deploy/argocd-application.yaml"
   fi
 fi
