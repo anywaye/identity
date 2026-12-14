@@ -1,21 +1,59 @@
 #!/usr/bin/env bash
+#
+# bin/deploy — publish this service and hand the new version to Argo CD.
+#
+# Usage:
+#   bin/deploy [--platforms LIST | --host-arch] [--no-restart] [--wait] [--dry-run]
+#
+# The publish is always for prod: this script bumps the Application Argo CD
+# pulls and pushes to master. bin/publish therefore refuses an unchosen
+# architecture, and so this caller names linux/amd64 unless the caller made
+# an explicit choice. --host-arch is for a local image, never a prod deploy.
+#
+#   --wait           after the push, wait for the Application to become
+#                    Synced + Healthy. Read-only: it never syncs or repairs
+#                    anything. Without it, nothing waits.
+#   --dry-run        publish in dry-run and print every other step; no push,
+#                    no commit, no restart, no cluster call.
+#
 set -euo pipefail
 
 SERVICE="$(basename "$(cd "$(dirname "$0")/.." && pwd)")"
 RESTART=1
+WAIT=0
+DRY_RUN=0
 PUBLISH_ARGS=()
+PLATFORM_CHOSEN=0
+WAIT_SECONDS="${DEPLOY_WAIT_SECONDS:-600}"
+
+usage() { sed -n '2,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//; $d'; }
+die() { printf 'deploy: %s\n' "$*" >&2; exit 1; }
+
 for a in "$@"; do
   case "$a" in
     --no-restart) RESTART=0 ;;
+    --wait) WAIT=1 ;;
+    --dry-run) DRY_RUN=1; PUBLISH_ARGS+=("$a") ;;
+    --platforms|--platforms=*|--host-arch) PLATFORM_CHOSEN=1; PUBLISH_ARGS+=("$a") ;;
+    --help|-h) usage; exit 0 ;;
     *) PUBLISH_ARGS+=("$a") ;;
   esac
 done
+
+# The guard in bin/publish is unchanged: a publish with no named platform is
+# a refusal. Supplying it here is the caller's side of that contract. A value
+# the caller supplied is forwarded verbatim, including --host-arch.
+if [ "$PLATFORM_CHOSEN" -eq 0 ]; then
+  PUBLISH_ARGS=(--platforms linux/amd64 "${PUBLISH_ARGS[@]}")
+fi
 
 if [ -x ./bin/migrate ]; then
   echo "deploy: running migrations for $SERVICE"
   export DATABASE_URL="postgres://$SERVICE:anywaye@localhost:15500/$SERVICE?sslmode=disable"
   export SHIP_DATABASE_URL="$DATABASE_URL"
-  if ./bin/migrate; then
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "deploy: would run ./bin/migrate"
+  elif ./bin/migrate; then
     echo "deploy: migrations applied for $SERVICE"
   else
     echo "deploy: WARN — migrations failed or already applied for $SERVICE; continuing (apply by hand if needed)" >&2
@@ -25,55 +63,94 @@ else
 fi
 
 echo "deploy: publishing $SERVICE"
+printf 'deploy: publish args:'; printf ' %q' "${PUBLISH_ARGS[@]}"; printf '\n'
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "deploy: dry-run — bin/publish will not push"
+fi
 ./bin/publish "${PUBLISH_ARGS[@]}"
 
 VERSION="$(grep '^version:' chart/Chart.yaml | awk '{print $2}')"
 if [ -f deploy/argocd-application.yaml ]; then
-  sed -i "s/targetRevision:.*/targetRevision: $VERSION/" deploy/argocd-application.yaml
-  echo "deploy: bumped targetRevision to $VERSION in deploy/argocd-application.yaml"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "deploy: would bump targetRevision to $VERSION in deploy/argocd-application.yaml"
+  else
+    sed -i "s/targetRevision:.*/targetRevision: $VERSION/" deploy/argocd-application.yaml
+    echo "deploy: bumped targetRevision to $VERSION in deploy/argocd-application.yaml"
+  fi
 fi
 
 if [ "$RESTART" -eq 1 ]; then
   echo "deploy: committing version bump to Git"
-  git add -A 2>/dev/null || true
-  git commit -m "deploy: $SERVICE $VERSION" 2>/dev/null || echo "deploy: nothing to commit (already up to date)"
-  git push origin master 2>&1 | tail -3
-  echo "deploy: pushed to master — Argo CD will sync on webhook"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "deploy: would run: git add -A; git commit -m 'deploy: $SERVICE $VERSION'; git push origin master"
+  else
+    git add -A 2>/dev/null || true
+    git commit -m "deploy: $SERVICE $VERSION" 2>/dev/null || echo "deploy: nothing to commit (already up to date)"
+    git push origin master 2>&1 | tail -3
+    echo "deploy: pushed to master — Argo CD will sync on webhook"
+  fi
 fi
 
 if [ "$RESTART" -eq 1 ] && [ -d /data/workspace ]; then
-  echo "deploy: restarting $SERVICE on the box"
-  case "$SERVICE" in
-    ship)
-      pkill -f "/data/workspace/ship/ship" 2>/dev/null || true
-      sleep 1
-      cd /data/workspace/ship
-      SHIP_DATABASE_URL="postgres://ship:anywaye@localhost:15500/ship?sslmode=disable" \
-      SHIP_TOKEN="dev-token" SHIP_HTTP_ADDR=":8090" \
-      nohup /data/workspace/ship/ship > /tmp/ship.log 2>&1 &
-      echo "ship restarted (pid $!)"
-      ;;
-    gateway)
-      pkill -f "cmd/gateway" 2>/dev/null || true
-      sleep 1
-      cd /data/workspace/gateway
-      PORT=8081 IDENTITY_URL=http://localhost:8080 \
-      nohup go run ./cmd/gateway > /tmp/gateway.log 2>&1 &
-      echo "gateway restarted (pid $!)"
-      ;;
-    identity)
-      echo "identity: restart via bin/dev / identity compose (not auto-restarted here)"
-      ;;
-    website)
-      echo "website: vite dev server auto-reloads on source change; no restart needed"
-      ;;
-    ella)
-      echo "ella: restart uvicorn manually or via start-dev-services.sh"
-      ;;
-    *)
-      echo "$SERVICE: no auto-restart rule; restart manually"
-      ;;
-  esac
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "deploy: would restart $SERVICE on the box"
+  else
+    echo "deploy: restarting $SERVICE on the box"
+    case "$SERVICE" in
+      ship)
+        pkill -f "/data/workspace/ship/ship" 2>/dev/null || true
+        sleep 1
+        cd /data/workspace/ship
+        SHIP_DATABASE_URL="postgres://ship:anywaye@localhost:15500/ship?sslmode=disable" \
+        SHIP_TOKEN="dev-token" SHIP_HTTP_ADDR=":8090" \
+        nohup /data/workspace/ship/ship > /tmp/ship.log 2>&1 &
+        echo "ship restarted (pid $!)"
+        ;;
+      gateway)
+        pkill -f "cmd/gateway" 2>/dev/null || true
+        sleep 1
+        cd /data/workspace/gateway
+        PORT=8081 IDENTITY_URL=http://localhost:8080 \
+        nohup go run ./cmd/gateway > /tmp/gateway.log 2>&1 &
+        echo "gateway restarted (pid $!)"
+        ;;
+      identity)
+        echo "identity: restart via bin/dev / identity compose (not auto-restarted here)"
+        ;;
+      website)
+        echo "website: vite dev server auto-reloads on source change; no restart needed"
+        ;;
+      ella)
+        echo "ella: restart uvicorn manually or via start-dev-services.sh"
+        ;;
+      *)
+        echo "$SERVICE: no auto-restart rule; restart manually"
+        ;;
+    esac
+  fi
+fi
+
+# --wait is an observer. prod-sync owns the destructive reconcile; this only
+# asks argocd to wait, with the same auth/transport shape prod-sync uses.
+if [ "$WAIT" -eq 1 ]; then
+  if [ "$DRY_RUN" -eq 0 ] && ! command -v argocd >/dev/null 2>&1; then
+    die "argocd CLI not found — install it to use --wait"
+  fi
+  ARGO_ARGS=(--insecure)
+  if [ -n "${ARGOCD_SERVER:-}" ]; then
+    ARGO_ARGS+=(--server "$ARGOCD_SERVER")
+  else
+    ARGO_ARGS+=(--port-forward --port-forward-namespace argocd)
+  fi
+  echo "deploy: waiting for $SERVICE Application Synced + Healthy (${WAIT_SECONDS}s)"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    printf 'deploy: would run:'; printf ' %q' argocd "${ARGO_ARGS[@]}" app wait "$SERVICE" -N argocd --sync --health --timeout "$WAIT_SECONDS"; printf '\n'
+  else
+    argocd "${ARGO_ARGS[@]}" app wait "$SERVICE" -N argocd --sync --health --timeout "$WAIT_SECONDS"
+  fi
 fi
 
 echo "deploy: done — Argo CD syncs on Git push for $SERVICE"
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "deploy: dry-run — no image or chart was pushed, no file was modified, no cluster call made"
+fi

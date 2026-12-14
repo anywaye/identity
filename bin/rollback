@@ -2,7 +2,7 @@
 #
 # Roll back the last deploy (or a specific commit) and republish.
 #
-# Usage: bin/rollback [--commit <sha>] [--dry-run] [--no-publish] [--flag <name>]
+# Usage: bin/rollback [--commit <sha>] [--dry-run] [--no-publish] [--flag <name>] [--platforms LIST | --host-arch]
 #
 # Modes:
 #   (default)        Revert the last commit on master, publish, deploy.
@@ -17,7 +17,12 @@
 #   bin/rollback                          # revert last commit, publish, deploy
 #   bin/rollback --commit abc1234          # revert a specific commit
 #   bin/rollback --flag new_dashboard      # instant: disable the flag
-#   bin/rollback --dry-run                # show what would happen
+#   bin/rollback --dry-run                # show (and guard-check) the publish
+#
+# A rollback republishes for prod, so bin/publish refuses an unchosen
+# architecture. This caller names linux/amd64 unless --platforms or
+# --host-arch was supplied; --dry-run runs publish's dry-run to prove the
+# guard accepts those exact arguments before anything is reverted.
 
 set -euo pipefail
 
@@ -29,6 +34,8 @@ COMMIT=""
 DRY_RUN=0
 NO_PUBLISH=0
 FLAG=""
+PUBLISH_ARGS=()
+PLATFORM_CHOSEN=0
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -38,6 +45,9 @@ while [ "$#" -gt 0 ]; do
     --flag=*) FLAG="${1#*=}"; shift ;;
     --no-publish) NO_PUBLISH=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
+    --platforms) PLATFORM_CHOSEN=1; PUBLISH_ARGS+=("$1" "$2"); shift 2 ;;
+    --platforms=*) PLATFORM_CHOSEN=1; PUBLISH_ARGS+=("$1"); shift ;;
+    --host-arch) PLATFORM_CHOSEN=1; PUBLISH_ARGS+=("$1"); shift ;;
     --help|-h)
       sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
@@ -45,6 +55,12 @@ while [ "$#" -gt 0 ]; do
     *) echo "rollback: unknown argument $1" >&2; exit 2 ;;
   esac
 done
+
+# The guard stays closed: a publish with no named platform is a refusal.
+# A caller's explicit choice is forwarded verbatim, including --host-arch.
+if [ "$PLATFORM_CHOSEN" -eq 0 ]; then
+  PUBLISH_ARGS=(--platforms linux/amd64)
+fi
 
 # --- instant flag rollback ---
 if [ -n "$FLAG" ]; then
@@ -78,7 +94,21 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "rollback: (dry-run) would revert $COMMIT_SHORT"
   echo "rollback: (dry-run) would push to master"
   if [ "$NO_PUBLISH" -eq 0 ]; then
-    echo "rollback: (dry-run) would run bin/publish + bin/deploy"
+    printf 'rollback: (dry-run) would run: ./bin/publish'
+    printf ' %q' "${PUBLISH_ARGS[@]}"
+    printf '\n'
+    if ! publish_out="$(./bin/publish --dry-run "${PUBLISH_ARGS[@]}" 2>&1)"; then
+      echo "rollback: publish guard refused the rollback arguments" >&2
+      printf '%s\n' "$publish_out" >&2
+      exit 1
+    fi
+    printf '%s\n' "$publish_out" | grep -q '^publish: platforms:' || {
+      echo "rollback: publish dry-run resolved no platform — refusing to claim the guard accepted" >&2
+      exit 1
+    }
+    printf '%s\n' "$publish_out" | grep '^publish: platforms:'
+    echo "rollback: (dry-run) publish guard accepted; nothing was pushed"
+    echo "rollback: (dry-run) would run ./bin/deploy --no-restart"
   fi
   exit 0
 fi
@@ -96,7 +126,7 @@ git push origin master
 if [ "$NO_PUBLISH" -eq 0 ]; then
   if [ -x ./bin/publish ]; then
     echo "rollback: publishing"
-    ./bin/publish
+    ./bin/publish "${PUBLISH_ARGS[@]}"
   else
     echo "rollback: WARN no bin/publish found; skipping publish" >&2
   fi
