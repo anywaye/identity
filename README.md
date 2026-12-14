@@ -118,6 +118,18 @@ $ curl -s localhost:8080/readyz
 reflects what `readyz` is configured to verify, and Postgres is not in that
 set. Treat it as a liveness signal, not a dependency check.
 
+## The BOAX tunnel client
+
+BOAX mints frp tunnel tokens as a machine identity, not as a user. Identity
+provisions it with the one-shot `identity provision-boax` command — the same
+shape as `identity migrate`, run by a Job on every deploy rather than by a
+dashboard click. The contract is fixed: `client_id=boax`, the
+`client_credentials` grant, scope `tunnels:write`, and audiences `boax` and
+`boax-session`. Only the secret and the owning ids come from the deployment;
+the secret is injected from a Kubernetes Secret or ExternalSecret and is never
+committed. The exact claim handling, the secret name/key and the mapping BOAX
+uses to read the same value are in [docs/boax-oidc-client.md](docs/boax-oidc-client.md).
+
 ## Licence
 
 **Business Source Licence 1.1** — [LICENSE](LICENSE). Free to run, free to

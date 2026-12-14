@@ -35,6 +35,7 @@ import (
 	"github.com/anywaye/identity/internal/outbox"
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
+	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/ratelimit"
 	"github.com/anywaye/identity/internal/recovery"
 	"github.com/anywaye/identity/internal/sessions"
@@ -65,6 +66,11 @@ func main() {
 			fmt.Fprintf(os.Stderr, "identity migrate: %v\n", err)
 			os.Exit(1)
 		}
+	case commandProvisionBOAX:
+		if err := runProvisionBOAX(context.Background(), os.Getenv, os.Stderr); err != nil {
+			fmt.Fprintf(os.Stderr, "identity provision-boax: %v\n", err)
+			os.Exit(1)
+		}
 	default:
 		if err := run(); err != nil {
 			slog.Error("identity exited with an error", "error", err)
@@ -74,8 +80,9 @@ func main() {
 }
 
 const (
-	commandServe   = "serve"
-	commandMigrate = "migrate"
+	commandServe         = "serve"
+	commandMigrate       = "migrate"
+	commandProvisionBOAX = "provision-boax"
 )
 
 func subcommand(args []string) (string, error) {
@@ -88,13 +95,18 @@ func subcommand(args []string) (string, error) {
 			return commandMigrate, nil
 		case commandServe:
 			return commandServe, nil
+		case commandProvisionBOAX:
+			return commandProvisionBOAX, nil
 		}
 		if !strings.HasPrefix(args[1], "-") {
-			return "", fmt.Errorf("unknown command %q; want %q, %q or -healthcheck", args[1], commandServe, commandMigrate)
+			return "", fmt.Errorf("unknown command %q; want %q, %q, %q or -healthcheck", args[1], commandServe, commandMigrate, commandProvisionBOAX)
 		}
 	}
 	if filepath.Base(args[0]) == commandMigrate {
 		return commandMigrate, nil
+	}
+	if filepath.Base(args[0]) == commandProvisionBOAX {
+		return commandProvisionBOAX, nil
 	}
 	return commandServe, nil
 }
@@ -112,6 +124,65 @@ func runMigrate(ctx context.Context, dsn string, out io.Writer) error {
 		return nil
 	}
 	logger.Info("migrations applied", "count", len(applied), "last", applied[len(applied)-1])
+	return nil
+}
+
+// runProvisionBOAX ensures the declared BOAX machine identity exists. Like
+// migrate it is a one-shot command for a Kubernetes Job, so every deploy can
+// run the same bytes. The secret is read from the environment (injected from a
+// Secret or an ExternalSecret) and never appears in a log line: only the
+// outcome and the row id are reported.
+func runProvisionBOAX(ctx context.Context, lookup func(string) string, out io.Writer) error {
+	secret := lookup("BOAX_CLIENT_SECRET")
+	if secret == "" {
+		fmt.Fprintln(out, "identity provision-boax: BOAX_CLIENT_SECRET is empty; BOAX client provisioning is disabled")
+		return nil
+	}
+	accountID, err := id.Parse(lookup("BOAX_CLIENT_ACCOUNT_ID"))
+	if err != nil {
+		return fmt.Errorf("BOAX_CLIENT_ACCOUNT_ID: %w", err)
+	}
+	createdBy, err := id.Parse(lookup("BOAX_CLIENT_CREATED_BY"))
+	if err != nil {
+		return fmt.Errorf("BOAX_CLIENT_CREATED_BY: %w", err)
+	}
+	dsn := lookup("DATABASE_URL")
+	if dsn == "" {
+		return errors.New("DATABASE_URL is not set; there is no database to provision")
+	}
+
+	logger := slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	pool, err := db.Open(ctx, dsn, db.DefaultOptions())
+	if err != nil {
+		return fmt.Errorf("opening database pool: %w", err)
+	}
+	defer pool.Close()
+
+	store := oidc.NewStore(pool)
+	provisioner := oidc.NewBoaxClientProvisioner(
+		db.TxRunner{Pool: pool},
+		store,
+		outbox.NewStore(pool),
+		clock.System{},
+	)
+	result, err := provisioner.Ensure(ctx, oidc.DefaultBoaxClientSpec(accountID, createdBy, secret))
+	if err != nil {
+		return err
+	}
+
+	state := "unchanged"
+	switch {
+	case result.Created:
+		state = "created"
+	case result.Rotated:
+		state = "rotated"
+	}
+	logger.Info("boax client provisioned",
+		"state", state,
+		"client_id", oidc.BoaxClientID,
+		"row_id", result.Principal.ID.String(),
+		"account_id", accountID.String(),
+	)
 	return nil
 }
 
