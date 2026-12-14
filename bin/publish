@@ -606,6 +606,21 @@ REGISTRY_PATH="$(printf '%s' "$REGISTRY" | sed 's|^oci://[^/]*||; s|^/||')"
 ENCODED_CHART="$(printf '%s' "$REGISTRY_PATH/$chart_name" | sed 's|/|%2F|g')"
 ENCODED_IMAGE="$(printf '%s' "$IMAGE" | sed "s|^$GHCR_HOST/||; s|/|%2F|g")"
 
+# Operator guidance for the Application. A one-field patch is how prod ended up
+# with a new targetRevision and stale helm.values, so never print that recipe.
+if [ -x "$SERVICE_DIR/bin/prod-sync" ]; then
+  ARGO_HINT="  Argo CD (prod) -- reconcile with the committed manifest, not a patch:
+    bin/prod-sync                 # status only
+    bin/prod-sync --dry-run --force
+    bin/prod-sync --force         # apply the FULL manifest, repair, sync, wait
+"
+else
+  ARGO_HINT="  Argo CD (prod) -- apply the FULL Application manifest; never patch one field:
+    kubectl apply -f deploy/gitops/<app>.yaml
+    (a one-field patch leaves helm.values stale and the sync stuck)
+"
+fi
+
 cat <<EOF
 publish: done
 
@@ -630,11 +645,7 @@ publish: done
     repoURL: $REGISTRY/$chart_name  chart: $chart_name  targetRevision: $chart_version
     image: $IMAGE:$TAG (and by digest $IMAGE_DIGEST)
 
-  Argo CD (prod) -- bump targetRevision to the new version so Argo re-fetches:
-    kubectl patch application $chart_name -n argocd --type merge \
-      -p '{"spec":{"source":{"targetRevision":"'"$chart_version"'"}}}'
-    (or run from the founder laptop: ssh anywaye-prod 'kubectl patch ...')
-
+$ARGO_HINT
 EOF
 
 if [ "$DRY_RUN" -eq 1 ]; then
