@@ -23,6 +23,18 @@ spec:
         ingress:
           enabled: true
           tls: true
+        # The one-shot BOAX service-principal provisioning Job. The chart's
+        # provisionBoax block is off by default; production opts in here.
+        # The two UUIDs are identifiers, not secrets — they name the owning
+        # account (borecollins) and the user recorded as creator
+        # (borecollins@gmail.com). The credential itself stays in the
+        # out-of-band Secret, referenced by name and key below.
+        provisionBoax:
+          enabled: true
+          accountID: "d0ad6c19-8257-4fdb-be39-138df1d7b57c"
+          createdBy: "96e70497-ae54-4ebb-a403-f4517e1fba54"
+          clientSecretSecretName: boax-identity-client
+          clientSecretKey: client-secret
         env:
           AGENT_CLAIM_UI_URL: "https://anywaye.com"
           PORT: "8080"

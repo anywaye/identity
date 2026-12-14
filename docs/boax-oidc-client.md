@@ -114,43 +114,35 @@ spec:
         property: client-secret
 ```
 
-Identity's one-shot Job mounts the same key under its environment name:
+Identity's one-shot Job is **rendered by the chart**, not hand-applied:
+`chart/templates/provision-boax-job.yaml` is a `batch/v1` Argo CD `PreSync`
+hook with `hook-delete-policy: HookSucceeded` at sync-wave `1` — after the
+migrate hook's wave 0, because provisioning writes to a table the migration
+creates. It runs `["/app/service", "provision-boax"]` from the same pinned
+image selection as the migrate Job (the publish workflow pins the digest;
+without one the chart's tag renders). It loads `DATABASE_URL` from
+`identity-secrets` with `envFrom`, and carries the two UUIDs as plain `env`
+values.
+
+The Job is off by default. Production opts in through the Application's
+`helm.values` (`deploy/gitops/argocd-application.yaml`):
 
 ```yaml
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: identity-provision-boax
-  namespace: identity
-  annotations:
-    argocd.argoproj.io/hook: PreSync
-    argocd.argoproj.io/hook-delete-policy: HookSucceeded
-spec:
+provisionBoax:
+  enabled: true
+  accountID: "d0ad6c19-8257-4fdb-be39-138df1d7b57c"   # borecollins account
+  createdBy: "96e70497-ae54-4ebb-a403-f4517e1fba54"   # borecollins@gmail.com
+  clientSecretSecretName: boax-identity-client
+  clientSecretKey: client-secret
   backoffLimit: 1
-  template:
-    spec:
-      restartPolicy: Never
-      containers:
-        - name: provision-boax
-          image: ghcr.io/anywaye/identity:<pinned-tag>
-          command: ["/app/service", "provision-boax"]
-          envFrom:
-            - secretRef:
-                name: identity-secrets       # supplies DATABASE_URL
-          env:
-            - name: BOAX_CLIENT_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: boax-identity-client
-                  key: client-secret
-            - name: BOAX_CLIENT_ACCOUNT_ID
-              value: "<the owning account uuid>"
-            - name: BOAX_CLIENT_CREATED_BY
-              value: "<the creator user uuid>"
 ```
 
-The two UUIDs are identifiers, not secrets; they may live in a values file.
-PIN the image by digest in a real deployment, as the migrate Job does.
+The chart defaults for the Secret name and key are already
+`boax-identity-client` / `client-secret`; the Application repeats them so the
+production values are complete. The template reads those two values to build
+the `valueFrom.secretKeyRef` — the credential is never inlined. `enabled: true`
+without either UUID is a **render failure**, not a Job with empty identifiers.
+The two UUIDs are identifiers, not secrets, so they may live in a values file.
 
 ## How BOAX references the same secret
 

@@ -156,3 +156,12 @@ with the container port, the container port's agreement with the
 Dockerfile's `EXPOSE`, the readiness path, the Service's named
 `targetPort`, and the absence of `templates/application.yaml`. It
 needs no database.
+
+It also renders `templates/provision-boax-job.yaml` in `provision_boax_test.go`
+to prove the gate and its refusal: enabled carries the hooks, command,
+Secret references and the two UUIDs; disabled emits no document; enabled
+without identifiers is a render failure; and both image-selection paths are
+exercised. A final test renders the production Application's `helm.values`
+so the opt-in is proven to reach the chart. The Job is an Argo PreSync hook
+at sync-wave 1, after the migrate hook, and the contract it runs is
+`docs/boax-oidc-client.md`.
