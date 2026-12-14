@@ -24,7 +24,7 @@ spec:
           enabled: true
           tls: true
         env:
-          AGENT_CLAIM_UI_URL: "https://auth.anywaye.com"
+          AGENT_CLAIM_UI_URL: "https://anywaye.com"
           PORT: "8080"
           IDENTITY_ERROR_REPORTING_DSN: "http://c5342cbf-5a88-464e-9576-cc8b40d0730b@glitchtip.default.svc.cluster.local:8095/1"
           IDENTITY_RELEASE: "0.1.14"
