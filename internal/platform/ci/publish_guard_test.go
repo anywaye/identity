@@ -116,7 +116,9 @@ func TestPublishRefusesAnArchitectureNobodyChose(t *testing.T) {
 
 // A check that still fires after its guard is removed is checking something
 // else. Cut the delimited block out of a copy and confirm the refusal this
-// file asserts is genuinely the guard's, not a later fallback.
+// file asserts is genuinely the guard's: with the guard gone the publisher
+// must get past the guard's own message and fall through to the later
+// platform refusal, which then holds the line on its own.
 func TestThePlatformRefusalComesFromTheGuardItself(t *testing.T) {
 	const begin = "# BEGIN PROD PLATFORM GUARD\n"
 	const end = "# END PROD PLATFORM GUARD\n"
@@ -141,8 +143,18 @@ func TestThePlatformRefusalComesFromTheGuardItself(t *testing.T) {
 	if strings.Contains(out, "no --platforms given") {
 		t.Errorf("the guard's own refusal survives removing the guard, so the assertion above is comparing against the wrong line.\nOutput:\n%s", out)
 	}
-	if !strings.Contains(out, "publish: dry-run: would check auth") {
-		t.Errorf("the guardless publisher failed before reaching the old platform decision, so this control proves nothing.\nOutput:\n%s", out)
+	// 2eeef94 routed the dry-run through the shared ghcr-login helper, so
+	// the line proving execution got past auth is its dry-run notice, not
+	// the old "would check auth" one. Both halves of the control matter:
+	// reaching the helper shows only the guard was removed, and reaching
+	// the fallback refusal shows the refusal is held by that fallback once
+	// the guard is gone — not by a step that still fires regardless.
+	const loginLine = "publish: dry-run: would use the shared ghcr-login helper (existing gh session; no PAT in chat or argv)"
+	if !strings.Contains(out, loginLine) {
+		t.Errorf("the guardless publisher failed before reaching the ghcr-login dry-run decision, so this control proves nothing.\nOutput:\n%s", out)
+	}
+	if !strings.Contains(out, "publish: no platform was resolved") {
+		t.Errorf("the guardless publisher did not reach the fallback platform refusal, so the refusal above is not the one holding the line with the guard removed.\nOutput:\n%s", out)
 	}
 }
 
