@@ -23,6 +23,8 @@ package chart
 // as, so a disabled case proves the gate rather than the reader's quirk.
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -268,4 +270,117 @@ func TestProvisionBoaxJobUsesThePinnedImageSelection(t *testing.T) {
 			t.Errorf("the refusal does not name image.digest: %v", err)
 		}
 	})
+}
+
+// applicationHelmValues reads the `helm.values: |` block out of the
+// production Application manifest. The chart's YAML reader treats a block
+// scalar as one opaque value (the checks that read the Application need the
+// keys after it, not the values inside it), so this extracts and dedents the
+// block before handing it back to that same reader. No match, or more than
+// one, is an error: a check over an empty set agrees with a missing value.
+func applicationHelmValues(t *testing.T) yamlMap {
+	t.Helper()
+	root, err := resolveRoot()
+	if err != nil {
+		t.Fatalf("resolve chart root: %v", err)
+	}
+	path := filepath.Join(root, "..", "deploy", "gitops", "argocd-application.yaml")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+
+	var block []string
+	indent := -1
+	seen := 0
+	for _, line := range strings.Split(string(data), "\n") {
+		trimmed := strings.TrimLeft(line, " \t")
+		lead := len(line) - len(trimmed)
+		if indent < 0 {
+			if trimmed == "values: |" {
+				indent = lead
+				seen++
+			}
+			continue
+		}
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if lead <= indent {
+			break
+		}
+		block = append(block, line)
+	}
+	if seen != 1 {
+		t.Fatalf("found %d helm.values blocks in %s, want 1 — the production values are the opt-in this test renders", seen, path)
+	}
+	if len(block) == 0 {
+		t.Fatalf("helm.values in %s is empty", path)
+	}
+
+	// The block's content is indented past the `values:` key; dedent by the
+	// least indented line so parseBytes sees a document starting at column 0.
+	minIndent := -1
+	for _, line := range block {
+		lead := len(line) - len(strings.TrimLeft(line, " \t"))
+		if minIndent < 0 || lead < minIndent {
+			minIndent = lead
+		}
+	}
+	for i, line := range block {
+		block[i] = line[minIndent:]
+	}
+	doc, err := parseBytes("production helm.values", []byte(strings.Join(block, "\n")))
+	if err != nil {
+		t.Fatalf("parse production helm.values: %v", err)
+	}
+	return doc
+}
+
+// TestTheProductionApplicationOptsTheProvisionJobIn closes the seam between
+// a chart that CAN render the Job and the manifest that actually enables it.
+// It checks the production values themselves and then renders the chart with
+// them, because a value nobody reads is only ever proven unread by rendering.
+func TestTheProductionApplicationOptsTheProvisionJobIn(t *testing.T) {
+	production := applicationHelmValues(t)
+	pb := mustChildMap(t, production, "provisionBoax")
+
+	if got := mustChild(t, pb, "enabled"); got != "true" {
+		t.Errorf("production provisionBoax.enabled is %q, want %q — without the opt-in the chart renders no Job and the principal is never provisioned", got, "true")
+	}
+	if got := mustChild(t, pb, "accountID"); got != "d0ad6c19-8257-4fdb-be39-138df1d7b57c" {
+		t.Errorf("production provisionBoax.accountID is %q — the borecollins account owns the principal", got)
+	}
+	if got := mustChild(t, pb, "createdBy"); got != "96e70497-ae54-4ebb-a403-f4517e1fba54" {
+		t.Errorf("production provisionBoax.createdBy is %q — the borecollins@gmail.com user is recorded as creator", got)
+	}
+	if got := mustChild(t, pb, "clientSecretSecretName"); got != "boax-identity-client" {
+		t.Errorf("production provisionBoax.clientSecretSecretName is %q, want %q", got, "boax-identity-client")
+	}
+	if got := mustChild(t, pb, "clientSecretKey"); got != "client-secret" {
+		t.Errorf("production provisionBoax.clientSecretKey is %q, want %q", got, "client-secret")
+	}
+
+	// Apply the production values on top of the chart's defaults and render.
+	// The Application's values are strings here (the reader makes every
+	// scalar one), and a non-empty string is truthy to text/template, which
+	// is also how Helm sees `enabled: true` once it parses a bool.
+	values := mustParse(t, chartRoot(t), "values.yaml")
+	values["provisionBoax"] = pb
+	out, err := render(t, provisionBoaxTemplate, values)
+	if err != nil {
+		t.Fatalf("the production values must render a Job: %v", err)
+	}
+	for _, want := range []string{
+		"argocd.argoproj.io/hook: PreSync",
+		`command: ["/app/service", "provision-boax"]`,
+		`value: "d0ad6c19-8257-4fdb-be39-138df1d7b57c"`,
+		`value: "96e70497-ae54-4ebb-a403-f4517e1fba54"`,
+		"name: boax-identity-client",
+		"key: client-secret",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the production render does not carry %q:\n%s", want, out)
+		}
+	}
 }
