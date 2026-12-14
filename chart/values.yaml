@@ -228,3 +228,32 @@ targetRevision: master
 # The namespace the service lands in. One service per namespace, so the
 # namespace is the unit Argo syncs and the unit a rollback reverts.
 namespace: identity
+
+# The one-shot BOAX service-principal provisioning Job.
+#
+# `identity provision-boax` is convergent: it creates the non-human `boax`
+# credential, rotates its digest when the injected Secret changes, and
+# refuses to resurrect a revoked one (docs/boax-oidc-client.md). It runs as
+# an Argo PreSync hook at sync-wave 1 — AFTER the migrate hook's wave 0 —
+# because it writes a row, and a binary that runs against an unmigrated
+# schema is a failed Job rather than a deploy.
+#
+# OFF BY DEFAULT: a cluster with no BOAX Secret must render no Job at all.
+# The production Application opts in by setting enabled: true together with
+# the two UUIDs; enabling without either is a RENDER FAILURE, not a Job
+# whose principal is owned by nobody.
+provisionBoax:
+  enabled: false
+  # Identifiers, NOT secrets: the owning account and the user recorded as
+  # creator. Plain values, because a values commit is this loop's write
+  # path and these are not credentials.
+  accountID: ""
+  createdBy: ""
+  # The credential is read by reference from this Secret; the chart NAMES
+  # the Secret and never carries a value. The Secret is created out of
+  # band — see docs/boax-oidc-client.md.
+  clientSecretSecretName: boax-identity-client
+  clientSecretKey: client-secret
+  # Convergence makes a retry safe, but an endless retry would pin a sync
+  # forever. The ceiling is a value, not a constant baked into the Job.
+  backoffLimit: 1
