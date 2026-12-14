@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SELF="$0"
-
 SERVICE_DIR="."
 CHART_DIR="chart"
 REGISTRY="oci://ghcr.io/anywaye/charts"
@@ -11,6 +9,7 @@ IMAGE=""
 TAG=""
 GIT_REF="HEAD"
 PLATFORMS=""
+HOST_ARCH=0
 DRY_RUN=0
 SANDBOX=0
 SANDBOX_NAME="anywaye-build"
@@ -39,7 +38,6 @@ run_bounded() {
 has_cmd() { command -v "$1" >/dev/null 2>&1; }
 
 usage() {
-  sed -n '2,/^# --/p' "$SELF" | sed 's/^# \{0,1\}//'
   cat <<'EOF'
 Usage:
   bin/publish [options]
@@ -52,18 +50,33 @@ Options:
   --registry URL        OCI registry for charts [oci://ghcr.io/anywaye/charts]
   --tag TAG             image+chart tag [Chart.yaml version, default 0.1.0]
   --git-ref REF         git ref to derive sha tag from [HEAD]
-  --platforms LIST      comma-separated platforms, e.g. linux/amd64,linux/arm64
-                        default: host arch (single-arch) with a loud note.
+  --platforms LIST      REQUIRED for a prod publish, and must include linux/amd64:
+                        comma-separated, e.g. linux/amd64,linux/arm64.
                         When LIST contains a comma, buildx is required.
+  --host-arch           EXPLICIT opt-out: build for the host architecture with
+                        no --platform. For local experiments only — the image
+                        is not deployable to the prod k3s cluster. Mutually
+                        exclusive with --platforms.
   --dry-run             print every command that would run, do not execute
   --sandbox             provision (or reuse) an instabox sandbox named
                         --sandbox-name and prepare it for publishing
   --sandbox-name NAME   instabox sandbox name [anywaye-build]
   --help                this text
 
+Platforms (the prod guard):
+  Every image this script builds is the one chart/values.yaml pins and the
+  Argo CD Application deploys to the prod k3s cluster. Those nodes are
+  linux/amd64. A darwin/arm64 image pushes successfully and then sits in
+  ImagePullBackOff, which reads as a cluster fault rather than a build fault.
+  With no --platforms this script REFUSES; --host-arch is the only way to
+  build a host-arch image, so a local experiment is a decision, not an
+  accident of the laptop it happened to run on.
+
 Examples:
-  bin/publish --dry-run
-  bin/publish --service-dir . --image ghcr.io/anywaye/gateway
+  bin/publish --dry-run --platforms linux/amd64
+  bin/publish --dry-run --platforms linux/amd64,linux/arm64
+  bin/publish --dry-run --host-arch
+  bin/publish --service-dir . --image ghcr.io/anywaye/gateway --platforms linux/amd64
   bin/publish --sandbox --dry-run
   echo "$GH_TOKEN" | bin/publish --sandbox
 
@@ -91,6 +104,7 @@ while [ "$#" -gt 0 ]; do
     --git-ref=*) GIT_REF="${1#*=}"; shift ;;
     --platforms) PLATFORMS="$2"; shift 2 ;;
     --platforms=*) PLATFORMS="${1#*=}"; shift ;;
+    --host-arch) HOST_ARCH=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --sandbox) SANDBOX=1; shift ;;
     --sandbox-name) SANDBOX_NAME="$2"; shift 2 ;;
@@ -244,6 +258,45 @@ if [ "$SANDBOX" -eq 1 ]; then
   exit 0
 fi
 
+# BEGIN PROD PLATFORM GUARD
+#
+# Every image this script builds is the one chart/values.yaml pins and the
+# Application in deploy/gitops/argocd-application.yaml deploys to prod. Those
+# k3s nodes are linux/amd64. A darwin/arm64 image pushed fine and then sat in
+# ImagePullBackOff — the push succeeding is exactly why nothing noticed.
+#
+# Refuse when no decision was made: the safe direction here is closed, not a
+# default that happens to be right on the day it was written.
+if [ "$HOST_ARCH" -eq 1 ] && [ -n "$PLATFORMS" ]; then
+  die "--host-arch and --platforms are mutually exclusive: choose the prod image (--platforms linux/amd64) or the local one (--host-arch)"
+fi
+if [ "$HOST_ARCH" -eq 0 ] && [ -z "$PLATFORMS" ]; then
+  cat >&2 <<'GUARD'
+publish: no --platforms given — refusing to publish a host-arch image to prod.
+
+  Every image this script builds is the one chart/values.yaml pins and the
+  Argo CD Application deploys to the prod k3s cluster. Those nodes run
+  linux/amd64. A darwin/arm64 image pushes successfully and then sits in
+  ImagePullBackOff, which reads as a cluster fault rather than a build fault.
+
+  Choose explicitly:
+    --platforms linux/amd64              prod, single arch (what k3s pulls)
+    --platforms linux/amd64,linux/arm64  prod, multi-arch (needs buildx)
+    --host-arch                          local image for the host, NOT for prod
+
+GUARD
+  exit 1
+fi
+if [ "$HOST_ARCH" -eq 0 ]; then
+  case ",$PLATFORMS," in
+    *,linux/amd64,*) : ;;
+    *)
+      die "platforms '$PLATFORMS' does not include linux/amd64, which every prod k3s node runs. Pass --platforms linux/amd64 (or linux/amd64,linux/arm64), or --host-arch if this image is not for prod."
+      ;;
+  esac
+fi
+# END PROD PLATFORM GUARD
+
 need() {
   if ! has_cmd "$1"; then
     die "$1 not found — $2"
@@ -358,10 +411,10 @@ if printf '%s' "$git_sha" | grep -qE '^[0-9a-f]{40}$'; then
 fi
 info "git ref: $GIT_REF -> $git_sha (tag $sha_tag)"
 
-if [ -z "$PLATFORMS" ]; then
-  info "platforms: host arch only (single-arch)"
-  info "note: workflow builds linux/amd64,linux/arm64 — pass --platforms linux/amd64,linux/arm64 when buildx is available for a manifest list"
-else
+if [ "$HOST_ARCH" -eq 1 ]; then
+  warn "host-arch build: no --platform will be passed — this image is NOT deployable to the prod k3s cluster"
+  info "platforms: host arch only (single-arch), by explicit --host-arch"
+elif [ -n "$PLATFORMS" ]; then
   info "platforms: $PLATFORMS"
   case "$PLATFORMS" in
     *,*)
@@ -370,6 +423,8 @@ else
       fi
       ;;
   esac
+else
+  die "no platform was resolved — the guard above must refuse this. A silent host-arch fallback is how a darwin/arm64 image reached prod."
 fi
 
 do_run() {

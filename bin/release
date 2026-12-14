@@ -136,7 +136,10 @@ fi
 # The publisher builds and pushes ghcr.io/anywaye/identity:<version> and the
 # chart, then pins the image digest in chart/values.yaml. --tag keeps kit from
 # bumping the chart version a second time.
-run_or_print "$PUBLISH" --service-dir "$REPO" --tag "$VERSION"
+# The k3s nodes are linux/amd64. Identity's own bin/publish refuses an
+# unchosen platform for this exact reason; make the release path say it too
+# instead of relying on kit's publisher to pick one.
+run_or_print "$PUBLISH" --service-dir "$REPO" --tag "$VERSION" --platforms linux/amd64
 
 commit_msg="release: identity $VERSION"
 if [ "$DRY_RUN" -eq 1 ]; then
