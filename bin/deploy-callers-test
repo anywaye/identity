@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+#
+# bin/deploy-callers-test — prove bin/deploy and bin/rollback always give
+# bin/publish an explicit platform, and that --wait only waits.
+#
+# Stubs git/docker/helm/argocd: nothing is pushed, committed or synced.
+# No cluster, no prod SSH, no credentials, no secret values printed.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+APP="$(basename "$ROOT")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/deploy-callers-test.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+BIN="$WORK/bin"
+LOG="$WORK/commands.log"
+mkdir -p "$BIN"
+: >"$LOG"
+
+REAL_GIT="$(command -v git)"
+
+cat >"$BIN/git" <<'STUB'
+#!/usr/bin/env bash
+printf 'git' >>"$DEPLOY_CALLERS_TEST_LOG"
+for a in "$@"; do printf ' %q' "$a" >>"$DEPLOY_CALLERS_TEST_LOG"; done
+printf '\n' >>"$DEPLOY_CALLERS_TEST_LOG"
+case "$1" in
+  push|commit|add|revert) exit 0 ;;
+  *) exec "$DEPLOY_CALLERS_TEST_REAL_GIT" "$@" ;;
+esac
+STUB
+
+cat >"$BIN/docker" <<'STUB'
+#!/usr/bin/env bash
+printf 'docker' >>"$DEPLOY_CALLERS_TEST_LOG"
+for a in "$@"; do printf ' %q' "$a" >>"$DEPLOY_CALLERS_TEST_LOG"; done
+printf '\n' >>"$DEPLOY_CALLERS_TEST_LOG"
+exit 0
+STUB
+
+cat >"$BIN/helm" <<'STUB'
+#!/usr/bin/env bash
+printf 'helm' >>"$DEPLOY_CALLERS_TEST_LOG"
+for a in "$@"; do printf ' %q' "$a" >>"$DEPLOY_CALLERS_TEST_LOG"; done
+printf '\n' >>"$DEPLOY_CALLERS_TEST_LOG"
+if [ "$1" = version ]; then echo v4.3.0; fi
+exit 0
+STUB
+
+cat >"$BIN/argocd" <<'STUB'
+#!/usr/bin/env bash
+printf 'argocd' >>"$DEPLOY_CALLERS_TEST_LOG"
+for a in "$@"; do printf ' %q' "$a" >>"$DEPLOY_CALLERS_TEST_LOG"; done
+printf '\n' >>"$DEPLOY_CALLERS_TEST_LOG"
+exit 0
+STUB
+chmod +x "$BIN/git" "$BIN/docker" "$BIN/helm" "$BIN/argocd"
+
+fail() { printf 'deploy-callers-test: FAIL: %s\n' "$*" >&2; exit 1; }
+pass() { printf 'deploy-callers-test: ok: %s\n' "$*"; }
+
+run() {
+  local out="$1"; shift
+  : >"$LOG"
+  ( cd "$ROOT" && PATH="$BIN:$PATH" \
+      DEPLOY_CALLERS_TEST_LOG="$LOG" \
+      DEPLOY_CALLERS_TEST_REAL_GIT="$REAL_GIT" \
+      ARGOCD_SERVER="" \
+      "$@" ) >"$out" 2>&1
+}
+
+# 1. deploy with no platform: caller supplies it, and nothing is pushed.
+run "$WORK/deploy.out" ./bin/deploy --dry-run || fail "bin/deploy --dry-run exited non-zero"
+grep -q -- '--platforms linux/amd64' "$WORK/deploy.out" || fail "deploy did not pass the prod platform to publish"
+grep -q '^publish: platforms: linux/amd64' "$WORK/deploy.out" || fail "publish did not accept the injected platform"
+grep -q 'dry-run — bin/publish will not push' "$WORK/deploy.out" || fail "deploy did not say it was a dry-run"
+if grep -q 'git push' "$LOG"; then fail "deploy --dry-run pushed to git"; fi
+if grep -q 'docker push' "$LOG"; then fail "deploy --dry-run pushed an image"; fi
+pass "deploy --dry-run injects linux/amd64 and pushes nothing"
+
+# 2. rollback with no platform: same, plus its dry-run guard-checks publish.
+run "$WORK/rollback.out" ./bin/rollback --dry-run || fail "bin/rollback --dry-run exited non-zero"
+grep -q -- './bin/publish --platforms linux/amd64' "$WORK/rollback.out" || fail "rollback did not pass the prod platform"
+grep -q '^publish: platforms: linux/amd64' "$WORK/rollback.out" || fail "publish did not accept the rollback platform"
+grep -q 'publish guard accepted' "$WORK/rollback.out" || fail "rollback did not report the guard result"
+if grep -q 'git push' "$LOG"; then fail "rollback --dry-run pushed to git"; fi
+if grep -q 'docker push' "$LOG"; then fail "rollback --dry-run pushed an image"; fi
+pass "rollback --dry-run injects linux/amd64 and guard-checks it"
+
+# 3. A caller's explicit choice is forwarded verbatim, not overwritten.
+run "$WORK/deploy-multi.out" ./bin/deploy --dry-run --platforms linux/amd64,linux/arm64 || fail "deploy rejected a caller platform"
+grep -q '^publish: platforms: linux/amd64,linux/arm64' "$WORK/deploy-multi.out" || fail "deploy did not honor the caller's platform"
+[ "$(grep -c -- '--platforms' "$WORK/deploy-multi.out")" -eq 1 ] || fail "deploy added a second --platforms"
+run "$WORK/deploy-host.out" ./bin/deploy --dry-run --host-arch || fail "deploy rejected --host-arch"
+grep -q 'host-arch build' "$WORK/deploy-host.out" || fail "deploy did not forward --host-arch"
+if grep -q -- '--platforms' "$WORK/deploy-host.out"; then fail "deploy injected a platform beside --host-arch"; fi
+run "$WORK/rollback-host.out" ./bin/rollback --dry-run --host-arch || fail "rollback rejected --host-arch"
+grep -q -- './bin/publish --host-arch' "$WORK/rollback-host.out" || fail "rollback did not forward --host-arch"
+grep -q '^publish: platforms: host arch only' "$WORK/rollback-host.out" || fail "rollback did not report the host-arch platform"
+if grep -q -- '--platforms' "$WORK/rollback-host.out"; then fail "rollback injected a platform beside --host-arch"; fi
+pass "caller --platforms and --host-arch are honored by both callers"
+
+# 4. An explicit non-prod architecture is still refused: no silent override.
+if run "$WORK/deploy-arm.out" ./bin/deploy --dry-run --platforms linux/arm64; then
+  fail "deploy overrode a caller's non-prod platform instead of letting the guard refuse"
+fi
+grep -q 'does not include linux/amd64' "$WORK/deploy-arm.out" || fail "deploy's refusal did not come from the guard"
+if run "$WORK/rollback-arm.out" ./bin/rollback --dry-run --platforms linux/arm64; then
+  fail "rollback overrode a caller's non-prod platform instead of letting the guard refuse"
+fi
+grep -q 'does not include linux/amd64' "$WORK/rollback-arm.out" || fail "rollback's refusal did not come from the guard"
+pass "an explicit wrong architecture is still refused"
+
+# 5. --wait waits and nothing else; without it there is no cluster call.
+run "$WORK/wait.out" ./bin/deploy --dry-run --wait || fail "bin/deploy --dry-run --wait exited non-zero"
+grep -q "would run: argocd .* app wait $APP -N argocd --sync --health --timeout 600" "$WORK/wait.out" || fail "--wait did not print the wait for Synced + Healthy"
+for forbidden in 'app sync' 'terminate-op' 'kubectl' 'delete' 'patch application'; do
+  if grep -q "$forbidden" "$WORK/wait.out"; then fail "--wait did more than wait: $forbidden"; fi
+  if grep -q "$forbidden" "$LOG"; then fail "--wait executed something other than a wait: $forbidden"; fi
+done
+grep -q "waiting for $APP Application Synced + Healthy" "$WORK/wait.out" || fail "--wait printed no status line"
+pass "--wait only waits; it never forces a sync or repairs anything"
+
+run "$WORK/nowait.out" ./bin/deploy --dry-run || fail "deploy --dry-run exited non-zero"
+if grep -q 'argocd' "$LOG"; then fail "argocd was called without --wait"; fi
+pass "without --wait no cluster call is made"
+
+printf 'deploy-callers-test: all checks passed\n'
