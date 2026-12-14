@@ -2284,6 +2284,76 @@ Four things worth knowing:
 A pull request does not trigger it: only `master` holds deployable commits, and a
 PR build would run untrusted code against a registry write.
 
+## Recovering a stuck prod sync (`bin/prod-sync`)
+
+A release once stuck because the deploy patched only
+`Application.spec.source.targetRevision` and left the `helm.values` block in
+`deploy/gitops/argocd-application.yaml` stale: one object, two facts, one of
+them old. The repair then fought a sync operation that would not finish and a
+failed `identity-migrate` PreSync Job held open by Argo hook finalizers, and
+ended up terminating the operation through a local port-forward, deleting Jobs
+by hand, applying the full manifest and syncing again. `bin/prod-sync` is
+that sequence as one repeatable, gated command. It reads status first, applies
+the **full** Application manifest, terminates only a stale or failed operation,
+clears only failed `identity-migrate` hook Jobs, syncs, and waits for
+Synced + Healthy.
+
+```sh
+bin/prod-sync                       # status only; writes nothing
+bin/prod-sync --dry-run             # status + the exact commands it would run
+bin/prod-sync --dry-run --force     # the whole mutation plan, still nothing executed
+bin/prod-sync --force               # apply full manifest, repair, sync, wait
+```
+
+| Flag | Meaning |
+|---|---|
+| `--force` | Required for **every** change. Without it the helper is read-only and exits after status. |
+| `--dry-run` | Print commands instead of executing them; safe to combine with `--force`. |
+| `--manifest PATH` | Full Application manifest file, or a kustomize directory (applied with `-k`). Default `deploy/gitops/argocd-application.yaml`. |
+| `--app`, `--argocd-namespace`, `--target-namespace` | Application name `identity`, Application namespace `argocd`, Job namespace `identity`. |
+| `--kube-context NAME` | Pin the kubectl context instead of using the current one. |
+| `--stale-after SECONDS` | A Running operation older than this is stale [300]. |
+| `--wait-seconds SECONDS` | `argocd app wait` timeout [600]. |
+
+It needs local `kubectl`, `jq` and the `argocd` CLI, a kubectl context that
+can read the `argocd` and `identity` namespaces, and Argo CD auth from a
+prior `argocd login` or `ARGOCD_AUTH_TOKEN` in the environment. With no
+`ARGOCD_SERVER` set it uses argocd's own `--port-forward` against the
+`argocd` namespace; no prod SSH is involved, and the token is never put in
+argv or echoed. Status is projected to a few fields (`targetRevision`,
+sync/health phases, operation phase and start time) so a secret in
+`helm.values` never reaches stdout, and the manifest is applied with
+`--server-side --force-conflicts` so the cluster gets no
+`last-applied-configuration` carrying those values.
+
+The safety checks, each with a test in `bin/prod-sync-test`:
+
+- **The Application is never patched.** The whole manifest is applied
+  server-side; the earlier one-field patch is what caused this incident. The
+  only patch the helper makes is a metadata patch removing hook finalizers
+  from a single failed Job.
+- **The only object deleted is a failed `identity-migrate` hook Job**: name
+  `identity-migrate` or `identity-migrate-*`, the `argocd.argoproj.io/hook:
+  PreSync` annotation, and either a Failed condition or a failed pod with no
+  active pod. A successful migrate Job and an unrelated failed Job are both
+  left alone. There is no `--all`, no label-selector delete and no `--prune`;
+  pruning stays governed by the Application's own `syncPolicy`.
+- **Only finalizers under `argocd.argoproj.io/` are removed** — notably
+  `argocd.argoproj.io/hook-finalizer`, the one Argo leaves on a hook resource
+  when a sync is interrupted. Any other finalizer on that Job survives the
+  patch.
+- **Termination is re-checked immediately before it runs**, so an operation
+  that finished while the manifest was applied is not killed. Re-running the
+  helper with nothing stuck terminates nothing and deletes nothing.
+
+```sh
+bin/prod-sync-test                  # stub kubectl/argocd; no cluster, no network
+```
+
+`bin/publish`'s closing advice points here rather than at a
+`kubectl patch application` over SSH, which is the instruction that produced
+the stale-half-of-an-Application state in the first place.
+
 ## Not built yet
 
 Everything below is a later packet, and none of it is stubbed to look finished: the

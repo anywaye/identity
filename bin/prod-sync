@@ -1,0 +1,353 @@
+#!/usr/bin/env bash
+#
+# prod-sync — reconcile the identity Argo CD Application from the committed
+# GitOps manifest. Read-only by default.
+#
+# The incident this exists for: a release patched only
+# Application.spec.source.targetRevision, leaving the helm.values block stale;
+# a sync operation was left stuck and the PreSync identity-migrate Job sat
+# failed behind Argo hook finalizers. Patching one field cannot fix that, so
+# this helper applies the FULL manifest and only then repairs the two stuck
+# pieces, syncs and waits.
+#
+# Safety contract (see README):
+#   * --force is required for every change. Without it, nothing is written.
+#   * --dry-run never executes a mutating command, even with --force.
+#   * The Application is applied in full, server-side; it is never patched.
+#   * The only object ever deleted is a FAILED identity-migrate hook Job in
+#     --target-namespace, matched by exact/prefixed name AND the PreSync hook
+#     annotation AND a failed condition. No label-selector or --all deletes.
+#   * Only finalizers under argocd.argoproj.io/ are removed; others survive.
+#   * No prod SSH, no token in argv, no secret values printed. Argo CD auth
+#     comes from the caller's argocd config or ARGOCD_AUTH_TOKEN in the env.
+set -euo pipefail
+
+SELF="$0"
+ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
+
+APP="identity"
+ARGOCD_NS="argocd"
+TARGET_NS="identity"
+MANIFEST="$ROOT/deploy/gitops/argocd-application.yaml"
+KUBE_CONTEXT=""
+STALE_AFTER=300
+WAIT_SECONDS=600
+DRY_RUN=0
+FORCE=0
+
+JOB_NAME="identity-migrate"
+HOOK_ANNOTATION="argocd.argoproj.io/hook"
+HOOK_VALUE="PreSync"
+FINALIZER_PREFIX="argocd.argoproj.io/"
+ARGOCD_SERVER="${ARGOCD_SERVER:-}"
+
+die()  { printf 'prod-sync: %s\n' "$*" >&2; exit 1; }
+info() { printf 'prod-sync: %s\n' "$*"; }
+warn() { printf 'prod-sync: WARN: %s\n' "$*" >&2; }
+
+usage() {
+  cat <<'EOF'
+Usage:
+  bin/prod-sync [options]
+
+  Read-only by default. Pass --force to allow any change. Pass --dry-run
+  (with or without --force) to print the exact commands without running them.
+
+Options:
+  --force                     Allow the full reconcile: apply the manifest,
+                              terminate a stale/failed operation, clear failed
+                              migrate hook Jobs, sync, and wait.
+  --dry-run                   Print commands only; execute nothing that writes.
+  --manifest PATH             Full Application manifest (file) or kustomize
+                              directory. Default: deploy/gitops/argocd-application.yaml
+  --app NAME                  Argo CD Application name [identity]
+  --argocd-namespace NS       Namespace holding the Application [argocd]
+  --target-namespace NS       Namespace holding the migrate Jobs [identity]
+  --kube-context NAME         kubectl context to use [current context]
+  --stale-after SECONDS       Running op older than this is stale [300]
+  --wait-seconds SECONDS      argocd app wait timeout [600]
+  --help, -h                  This text
+
+  ARGOCD_SERVER, if set, is used instead of the argocd CLI's --port-forward.
+  ARGOCD_AUTH_TOKEN is read by the argocd CLI from the environment; this
+  script never echoes it and never puts a token in argv.
+
+Examples:
+  bin/prod-sync                          # status only; changes nothing
+  bin/prod-sync --dry-run --force        # full plan, nothing executed
+  bin/prod-sync --force                  # apply full manifest, repair, sync, wait
+
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --force) FORCE=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    --manifest) MANIFEST="$2"; shift 2 ;;
+    --manifest=*) MANIFEST="${1#*=}"; shift ;;
+    --app) APP="$2"; shift 2 ;;
+    --app=*) APP="${1#*=}"; shift ;;
+    --argocd-namespace) ARGOCD_NS="$2"; shift 2 ;;
+    --argocd-namespace=*) ARGOCD_NS="${1#*=}"; shift ;;
+    --target-namespace) TARGET_NS="$2"; shift 2 ;;
+    --target-namespace=*) TARGET_NS="${1#*=}"; shift ;;
+    --kube-context) KUBE_CONTEXT="$2"; shift 2 ;;
+    --kube-context=*) KUBE_CONTEXT="${1#*=}"; shift ;;
+    --stale-after) STALE_AFTER="$2"; shift 2 ;;
+    --stale-after=*) STALE_AFTER="${1#*=}"; shift ;;
+    --wait-seconds) WAIT_SECONDS="$2"; shift 2 ;;
+    --wait-seconds=*) WAIT_SECONDS="${1#*=}"; shift ;;
+    --help|-h) usage; exit 0 ;;
+    --) shift; break ;;
+    -*) die "unknown flag $1 (see --help)" ;;
+    *) die "unexpected argument $1 (see --help)" ;;
+  esac
+done
+[ "$#" -eq 0 ] || die "unexpected argument $1 (see --help)"
+
+is_uint() { case "$1" in ''|*[!0-9]*) return 1 ;; *) return 0 ;; esac; }
+is_uint "$STALE_AFTER" || die "--stale-after must be a non-negative integer"
+is_uint "$WAIT_SECONDS" || die "--wait-seconds must be a non-negative integer"
+[ "$WAIT_SECONDS" -gt 0 ] || die "--wait-seconds must be greater than zero"
+[ -n "$APP" ] && [ -n "$ARGOCD_NS" ] && [ -n "$TARGET_NS" ] || die "name/namespace flags may not be empty"
+[ -e "$MANIFEST" ] || die "manifest not found: $MANIFEST (see --manifest)"
+
+if [ -d "$MANIFEST" ]; then APPLY_FLAG="-k"; else APPLY_FLAG="-f"; fi
+
+need() { command -v "$1" >/dev/null 2>&1 || die "$1 not found — $2"; }
+need kubectl "install kubectl and configure a context with access to the argocd and identity namespaces"
+need jq "install jq (used only to project status fields and finalizer lists)"
+
+if [ "$DRY_RUN" -eq 0 ] && [ "$FORCE" -eq 1 ]; then
+  need argocd "install the argocd CLI"
+elif ! command -v argocd >/dev/null 2>&1; then
+  warn "argocd CLI not on PATH — preview only until it is installed"
+fi
+
+kube() {
+  if [ -n "$KUBE_CONTEXT" ]; then
+    command kubectl --context "$KUBE_CONTEXT" "$@"
+  else
+    command kubectl "$@"
+  fi
+}
+
+# Always non-empty: bash 3.2 with `set -u` cannot expand an empty array.
+ARGO_ARGS=(--insecure)
+if [ -n "$ARGOCD_SERVER" ]; then
+  ARGO_ARGS+=(--server "$ARGOCD_SERVER")
+else
+  ARGO_ARGS+=(--port-forward --port-forward-namespace "$ARGOCD_NS")
+fi
+if [ -n "$KUBE_CONTEXT" ]; then
+  ARGO_ARGS+=(--kube-context "$KUBE_CONTEXT")
+fi
+
+print_cmd() {
+  printf '%s' "$1"; shift
+  local a
+  for a in "$@"; do printf ' %q' "$a"; done
+  printf '\n'
+}
+# "kube" is a shell wrapper, not a binary: render it as the kubectl command it
+# stands for, and dispatch it through the function in real mode.
+run() {
+  local cmd="$1"; shift
+  if [ "$cmd" = "kube" ]; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+      if [ -n "$KUBE_CONTEXT" ]; then
+        print_cmd 'would run:' kubectl --context "$KUBE_CONTEXT" "$@"
+      else
+        print_cmd 'would run:' kubectl "$@"
+      fi
+      return 0
+    fi
+    kube "$@"
+    return 0
+  fi
+  if [ "$DRY_RUN" -eq 1 ]; then
+    print_cmd 'would run:' "$cmd" "$@"
+    return 0
+  fi
+  "$cmd" "$@"
+}
+
+read_app_json() { kube -n "$ARGOCD_NS" get application "$APP" -o json; }
+
+iso_to_epoch() {
+  local ts="$1"
+  ts="${ts%%.*}"
+  case "$ts" in *Z) ;; *) ts="${ts}Z" ;; esac
+  if date -j -f '%Y-%m-%dT%H:%M:%SZ' "$ts" +%s 2>/dev/null; then return 0; fi
+  if date -d "$ts" +%s 2>/dev/null; then return 0; fi
+  printf '0\n'
+}
+
+show_status() {
+  local line rev sync health op opstart lived
+  line="$(printf '%s' "$1" | jq -r '[ (.spec.source.targetRevision // "?"), (.status.sync.phase // "Unknown"), (.status.health.status // "Unknown"), (.status.operationState.phase // "None"), (.status.operationState.startedAt // "-"), (.status.sync.revision // "-") ] | @tsv')"
+  IFS=$'\t' read -r rev sync health op opstart lived <<EOF2
+$line
+EOF2
+  printf 'status: app=%s targetRevision=%s sync=%s health=%s operation=%s opStarted=%s liveRevision=%s\n' \
+    "$APP" "$rev" "$sync" "$health" "$op" "$opstart" "$lived"
+}
+
+OP_REASON=""
+detect_op() {
+  local phase started epoch now
+  OP_REASON=""
+  phase="$(printf '%s' "$1" | jq -r '.status.operationState.phase // "None"')"
+  started="$(printf '%s' "$1" | jq -r '.status.operationState.startedAt // ""')"
+  case "$phase" in
+    Failed|Error) OP_REASON="failed operation (phase=$phase)" ;;
+    Running)
+      if [ -z "$started" ]; then
+        OP_REASON="running operation with no start time"
+      else
+        epoch="$(iso_to_epoch "$started")"
+        if [ "$epoch" -eq 0 ]; then
+          OP_REASON="running operation with unparseable start time ($started)"
+        else
+          now="$(date +%s)"
+          if [ "$((now - epoch))" -gt "$STALE_AFTER" ]; then
+            OP_REASON="stale operation (running since $started)"
+          fi
+        fi
+      fi
+      ;;
+  esac
+}
+
+FAILED_JOBS=""
+detect_failed_jobs() {
+  FAILED_JOBS="$(printf '%s' "$1" | jq -r \
+    --arg name "$JOB_NAME" --arg hook "$HOOK_ANNOTATION" --arg hv "$HOOK_VALUE" '
+      .items[]
+      | select(.metadata.name | test("^" + $name + "(-|$)"))
+      | select(.metadata.annotations[$hook] == $hv)
+      | select(
+          (any(.status.conditions[]?; .type == "Failed" and .status == "True"))
+          or (((.status.failed // 0) > 0) and ((.status.active // 0) == 0))
+        )
+      | .metadata.name
+    ')"
+}
+
+clear_one_job() {
+  local job="$1" json finalizers kept removed patch
+  if json="$(kube -n "$TARGET_NS" get job "$job" -o json 2>/dev/null)"; then
+    finalizers="$(printf '%s' "$json" | jq -c '.metadata.finalizers // []')"
+    kept="$(printf '%s' "$finalizers" | jq -c --arg p "$FINALIZER_PREFIX" '[.[] | select(startswith($p) | not)]')"
+    removed="$(printf '%s' "$finalizers" | jq -r --arg p "$FINALIZER_PREFIX" '[.[] | select(startswith($p))] | join(",")')"
+    if [ "$kept" != "$finalizers" ]; then
+      info "  clearing hook finalizers on $job: $removed"
+      patch="$(printf '{"metadata":{"finalizers":%s}}' "$kept")"
+      run kube -n "$TARGET_NS" patch job "$job" --type=merge -p "$patch"
+    fi
+  else
+    if [ "$DRY_RUN" -eq 0 ]; then die "cannot read job $job for finalizer inspection"; fi
+    printf 'would run: kubectl -n %s patch job %s --type=merge -p {"metadata":{"finalizers":[<non-%s finalizers only>]}}\n' \
+      "$TARGET_NS" "$job" "$FINALIZER_PREFIX"
+  fi
+  run kube -n "$TARGET_NS" delete job "$job"
+}
+
+printf 'prod-sync: mode=%s app=%s manifest=%s\n' \
+  "$(if [ "$DRY_RUN" -eq 1 ]; then printf 'dry-run'; elif [ "$FORCE" -eq 1 ]; then printf 'force'; else printf 'read-only'; fi)" \
+  "$APP" "$MANIFEST"
+printf 'read-only status: kubectl -n %s get application %s -o json (projected fields only)\n' "$ARGOCD_NS" "$APP"
+
+APP_JSON=""
+if APP_JSON="$(read_app_json 2>/dev/null)"; then
+  show_status "$APP_JSON"
+  detect_op "$APP_JSON"
+else
+  if [ "$FORCE" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
+    die "cannot read Application $APP in namespace $ARGOCD_NS"
+  fi
+  warn "status unavailable (no reachable cluster or no such Application)"
+  printf 'status: unavailable\n'
+fi
+
+JOBS_JSON=""
+if JOBS_JSON="$(kube -n "$TARGET_NS" get jobs -o json 2>/dev/null)"; then
+  detect_failed_jobs "$JOBS_JSON"
+else
+  if [ "$FORCE" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
+    die "cannot list Jobs in namespace $TARGET_NS"
+  fi
+  warn "job list unavailable; assuming no failed migrate Jobs"
+  FAILED_JOBS=""
+fi
+
+if [ -n "$OP_REASON" ]; then
+  info "operation: $OP_REASON"
+else
+  info "operation: no stale or failed operation"
+fi
+if [ -n "$FAILED_JOBS" ]; then
+  printf 'failed migrate jobs: %s\n' "$(printf '%s' "$FAILED_JOBS" | tr '\n' ' ')"
+else
+  info "failed migrate jobs: none"
+fi
+
+if [ "$FORCE" -eq 0 ]; then
+  if [ "$DRY_RUN" -eq 1 ]; then
+    print_cmd 'would run (requires --force):' kubectl apply "$APPLY_FLAG" "$MANIFEST" --server-side --force-conflicts
+    if [ -n "$OP_REASON" ]; then
+      print_cmd 'would run (requires --force):' argocd "${ARGO_ARGS[@]}" app terminate-op "$APP" -N "$ARGOCD_NS"
+    fi
+    for job in $FAILED_JOBS; do
+      printf 'would run (requires --force): clear %s finalizers on job %s, then:\n' "$FINALIZER_PREFIX" "$job"
+      print_cmd 'would run (requires --force):' kubectl -n "$TARGET_NS" delete job "$job"
+    done
+    print_cmd 'would run (requires --force):' argocd "${ARGO_ARGS[@]}" app sync "$APP" -N "$ARGOCD_NS" --assumeYes
+    print_cmd 'would run (requires --force):' argocd "${ARGO_ARGS[@]}" app wait "$APP" -N "$ARGOCD_NS" --sync --health --timeout "$WAIT_SECONDS"
+  fi
+  info "read-only: nothing changed. Pass --force to reconcile, or --dry-run --force for the full plan."
+  exit 0
+fi
+
+TERMINATED=0
+JOBS_CLEARED=0
+
+info "applying the full GitOps manifest (never a one-field patch)"
+run kube apply "$APPLY_FLAG" "$MANIFEST" --server-side --force-conflicts
+
+if [ -n "$OP_REASON" ]; then
+  # Re-check immediately before terminating: an operation may have finished
+  # while the manifest was being applied. Idempotent by construction.
+  if [ "$DRY_RUN" -eq 0 ] && FRESH_JSON="$(read_app_json 2>/dev/null)"; then
+    detect_op "$FRESH_JSON"
+  fi
+  if [ -n "$OP_REASON" ]; then
+    info "terminating operation: $OP_REASON"
+    run argocd "${ARGO_ARGS[@]}" app terminate-op "$APP" -N "$ARGOCD_NS"
+    TERMINATED=1
+  else
+    info "operation cleared itself before termination — leaving it alone"
+  fi
+fi
+
+for job in $FAILED_JOBS; do
+  info "clearing failed migrate hook Job: $job"
+  clear_one_job "$job"
+  JOBS_CLEARED=$((JOBS_CLEARED + 1))
+done
+
+info "triggering sync"
+run argocd "${ARGO_ARGS[@]}" app sync "$APP" -N "$ARGOCD_NS" --assumeYes
+info "waiting for Synced + Healthy (${WAIT_SECONDS}s)"
+run argocd "${ARGO_ARGS[@]}" app wait "$APP" -N "$ARGOCD_NS" --sync --health --timeout "$WAIT_SECONDS"
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  printf 'prod-sync: DRY RUN — no changes made (re-run with --force and without --dry-run to execute)\n'
+  exit 0
+fi
+
+FINAL_JSON="$(read_app_json)"
+show_status "$FINAL_JSON"
+printf 'prod-sync: done: applied=full-manifest terminated=%s jobs_cleared=%s synced+healthy=yes\n' \
+  "$TERMINATED" "$JOBS_CLEARED"

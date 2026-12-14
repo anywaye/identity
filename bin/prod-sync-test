@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+#
+# bin/prod-sync-test — exercise bin/prod-sync against stub kubectl/argocd so
+# the destructive paths are checked without touching a cluster. No SSH, no
+# credentials, no network.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/prod-sync-test.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+BIN="$WORK/bin"
+LOG="$WORK/commands.log"
+mkdir -p "$BIN"
+
+cat >"$BIN/kubectl" <<'STUB'
+#!/usr/bin/env bash
+printf 'kubectl' >>"$PROD_SYNC_TEST_LOG"
+for a in "$@"; do printf ' %q' "$a" >>"$PROD_SYNC_TEST_LOG"; done
+printf '\n' >>"$PROD_SYNC_TEST_LOG"
+args="$*"
+case "$args" in
+  *"get application identity -o json"*)
+    app_state="${PROD_SYNC_TEST_APP_STATE:-failed}"
+    if [ "${PROD_SYNC_TEST_CLEAR_FIRST:-0}" = "1" ]; then
+      n=0
+      [ -f "$PROD_SYNC_TEST_APP_COUNT" ] && n="$(cat "$PROD_SYNC_TEST_APP_COUNT")"
+      n=$((n + 1))
+      printf '%s' "$n" >"$PROD_SYNC_TEST_APP_COUNT"
+      if [ "$n" -eq 1 ]; then app_state=failed; else app_state=healthy; fi
+    fi
+    case "$app_state" in
+      healthy)
+        cat <<'JSON'
+{"spec":{"source":{"targetRevision":"0.1.16"}},"status":{"sync":{"phase":"Synced","revision":"0.1.16"},"health":{"status":"Healthy"},"operationState":{"phase":"Succeeded","startedAt":"2026-12-14T10:00:00Z"}}}
+JSON
+        ;;
+      stale)
+        cat <<'JSON'
+{"spec":{"source":{"targetRevision":"0.1.16"}},"status":{"sync":{"phase":"OutOfSync","revision":"0.1.15"},"health":{"status":"Progressing"},"operationState":{"phase":"Running","startedAt":"2020-01-01T00:00:00Z"}}}
+JSON
+        ;;
+      *)
+        cat <<'JSON'
+{"spec":{"source":{"targetRevision":"0.1.16"}},"status":{"sync":{"phase":"OutOfSync","revision":"0.1.15"},"health":{"status":"Degraded"},"operationState":{"phase":"Failed","startedAt":"2026-12-14T10:00:00Z"}}}
+JSON
+        ;;
+    esac
+    ;;
+  *"get jobs -o json"*)
+    if [ "${PROD_SYNC_TEST_JOBS:-mixed}" = "none" ]; then
+      printf '{"items":[]}\n'
+    else
+      cat <<'JSON'
+{"items":[
+ {"metadata":{"name":"identity-migrate-123","annotations":{"argocd.argoproj.io/hook":"PreSync"},"finalizers":["argocd.argoproj.io/hook-finalizer","custom/keep-me"]},"status":{"failed":2,"active":0}},
+ {"metadata":{"name":"identity-migrate-ok","annotations":{"argocd.argoproj.io/hook":"PreSync"},"finalizers":["argocd.argoproj.io/hook-finalizer"]},"status":{"succeeded":1}},
+ {"metadata":{"name":"other-migrate","annotations":{"argocd.argoproj.io/hook":"PreSync"},"finalizers":["argocd.argoproj.io/hook-finalizer"]},"status":{"failed":1,"active":0}}
+]}
+JSON
+    fi
+    ;;
+  *"get job identity-migrate-123 -o json"*)
+    cat <<'JSON'
+{"metadata":{"name":"identity-migrate-123","finalizers":["argocd.argoproj.io/hook-finalizer","custom/keep-me"]}}
+JSON
+    ;;
+esac
+exit 0
+STUB
+
+cat >"$BIN/argocd" <<'STUB'
+#!/usr/bin/env bash
+printf 'argocd' >>"$PROD_SYNC_TEST_LOG"
+for a in "$@"; do printf ' %q' "$a" >>"$PROD_SYNC_TEST_LOG"; done
+printf '\n' >>"$PROD_SYNC_TEST_LOG"
+exit 0
+STUB
+chmod +x "$BIN/kubectl" "$BIN/argocd"
+
+fail() { printf 'prod-sync-test: FAIL: %s\n' "$*" >&2; exit 1; }
+pass() { printf 'prod-sync-test: ok: %s\n' "$*"; }
+
+run_case() {
+  local name="$1"; shift
+  : >"$LOG"
+  rm -f "$WORK/app.count"
+  PROD_SYNC_TEST_LOG="$LOG" PROD_SYNC_TEST_APP_COUNT="$WORK/app.count" PATH="$BIN:$PATH" \
+    "$ROOT/bin/prod-sync" "$@" >"$WORK/$name.out" 2>&1 \
+    || fail "$name: prod-sync exited non-zero"
+  printf '%s' "$name"
+}
+
+# 1. Dry-run, even with --force: only read-only kubectl calls, no mutations.
+name="$(run_case dryrun --dry-run --force)"
+for forbidden in 'apply' 'patch' 'delete' 'terminate-op' 'app sync' 'app wait'; do
+  grep -q "$forbidden" "$LOG" && fail "$name: dry-run executed a mutation ($forbidden)"
+done
+grep -q 'get application identity -o json' "$LOG" || fail "$name: no read-only status call"
+grep -q 'get jobs -o json' "$LOG" || fail "$name: no read-only job list"
+grep -q 'DRY RUN' "$WORK/$name.out" || fail "$name: no dry-run result line"
+pass "dry-run executes no mutating command"
+
+# 2. No --force: same, and the script says so.
+name="$(run_case readonly --kube-context test-ctx)"
+for forbidden in 'apply' 'patch' 'delete' 'terminate-op' 'app sync' 'app wait'; do
+  grep -q "$forbidden" "$LOG" && fail "$name: read-only mode executed a mutation ($forbidden)"
+done
+grep -q 'nothing changed' "$WORK/$name.out" || fail "$name: no read-only result line"
+pass "read-only mode executes no mutating command"
+
+# 3. Force: full manifest, terminate, one failed job, sync, wait.
+name="$(run_case force --force --stale-after 1 --wait-seconds 42)"
+grep -q 'kubectl apply -f .*argocd-application.yaml --server-side --force-conflicts' "$LOG" \
+  || fail "$name: full manifest not applied server-side"
+grep -q 'app terminate-op identity' "$LOG" || fail "$name: failed operation not terminated"
+grep -q 'app sync identity -N argocd --assumeYes' "$LOG" || fail "$name: sync missing"
+grep -q 'app wait identity -N argocd --sync --health --timeout 42' "$LOG" \
+  || fail "$name: wait for Synced+Healthy missing"
+grep -q 'kubectl -n identity delete job identity-migrate-123' "$LOG" \
+  || fail "$name: failed migrate Job not deleted"
+grep -q 'other-migrate' "$LOG" && fail "$name: touched an unrelated Job"
+grep -q 'identity-migrate-ok' "$LOG" && fail "$name: touched a successful hook Job"
+grep -q -- '--all' "$LOG" && fail "$name: blanket --all delete"
+grep -q 'patch application' "$LOG" && fail "$name: patched the Application"
+patchline="$(grep 'patch job identity-migrate-123' "$LOG")"
+printf '%s' "$patchline" | grep -q 'custom/keep-me' || fail "$name: unrelated finalizer not preserved"
+printf '%s' "$patchline" | grep -q 'argocd.argoproj.io/hook-finalizer' && fail "$name: Argo finalizer not removed"
+grep -q 'jobs_cleared=1' "$WORK/$name.out" || fail "$name: wrong job count"
+pass "force path applies full manifest, terminates, clears only the failed hook Job, syncs and waits"
+
+# 4. Stale Running operation is also terminated.
+name="$(run_case stale --force --stale-after 1)"
+grep -q 'app terminate-op identity' "$LOG" || fail "$name: stale operation not terminated"
+pass "stale Running operation is terminated"
+
+# 5. Healthy app: no terminate, no Job deletion — idempotent re-run.
+name="$(PROD_SYNC_TEST_APP_STATE=healthy PROD_SYNC_TEST_JOBS=none run_case healthy --force --stale-after 1)"
+grep -q 'terminate-op' "$LOG" && fail "$name: terminated a healthy operation"
+grep -q 'delete job' "$LOG" && fail "$name: deleted a Job when none failed"
+grep -q 'jobs_cleared=0' "$WORK/$name.out" || fail "$name: wrong job count"
+pass "a clean re-run terminates nothing and deletes nothing"
+
+# 6. An operation that finishes while the manifest is applied is not terminated.
+name="$(PROD_SYNC_TEST_CLEAR_FIRST=1 run_case clears --force)"
+grep -q 'terminate-op' "$LOG" && fail "$name: terminated an operation that had cleared itself"
+pass "an operation that clears itself during apply is not terminated"
+
+printf 'prod-sync-test: all checks passed\n'
