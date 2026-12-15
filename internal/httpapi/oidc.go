@@ -149,6 +149,13 @@ func (o options) delegateOIDC(w http.ResponseWriter, r *http.Request) {
 
 	header := w.Header()
 	for name, values := range buffer.Header() {
+		// The library installs its own CORS middleware with AllowCredentials
+		// and an allow-any-origin function. Its answer must not reach a client:
+		// this service's CORS policy is the registered-origin allow-list set by
+		// corsMiddleware, and the login/authorize hops get none at all.
+		if strings.HasPrefix(name, "Access-Control-") || strings.EqualFold(name, "Vary") {
+			continue
+		}
 		header[name] = values
 	}
 

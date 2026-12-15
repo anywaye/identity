@@ -408,7 +408,12 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger) (*app, 
 	case provider == nil && cfg.OIDCEnabled():
 		logger.Warn("OIDC is configured but there is no DATABASE_URL; the OIDC surface is not mounted")
 	case provider != nil:
-		opts = append(opts, httpapi.WithOIDC(provider), httpapi.WithOIDCClients(clients), httpapi.WithServicePrincipals(servicePrincipals))
+		opts = append(opts,
+			httpapi.WithOIDC(provider),
+			httpapi.WithOIDCClients(clients),
+			httpapi.WithCORSOrigins(clients),
+			httpapi.WithServicePrincipals(servicePrincipals),
+		)
 	}
 
 	handler := httpapi.New(checks, opts...)

@@ -38,6 +38,7 @@ type options struct {
 	apiKeys           APIKeys
 	oidc              OIDC
 	oidcClients       OIDCClients
+	corsOrigins       OriginSource
 	servicePrincipals ServicePrincipals
 	mfa               MFAManage
 	admin             Admin
@@ -105,6 +106,17 @@ func WithRateLimiter(l *ratelimit.Limiter) Option {
 	}
 }
 
+// WithCORSOrigins wires the per-client origin allow-list into the OIDC
+// protocol endpoints only. With no source, no CORS header is sent anywhere —
+// the state every deployment was in before public clients existed.
+func WithCORSOrigins(source OriginSource) Option {
+	return func(o *options) {
+		if source != nil {
+			o.corsOrigins = source
+		}
+	}
+}
+
 // New builds the service router. With no checks there is nothing to probe, so
 // readiness succeeds with "deps":"none" — the shape v0 ships in, before
 // DATABASE_URL exists. With no Auth there are no /v1 routes at all, so a process
@@ -119,7 +131,14 @@ func New(checks []Check, opts ...Option) http.Handler {
 		opt(&o)
 	}
 
-	return telemetryMiddleware(traceMiddleware(recoverPanics(o.logger, newMux(checks, o))))
+	handler := telemetryMiddleware(traceMiddleware(recoverPanics(o.logger, newMux(checks, o))))
+	if o.corsOrigins != nil {
+		// Outside the router on purpose: an OPTIONS preflight has no chi route,
+		// so a middleware mounted inside the tree would never see it and would
+		// answer 405 instead of a CORS preflight.
+		handler = corsMiddleware(o.corsOrigins, handler)
+	}
+	return handler
 }
 
 var (

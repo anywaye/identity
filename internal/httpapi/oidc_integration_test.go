@@ -87,6 +87,7 @@ func newOIDCFixture(t *testing.T) *oidcFixture {
 		WithTenancy(tenancy),
 		WithOIDC(provider),
 		WithOIDCClients(clients),
+		WithCORSOrigins(clients),
 		WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))),
 	)
 
