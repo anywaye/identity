@@ -674,6 +674,7 @@ type oidcClientResponse struct {
 	Scopes                  []string   `json:"scopes"`
 	TokenEndpointAuthMethod string     `json:"token_endpoint_auth_method"`
 	AllowedOrigins          []string   `json:"allowed_origins"`
+	Audience                string     `json:"audience,omitempty"`
 	CreatedAt               time.Time  `json:"created_at"`
 	RevokedAt               *time.Time `json:"revoked_at,omitempty"`
 }
@@ -693,6 +694,7 @@ type registerOIDCClientRequest struct {
 	Scopes                  []string `json:"scopes"`
 	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
 	AllowedOrigins          []string `json:"allowed_origins"`
+	Audience                string   `json:"audience"`
 }
 
 func (o options) registerOIDCClientRoutes(r chiRouter) {
@@ -728,6 +730,7 @@ func (o options) handleRegisterOIDCClient(w http.ResponseWriter, r *http.Request
 		RegisteredBy:            user.ID,
 		TokenEndpointAuthMethod: body.TokenEndpointAuthMethod,
 		AllowedOrigins:          body.AllowedOrigins,
+		Audience:                body.Audience,
 	})
 	if err != nil {
 		o.writeOIDCClientError(w, r, err)
@@ -819,6 +822,7 @@ func newOIDCClientResponse(c oidc.Client) oidcClientResponse {
 		Scopes:                  c.Scopes,
 		TokenEndpointAuthMethod: c.TokenEndpointAuthMethod,
 		AllowedOrigins:          origins,
+		Audience:                c.Audience,
 		CreatedAt:               c.CreatedAt,
 		RevokedAt:               c.RevokedAt,
 	}

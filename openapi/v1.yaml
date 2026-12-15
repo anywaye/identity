@@ -156,7 +156,7 @@ info:
   # array. It is additive: no existing operation moved and no existing response
   # changed. Session-only, like the rest of the session surface: an api key is
   # refused with 403.
-  version: 1.18.0
+  version: 1.19.0
   summary: Authentication, sessions, multi-factor authentication, account recovery, accounts, tenancy, scoped API tokens, the admin surface, the operator surface, the agent principal and OIDC registrations.
   description: |
     `identity` is the anywaye platform's security boundary: it is what every other
@@ -4852,6 +4852,13 @@ paths:
         protocol endpoints may reflect; credential, session and login routes
         get no CORS headers regardless of what is registered here.
 
+        An optional `audience` names the RESOURCE this client's access tokens
+        are for, so a desktop or web product can obtain a gateway-audience JWT
+        from the same code + PKCE flow. Absent means standard OIDC (`aud` is
+        the client_id), which is what every registration made before this field
+        existed keeps. The id_token remains an OIDC id_token: its `aud` carries
+        both the client_id and the resource, with `azp` naming the client.
+
         `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
         any kind: `https://app.example.com.evil.com/cb` is not a match for a
         registered `https://app.example.com/cb`, and a prefix comparison would
@@ -8562,6 +8569,16 @@ components:
             plain http is accepted only on loopback. Deduplicated and sorted.
             The account owner sets these alongside `redirect_uris`. An empty
             array means this client gets no cross-origin access.
+        audience:
+          type: string
+          pattern: '^[a-z][a-z0-9-]{0,63}$'
+          description: |
+            The resource this client's access tokens are issued for, when it is
+            not the client itself. Absent means standard OIDC: `aud` is the
+            client_id. A configured audience is a single resource name, the
+            same shape a session token's `audience` uses; no URL, list or
+            wildcard. The id_token still identifies the client with `azp` and
+            carries both audiences.
         created_at:
           type: string
           format: date-time
@@ -8642,6 +8659,15 @@ components:
             Optional, default empty. Entries are exact origins and are deduplicated
             and sorted. An unsupported method or an invalid origin is a 422 naming
             the field, never a silently defaulted value.
+        audience:
+          type: string
+          pattern: '^[a-z][a-z0-9-]{0,63}$'
+          description: |
+            Optional resource audience for this client's OIDC access tokens.
+            Absent keeps the standard OIDC behaviour (`aud` = client_id). A
+            malformed audience is a 422 naming the field; a valid one makes
+            access tokens verifiable by that resource rather than only by
+            identity.
 
     # -----------------------------------------------------------------------
     # the second factor

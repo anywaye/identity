@@ -1787,6 +1787,14 @@ type OIDCClient struct {
 	// array means this client gets no cross-origin access.
 	AllowedOrigins []string `json:"allowed_origins"`
 
+	// Audience The resource this client's access tokens are issued for, when it is
+	// not the client itself. Absent means standard OIDC: `aud` is the
+	// client_id. A configured audience is a single resource name, the
+	// same shape a session token's `audience` uses; no URL, list or
+	// wildcard. The id_token still identifies the client with `azp` and
+	// carries both audiences.
+	Audience *string `json:"audience,omitempty"`
+
 	// ClientID The public, protocol-visible handle: 32 random bytes, base64url without
 	// padding. Unguessable rather than merely unique, because it is half of
 	// the credential pair on the token endpoint.
@@ -2126,10 +2134,17 @@ type RegisterOIDCClientRequest struct {
 	// AllowedOrigins Optional, default empty. Entries are exact origins and are deduplicated
 	// and sorted. An unsupported method or an invalid origin is a 422 naming
 	// the field, never a silently defaulted value.
-	AllowedOrigins *[]string                             `json:"allowed_origins,omitempty"`
-	GrantTypes     []RegisterOIDCClientRequestGrantTypes `json:"grant_types"`
-	Name           string                                `json:"name"`
-	RedirectUris   []string                              `json:"redirect_uris"`
+	AllowedOrigins *[]string `json:"allowed_origins,omitempty"`
+
+	// Audience Optional resource audience for this client's OIDC access tokens.
+	// Absent keeps the standard OIDC behaviour (`aud` = client_id). A
+	// malformed audience is a 422 naming the field; a valid one makes
+	// access tokens verifiable by that resource rather than only by
+	// identity.
+	Audience     *string                               `json:"audience,omitempty"`
+	GrantTypes   []RegisterOIDCClientRequestGrantTypes `json:"grant_types"`
+	Name         string                                `json:"name"`
+	RedirectUris []string                              `json:"redirect_uris"`
 
 	// Scopes Names outside this set are DROPPED rather than refused, and this is the
 	// one place that is true: a product registering itself asks for what it
@@ -2178,6 +2193,14 @@ type RegisteredOIDCClient struct {
 	// The account owner sets these alongside `redirect_uris`. An empty
 	// array means this client gets no cross-origin access.
 	AllowedOrigins []string `json:"allowed_origins"`
+
+	// Audience The resource this client's access tokens are issued for, when it is
+	// not the client itself. Absent means standard OIDC: `aud` is the
+	// client_id. A configured audience is a single resource name, the
+	// same shape a session token's `audience` uses; no URL, list or
+	// wildcard. The id_token still identifies the client with `azp` and
+	// carries both audiences.
+	Audience *string `json:"audience,omitempty"`
 
 	// ClientID The public, protocol-visible handle: 32 random bytes, base64url without
 	// padding. Unguessable rather than merely unique, because it is half of
@@ -4010,6 +4033,13 @@ type ClientInterface interface {
 	// protocol endpoints may reflect; credential, session and login routes
 	// get no CORS headers regardless of what is registered here.
 	//
+	// An optional `audience` names the RESOURCE this client's access tokens
+	// are for, so a desktop or web product can obtain a gateway-audience JWT
+	// from the same code + PKCE flow. Absent means standard OIDC (`aud` is
+	// the client_id), which is what every registration made before this field
+	// existed keeps. The id_token remains an OIDC id_token: its `aud` carries
+	// both the client_id and the resource, with `azp` naming the client.
+	//
 	// `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 	// any kind: `https://app.example.com.evil.com/cb` is not a match for a
 	// registered `https://app.example.com/cb`, and a prefix comparison would
@@ -4061,6 +4091,13 @@ type ClientInterface interface {
 	// and sorted. The union of live registrations' origins is what the OIDC
 	// protocol endpoints may reflect; credential, session and login routes
 	// get no CORS headers regardless of what is registered here.
+	//
+	// An optional `audience` names the RESOURCE this client's access tokens
+	// are for, so a desktop or web product can obtain a gateway-audience JWT
+	// from the same code + PKCE flow. Absent means standard OIDC (`aud` is
+	// the client_id), which is what every registration made before this field
+	// existed keeps. The id_token remains an OIDC id_token: its `aud` carries
+	// both the client_id and the resource, with `azp` naming the client.
 	//
 	// `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 	// any kind: `https://app.example.com.evil.com/cb` is not a match for a
@@ -7960,6 +7997,13 @@ func (c *Client) ListOIDCClients(ctx context.Context, accountID AccountID, reqEd
 // protocol endpoints may reflect; credential, session and login routes
 // get no CORS headers regardless of what is registered here.
 //
+// An optional `audience` names the RESOURCE this client's access tokens
+// are for, so a desktop or web product can obtain a gateway-audience JWT
+// from the same code + PKCE flow. Absent means standard OIDC (`aud` is
+// the client_id), which is what every registration made before this field
+// existed keeps. The id_token remains an OIDC id_token: its `aud` carries
+// both the client_id and the resource, with `azp` naming the client.
+//
 // `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 // any kind: `https://app.example.com.evil.com/cb` is not a match for a
 // registered `https://app.example.com/cb`, and a prefix comparison would
@@ -8021,6 +8065,13 @@ func (c *Client) RegisterOIDCClientWithBody(ctx context.Context, accountID Accou
 // and sorted. The union of live registrations' origins is what the OIDC
 // protocol endpoints may reflect; credential, session and login routes
 // get no CORS headers regardless of what is registered here.
+//
+// An optional `audience` names the RESOURCE this client's access tokens
+// are for, so a desktop or web product can obtain a gateway-audience JWT
+// from the same code + PKCE flow. Absent means standard OIDC (`aud` is
+// the client_id), which is what every registration made before this field
+// existed keeps. The id_token remains an OIDC id_token: its `aud` carries
+// both the client_id and the resource, with `azp` naming the client.
 //
 // `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 // any kind: `https://app.example.com.evil.com/cb` is not a match for a
@@ -15701,6 +15752,13 @@ type ClientWithResponsesInterface interface {
 	// protocol endpoints may reflect; credential, session and login routes
 	// get no CORS headers regardless of what is registered here.
 	//
+	// An optional `audience` names the RESOURCE this client's access tokens
+	// are for, so a desktop or web product can obtain a gateway-audience JWT
+	// from the same code + PKCE flow. Absent means standard OIDC (`aud` is
+	// the client_id), which is what every registration made before this field
+	// existed keeps. The id_token remains an OIDC id_token: its `aud` carries
+	// both the client_id and the resource, with `azp` naming the client.
+	//
 	// `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 	// any kind: `https://app.example.com.evil.com/cb` is not a match for a
 	// registered `https://app.example.com/cb`, and a prefix comparison would
@@ -15752,6 +15810,13 @@ type ClientWithResponsesInterface interface {
 	// and sorted. The union of live registrations' origins is what the OIDC
 	// protocol endpoints may reflect; credential, session and login routes
 	// get no CORS headers regardless of what is registered here.
+	//
+	// An optional `audience` names the RESOURCE this client's access tokens
+	// are for, so a desktop or web product can obtain a gateway-audience JWT
+	// from the same code + PKCE flow. Absent means standard OIDC (`aud` is
+	// the client_id), which is what every registration made before this field
+	// existed keeps. The id_token remains an OIDC id_token: its `aud` carries
+	// both the client_id and the resource, with `azp` naming the client.
 	//
 	// `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 	// any kind: `https://app.example.com.evil.com/cb` is not a match for a
@@ -28282,6 +28347,13 @@ func (c *ClientWithResponses) ListOIDCClientsWithResponse(ctx context.Context, a
 // protocol endpoints may reflect; credential, session and login routes
 // get no CORS headers regardless of what is registered here.
 //
+// An optional `audience` names the RESOURCE this client's access tokens
+// are for, so a desktop or web product can obtain a gateway-audience JWT
+// from the same code + PKCE flow. Absent means standard OIDC (`aud` is
+// the client_id), which is what every registration made before this field
+// existed keeps. The id_token remains an OIDC id_token: its `aud` carries
+// both the client_id and the resource, with `azp` naming the client.
+//
 // `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 // any kind: `https://app.example.com.evil.com/cb` is not a match for a
 // registered `https://app.example.com/cb`, and a prefix comparison would
@@ -28339,6 +28411,13 @@ func (c *ClientWithResponses) RegisterOIDCClientWithBodyWithResponse(ctx context
 // and sorted. The union of live registrations' origins is what the OIDC
 // protocol endpoints may reflect; credential, session and login routes
 // get no CORS headers regardless of what is registered here.
+//
+// An optional `audience` names the RESOURCE this client's access tokens
+// are for, so a desktop or web product can obtain a gateway-audience JWT
+// from the same code + PKCE flow. Absent means standard OIDC (`aud` is
+// the client_id), which is what every registration made before this field
+// existed keeps. The id_token remains an OIDC id_token: its `aud` carries
+// both the client_id and the resource, with `azp` naming the client.
 //
 // `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 // any kind: `https://app.example.com.evil.com/cb` is not a match for a
