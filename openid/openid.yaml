@@ -2,7 +2,7 @@ openapi: 3.1.0
 
 info:
   title: anywaye identity — OpenID Connect provider
-  version: 1.0.0
+  version: 1.1.0
   summary: |
     The OpenID Connect provider side of `identity`: discovery, the
     authorization-code flow with PKCE, the key set, and userinfo.
@@ -316,6 +316,12 @@ paths:
 
         `prompt=none` is answered with `login_required`, redirected to the
         registered `redirect_uri` as RFC 6749 §4.1.2.1 requires.
+
+        An optional `account_id` asks for a token bound to ONE tenant. It is
+        explicit because a user of an anywaye product is usually a member of
+        several; identity does not pick one on the client's behalf. A well-formed
+        but non-member account is accepted here and refused at the token endpoint
+        with `invalid_grant`, never minted as a cross-tenant credential.
       security: []
       parameters:
         - name: client_id
@@ -366,6 +372,14 @@ paths:
           required: false
           description: Not implemented. Sending it is a 400.
           schema: { type: integer }
+        - name: account_id
+          in: query
+          required: false
+          description: |
+            Optional tenant binding. A UUID; a malformed value is a 400
+            `invalid_request` problem document. Membership is checked when a
+            token is issued and again on every refresh.
+          schema: { type: string, format: uuid }
       responses:
         '302':
           description: |
@@ -432,6 +446,10 @@ paths:
         is stored and before a browser is redirected anywhere. `prompt=none` is
         still not one of them.
 
+        The optional `account_id` is the same tenant binding as on `authorize`:
+        an explicit UUID the client asks to act in, never a membership identity
+        picks for it. It arrives in the form body and is checked the same way.
+
         **This does not relax anything about `redirect_uri`.** A `redirect_uri`
         that is not on the registration is still rendered here as RFC 6749
         §4.1.2.1 requires and is never redirected to, because redirecting to an
@@ -477,6 +495,13 @@ paths:
                 max_age:
                   type: integer
                   description: Not implemented. Sending it is a 400.
+                account_id:
+                  type: string
+                  format: uuid
+                  description: |
+                    Optional tenant binding. A malformed value is a 400
+                    `invalid_request` problem document; a non-member is refused
+                    with `invalid_grant` when the code is redeemed.
       responses:
         '302':
           description: |
@@ -555,7 +580,20 @@ paths:
       operationId: token
       summary: Exchange an authorization code for tokens
       description: |
-        The token endpoint. `grant_type=authorization_code` and nothing else.
+        The token endpoint. `grant_type=authorization_code` exchanges a code,
+        and `grant_type=refresh_token` rotates a refresh token under the same
+        client authentication.
+
+        A client registered with an `audience` gets an access token whose `aud`
+        is that one resource, not its `client_id`; a client without one keeps
+        the standard OIDC `aud` = `client_id`. The id_token remains an OIDC
+        id_token in both cases: its `aud` includes the client_id alongside the
+        resource and `azp` names the client. A refresh keeps both the audience
+        and any `account_id` binding from the original authorization.
+
+        If the authorization named an `account_id`, it is checked here against
+        the authenticated subject's memberships and again on every refresh. A
+        non-member gets `invalid_grant` and no token.
 
         Client authentication is HTTP Basic with the `client_id` and the
         `client_secret` from the registration. A revoked client and a wrong secret

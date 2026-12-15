@@ -408,7 +408,7 @@ service quietly listening on the wrong port.
 | `GET /v1/me` | `200 {"id","email"}` | The authenticated user. `display_name` is present only when set; `theme` is present only when the user has chosen one — an absent `theme` means the system theme. `401` with no usable credential. |
 | `PATCH /v1/me` | `200 {"id","email","display_name"?,"theme"?}` | Set or clear the caller's display name and theme. `{display_name}` — trimmed, max 64 chars, empty string clears. `{theme}` — `light` or `dark`; an omitted field clears it back to the system theme, the same omission rule `display_name` has (the reference's `theme.blank?` is an absence, not a value, so the empty string is refused). `422 validation_failed` on an over-length name or a theme outside the closed set. `401` with no usable credential. |
 | `DELETE /v1/me` | `204` | Delete the caller's own account: the user row, their personal account, their memberships, and every credential they hold. `409` naming each account when the caller solely owns a team account — nothing is deleted. `401` with no usable credential. Session-only; no scope authorises it. |
-| `POST /v1/accounts/:id/oidc-clients` | `201 {id, client_id, client_secret?, …}` | Register a relying party. **Owner only.** `token_endpoint_auth_method` is `client_secret_basic` (default) or `none`; a public client gets no `client_secret` at all. `allowed_origins` is its exact CORS allow-list for the OIDC protocol endpoints. |
+| `POST /v1/accounts/:id/oidc-clients` | `201 {id, client_id, client_secret?, …}` | Register a relying party. **Owner only.** `token_endpoint_auth_method` is `client_secret_basic` (default) or `none`; a public client gets no `client_secret` at all. `allowed_origins` is its exact CORS allow-list for the OIDC protocol endpoints. Optional `audience` names the resource this client's access tokens are for; absent keeps `aud = client_id`, and a malformed value is a 422. The response and the two reads carry `audience` only when it was set. |
 | `GET /v1/accounts/:id/oidc-clients` | `200 [{id, client_id, name, …}]` | The account's registrations, newest first. `[]` and not `null`. **Owner only.** |
 | `GET /v1/accounts/:id/oidc-clients/:clientId` | `200 {id, client_id, …}` | One registration. `clientId` is the row id, not the `client_id` the product presents. **Owner only.** |
 | `DELETE /v1/accounts/:id/oidc-clients/:clientId` | `204` | Revoke a registration, and every access token issued against it, in one transaction. `409 conflict` if already revoked. **Owner only.** |
@@ -1397,10 +1397,10 @@ These routes exist only when the four `OIDC_*` variables above are all set AND
 | `GET /.well-known/openid-configuration` | `200` | OpenID Connect Discovery. |
 | `GET /.well-known/oauth-authorization-server` | `200` | RFC 8414. The same document; the library does not register it, identity does. |
 | `GET /.well-known/jwks.json` | `200 {"keys":[…]}` | RFC 7517. One key, `use: sig`, `alg: RS256`. Public half only. |
-| `GET,POST /oidc/authorize` | `302` | The authorization endpoint. Requires PKCE with `S256`. `redirect_uri` matched **exactly**. |
+| `GET,POST /oidc/authorize` | `302` | The authorization endpoint. Requires PKCE with `S256`. `redirect_uri` matched **exactly**. Optional `account_id` (UUID) asks for a token bound to one tenant: malformed is a 400 `invalid_request` pre-check, and a non-member is refused with `invalid_grant` when the code is redeemed — identity never guesses among memberships. |
 | `GET /oidc/authorize/callback` | `302` | The sign-in interaction's return leg. Mints the code. |
 | `GET,POST /oidc/login/:requestId` | `302` | The sign-in interaction. **This service renders nothing**: the GET redirects to `OIDC_LOGIN_UI_URL` and the POST completes or redirects back. Sessions, cookie and password check all stay here. |
-| `POST /oidc/token` | `200 {access_token, id_token, …}` | `grant_type=authorization_code` and nothing else. Confidential clients use HTTP Basic; public clients send `client_id` with no secret and prove the exchange with S256 PKCE. |
+| `POST /oidc/token` | `200 {access_token, id_token, …}` | `grant_type=authorization_code`, or `grant_type=refresh_token` to rotate one. Confidential clients use HTTP Basic; public clients send `client_id` with no secret and prove the exchange with S256 PKCE. A client with a registered `audience` gets an access token for that resource; a refresh keeps that audience and any `account_id` binding, rechecking membership. The code flow does not mint refresh tokens today — `offline_access` is not an implemented scope — so the refresh path is exercised for tokens already issued. |
 | `GET,POST /oidc/userinfo` | `200 {sub, email, …}` | The claims the token was granted, and only those. |
 | `/oidc/introspect`, `/oidc/revoke`, `/oidc/end-session`, `/oidc/device_authorization` | `404 not_found` | Not built, on any method — the row carries no method because there is nothing behind it to answer one. Absent from the discovery document too. |
 
@@ -1413,6 +1413,16 @@ and `openid/openid.yaml` — exist for the same reason.
 
 The claims:
 
+- `aud` — the client's registered resource audience when it has one, otherwise
+  the `client_id` (standard OIDC). An id_token stays an OIDC id_token: the
+  library appends `client_id` to its `aud` and sets `azp` to it, so a token for
+  `gateway` is verifiable by gateway without giving up who logged in. This is
+  the same audience shape a session token's `audience` uses.
+- `account_id` — present only when the authorization explicitly carried one,
+  and only after the subject's membership was checked. It is a singular
+  account for the whole token, unlike the `accounts` array, because the client
+  chose one tenant and no receiving service should pick for it. A refresh
+  preserves it and revalidates the membership.
 - `sub` — the user. The same for every client.
 - `email`, `email_verified` — on the `email` scope. **`email_verified` is always
   `false`**: this service has no email-verification column yet, so there is
@@ -2595,8 +2605,9 @@ is a decision rather than an oversight:
   would be a second spelling of the same security property. And there is nothing to
   reveal.
 
-Inside the OIDC provider, specifically not built: refresh tokens (access tokens
-live fifteen minutes and cannot be renewed), the implicit flow, client
+Inside the OIDC provider, specifically not built: minting refresh tokens from
+the code flow (`offline_access` is not an implemented scope; the refresh grant
+itself rotates tokens that exist), the implicit flow, client
 credentials, the JWT profile grant, `private_key_jwt` client authentication,
 dynamic client registration, token introspection, the revocation endpoint,
 end-session, the device flow, and a consent screen. Each one is a refusal at the

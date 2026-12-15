@@ -6,6 +6,24 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added (resource audience and account-bound OIDC tokens; contract 1.19.0)
+
+- `POST /v1/accounts/:id/oidc-clients` accepts an optional `audience`: one
+  lowercase resource name, the shape a session token uses. A client with one
+  gets OIDC access tokens whose `aud` is that resource; without one, `aud`
+  stays the `client_id`. The id_token keeps the client in its `aud` and in
+  `azp`. Registrations (201, GET one, GET list) carry `audience` only when set.
+- `GET,POST /oidc/authorize` accept an optional `account_id`. A malformed UUID
+  is a 400 `invalid_request` pre-check; a well-formed account the subject is
+  not a member of is `invalid_grant` at the token endpoint, never a token.
+  Member tokens carry a singular `account_id` claim alongside the existing
+  `scope`, `accounts` and `github_id` claims. The binding is rechecked on every
+  refresh and the resource audience is preserved there.
+- Migration `00041` adds the audience, authorization-request and refresh-token
+  columns with shape and tenant-integrity checks. The login hop, login-CSRF,
+  PKCE, scopes, CORS and discovery are unchanged. Decision D24 records why the
+  default stays `client_id` and why the tenant is explicit.
+
 ### Added (public OIDC clients and scoped CORS; contract 1.18.0)
 
 - `POST /v1/accounts/:id/oidc-clients` accepts `token_endpoint_auth_method`

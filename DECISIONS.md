@@ -31,6 +31,7 @@ and its entry here is deleted; the number is never reused.**
 | [D12](#d12-an-unknown-subject-is-a-404-behind-a-machine-credential-and-a-202-in-front-of-a-stranger) | the session-link mint names a subject. The self-service flows answer `202` for an unknown address because they have no credential. What does this one answer? | RULED: **404 with a problem document**, because the caller already holds `sessions:write` and there is no anonymous stranger left to protect. The contrast with the self-service flows is the decision, not the status |
 | [D17](#d17-created_at-is-the-services-clock-in-every-table-including-account_invitations) | `api_keys` and `recovery_tokens` stamp `created_at` from the injected service clock; `account_invitations` let it default to the database's `now()`. Which is right, and what does the `expires_after_creation` CHECK actually compare? | RULED: the service's clock, in every table. `account_invitations` was the sole outlier and it was a latent 500 — the CHECK compared the caller's clock with the server's |
 | [D23](#d23-public-pkce-clients-and-the-scope-of-cors) | browser and native clients cannot keep a client secret, and a browser on another origin needs CORS to read a protocol response. Does "no CORS anywhere" survive, and what does a public client present at the token endpoint? | RULED: public `none` clients register with no secret and use S256 PKCE; CORS is a per-client exact-origin allowlist on OIDC protocol endpoints only, never wildcard, never credentialed, and absent from credential/session/login routes |
+| [D24](#d24-a-resource-audience-and-an-explicit-tenant-for-oidc-access-tokens) | an OIDC access token's `aud` is its client_id today, and a user is usually a member of several accounts. How does a desktop or web client get a gateway-audience, account-scoped JWT from the code flow without inventing a second token service? | RULED: an optional per-client `audience` and an optional per-authorization `account_id`. No audience keeps `aud = client_id`; account_id is named by the client and checked at issuance and on refresh, never inferred from memberships |
 
 ## D1: twelve served operations are in no document
 
@@ -2216,3 +2217,57 @@ one-time secret; an absent `token_endpoint_auth_method` defaults to it, so an
 existing registration needs no migration of meaning. The refusal for a bad
 PKCE verifier is still RFC 6749's `{"error": …}` on `/oidc/*`, not a problem
 document.
+
+## D24: a resource audience and an explicit tenant for OIDC access tokens
+
+**Raised** by the packet that had to hand gateway and data-engine a JWT from
+the same authorization-code + PKCE flow a browser or desktop product already
+uses. Those services verify tokens against identity's published JWKS, but the
+verifier is for a RESOURCE, not for the product that started the sign-in; and
+data-engine needs to know which tenant a request is in without choosing one
+from an array of memberships.
+
+**RULED: two optional facts, both written down at the point that owns them.**
+
+A registration may carry one `audience`, the resource its access tokens are
+for. A registered value makes the access token's `aud` that name alone; an
+absent value keeps standard OIDC behaviour (`aud = client_id`). The id_token is
+never narrowed to the resource: the library appends `client_id` to its `aud`
+and sets `azp`, so a relying party still gets an OIDC-conformant assertion
+about who logged in. The refresh path keeps the same audience by reading it
+from the live registration, so revocation of a client still reaches a token
+that has not expired.
+
+The generic default is deliberate. Every registration created before this
+field existed has an empty `audience`; changing what its tokens mean would be a
+silent contract break for every product signed in through identity. Keeping
+`aud = client_id` also means a product that only talks to identity itself does
+not have to register a resource it does not have. One resource name per client,
+matching the session-token audience shape, is enough: a client that needs two
+resources registers two clients.
+
+An authorization request may carry one `account_id`. It is a UUID chosen by
+the CLIENT, never `accounts[0]` and never the first entry of the `accounts`
+claim: a user of an anywaye product is usually a member of several, and the
+first service that guesses which one the client meant produces a cross-tenant
+read that looks like it works. The binding is resolved once — stored on the
+authorization request so a change to the registration cannot re-aim a code in
+flight, and stored on the refresh token because no registration records what a
+client asked for — and it is checked twice: when the code is redeemed and on
+every refresh. A subject who is no longer a member gets `invalid_grant` and no
+token. A request with no `account_id` keeps the unbound token it always got.
+
+Why the refusal is at issuance rather than only at authorize time: a code lives
+for sixty seconds and a refresh token for thirty days. Membership can be
+revoked in between, and a token minted from the old fact would be a
+cross-tenant credential for its whole lifetime. The profile reader is shared
+with userinfo so "member of account X" has one definition in this service.
+
+### What did NOT change
+
+The login hop, the flow cookie, the login-CSRF refusal, S256 PKCE, exact
+redirect-URI matching, CORS and the per-client scope table are untouched. An
+`account_id` is not a role and does not widen a token's scopes: it names one
+tenant, and the scopes still decide what the bearer may do in it. Machine
+tokens keep their own audience vocabulary; this decision is about the human
+code flow.
