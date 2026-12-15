@@ -168,9 +168,10 @@ func TestDiscoveryAdvertisesOnlyWhatIsImplemented(t *testing.T) {
 	if !slices.Equal(doc.IDTokenSigningAlgValuesSupported, []string{"RS256"}) {
 		t.Errorf("id_token_signing_alg_values_supported = %v, want [RS256]", doc.IDTokenSigningAlgValuesSupported)
 	}
-	if !slices.Equal(doc.TokenEndpointAuthMethodsSupported, []oidc.AuthMethod{oidc.AuthMethodBasic}) {
-		t.Errorf("token_endpoint_auth_methods_supported = %v, want [client_secret_basic]; `none` would tell a "+
-			"client it may skip authenticating, and every client here holds a secret",
+	if !slices.Equal(doc.TokenEndpointAuthMethodsSupported, []oidc.AuthMethod{oidc.AuthMethodBasic, oidc.AuthMethodNone}) {
+		t.Errorf("token_endpoint_auth_methods_supported = %v, want [client_secret_basic, none]; "+
+			"a public browser or native client has no secret to present, and a client library reads this "+
+			"list to decide whether it may use PKCE alone",
 			doc.TokenEndpointAuthMethodsSupported)
 	}
 }

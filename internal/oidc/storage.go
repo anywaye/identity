@@ -107,7 +107,10 @@ func (s *Storage) AuthorizeClientIDSecret(ctx context.Context, clientID, clientS
 	if !client.IsActive() {
 		return ErrRevoked
 	}
-	if client.SecretDigest != SecretDigest(clientSecret) {
+	// A public client cannot authenticate with a secret it never had. Without
+	// this refusal a caller could present a basic-auth header for a public
+	// client and have the library treat it as a confidential one.
+	if client.IsPublic() || client.SecretDigest != SecretDigest(clientSecret) {
 		return ErrInvalidSecret
 	}
 	return nil
@@ -139,16 +142,27 @@ func (c protocolClient) RedirectURIs() []string { return c.client.RedirectURIs }
 
 func (c protocolClient) PostLogoutRedirectURIs() []string { return nil }
 
-// ApplicationType is web: a confidential client that keeps a secret.
-//
-// Native and user-agent applications cannot keep a secret, and this
-// registration model requires one — so a mobile or desktop product is a public
-// client with PKCE and no secret, which is a different table in a later packet.
-func (c protocolClient) ApplicationType() op.ApplicationType { return op.ApplicationTypeWeb }
+// ApplicationType is web for a confidential client and native for a public
+// one. The library uses it to permit loopback http redirect URIs for native
+// applications, which is the case a locally developed browser or desktop
+// product needs; non-loopback http is still refused at registration time.
+func (c protocolClient) ApplicationType() op.ApplicationType {
+	if c.client.IsPublic() {
+		return op.ApplicationTypeNative
+	}
+	return op.ApplicationTypeWeb
+}
 
-// AuthMethod is HTTP Basic, which is what a confidential client uses and what
-// every OIDC client library implements first.
-func (c protocolClient) AuthMethod() oidc.AuthMethod { return oidc.AuthMethodBasic }
+// AuthMethod is HTTP Basic for a confidential client and none for a public
+// one. The library checks the registration's method before it asks for a
+// secret, and requires a code challenge when it is none — the protocol
+// decision stays in the library rather than being restated in a handler.
+func (c protocolClient) AuthMethod() oidc.AuthMethod {
+	if c.client.IsPublic() {
+		return oidc.AuthMethodNone
+	}
+	return oidc.AuthMethodBasic
+}
 
 // ResponseTypes is code only. No implicit flow: an implicit token arrives in a
 // URL fragment, which is a worse place for a credential than a POST body, and

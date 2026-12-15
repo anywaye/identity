@@ -236,7 +236,12 @@ func (p *Provider) discovery(ctx context.Context) *oidc.DiscoveryConfiguration {
 	// implicit and JWT-profile grants, which this provider refuses.
 	doc.GrantTypesSupported = []oidc.GrantType{oidc.GrantTypeCode, oidc.GrantTypeRefreshToken, oidc.GrantTypeClientCredentials}
 
-	doc.TokenEndpointAuthMethodsSupported = []oidc.AuthMethod{oidc.AuthMethodBasic}
+	// Both methods are advertised because both registrations exist: a
+	// confidential client proves a secret, a public one proves possession of
+	// the code and its S256 verifier. The per-client method comes from the
+	// registration, not from this list — advertising `none` here is what lets
+	// a client library know it may omit the secret.
+	doc.TokenEndpointAuthMethodsSupported = []oidc.AuthMethod{oidc.AuthMethodBasic, oidc.AuthMethodNone}
 	doc.TokenEndpointAuthSigningAlgValuesSupported = nil
 	doc.RequestObjectSigningAlgValuesSupported = nil
 
