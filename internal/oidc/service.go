@@ -28,6 +28,7 @@ type ClientStore interface {
 	ClientByRowID(ctx context.Context, q db.Querier, rowID id.UUID) (Client, error)
 	ClientsForAccount(ctx context.Context, q db.Querier, accountID id.UUID) ([]Client, error)
 	RevokeClient(ctx context.Context, q db.Querier, rowID, accountID, by id.UUID, at time.Time, reason string) (Client, error)
+	ActiveOrigins(ctx context.Context, q db.Querier) ([]string, error)
 }
 
 // EventAppender is the slice of outbox.Store these use cases need.
@@ -80,12 +81,14 @@ func NewService(
 // a client for the account I run" and "register a client for an account I do not",
 // and no version of this body crosses it.
 type RegisterInput struct {
-	AccountID    id.UUID
-	Name         string
-	RedirectURIs []string
-	GrantTypes   []string
-	Scopes       []string
-	RegisteredBy id.UUID
+	AccountID               id.UUID
+	Name                    string
+	RedirectURIs            []string
+	GrantTypes              []string
+	Scopes                  []string
+	RegisteredBy            id.UUID
+	TokenEndpointAuthMethod string
+	AllowedOrigins          []string
 }
 
 // RegisteredClient is a new registration and its one-time secret.
@@ -127,10 +130,32 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (RegisteredCli
 	if err != nil {
 		return RegisteredClient{}, err
 	}
-
-	clientID, secret, err := NewClientCredentials()
+	method, err := ValidateTokenEndpointAuthMethod(in.TokenEndpointAuthMethod)
 	if err != nil {
 		return RegisteredClient{}, err
+	}
+	origins, err := ValidateAllowedOrigins(in.AllowedOrigins)
+	if err != nil {
+		return RegisteredClient{}, err
+	}
+
+	// A public client mints no secret at all. Reusing NewClientCredentials and
+	// throwing the secret away would leave a credential in existence that the
+	// client could never present, and a digest nobody was told about.
+	var secret string
+	var clientID string
+	if method == AuthMethodNone {
+		clientID, err = NewClientID()
+	} else {
+		clientID, secret, err = NewClientCredentials()
+	}
+	if err != nil {
+		return RegisteredClient{}, err
+	}
+
+	digest := ""
+	if secret != "" {
+		digest = SecretDigest(secret)
 	}
 
 	now := s.clk.Now()
@@ -138,15 +163,17 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (RegisteredCli
 
 	err = s.uow.Do(ctx, func(ctx context.Context, q db.Querier) error {
 		created, err := s.store.CreateClient(ctx, q, CreateClientParams{
-			AccountID:    in.AccountID,
-			ClientID:     clientID,
-			Name:         name,
-			SecretDigest: SecretDigest(secret),
-			RedirectURIs: redirectURIs,
-			GrantTypes:   grantTypes,
-			Scopes:       scopes,
-			CreatedBy:    in.RegisteredBy,
-			CreatedAt:    now,
+			AccountID:               in.AccountID,
+			ClientID:                clientID,
+			Name:                    name,
+			SecretDigest:            digest,
+			RedirectURIs:            redirectURIs,
+			GrantTypes:              grantTypes,
+			Scopes:                  scopes,
+			CreatedBy:               in.RegisteredBy,
+			CreatedAt:               now,
+			TokenEndpointAuthMethod: method,
+			AllowedOrigins:          origins,
 		})
 		if err != nil {
 			return err
@@ -168,6 +195,15 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (RegisteredCli
 		return RegisteredClient{}, err
 	}
 	return out, nil
+}
+
+// AllowedOrigins is the CORS allow-list the protocol endpoints use. It is the
+// union across accounts, not one account's registrations: a browser does not
+// say which tenant owns the client making the token request, and the origin it
+// sends has to be matched against every live registration. An account owner
+// controls only the entries their own clients contribute.
+func (s *Service) AllowedOrigins(ctx context.Context) ([]string, error) {
+	return s.store.ActiveOrigins(ctx, s.read.Queryer())
 }
 
 // List returns an account's registrations.

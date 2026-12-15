@@ -659,26 +659,33 @@ func oidcRedirect(w http.ResponseWriter, location string) {
 }
 
 type oidcClientResponse struct {
-	ID           string     `json:"id"`
-	ClientID     string     `json:"client_id"`
-	Name         string     `json:"name"`
-	RedirectURIs []string   `json:"redirect_uris"`
-	GrantTypes   []string   `json:"grant_types"`
-	Scopes       []string   `json:"scopes"`
-	CreatedAt    time.Time  `json:"created_at"`
-	RevokedAt    *time.Time `json:"revoked_at,omitempty"`
+	ID                      string     `json:"id"`
+	ClientID                string     `json:"client_id"`
+	Name                    string     `json:"name"`
+	RedirectURIs            []string   `json:"redirect_uris"`
+	GrantTypes              []string   `json:"grant_types"`
+	Scopes                  []string   `json:"scopes"`
+	TokenEndpointAuthMethod string     `json:"token_endpoint_auth_method"`
+	AllowedOrigins          []string   `json:"allowed_origins"`
+	CreatedAt               time.Time  `json:"created_at"`
+	RevokedAt               *time.Time `json:"revoked_at,omitempty"`
 }
 
 type oidcClientCreatedResponse struct {
 	oidcClientResponse
-	ClientSecret string `json:"client_secret"`
+	// A public client has no secret, so the field is absent rather than empty:
+	// a caller must be able to tell "no credential was minted" from "here is
+	// your credential" without comparing it to a sentinel string.
+	ClientSecret string `json:"client_secret,omitempty"`
 }
 
 type registerOIDCClientRequest struct {
-	Name         string   `json:"name"`
-	RedirectURIs []string `json:"redirect_uris"`
-	GrantTypes   []string `json:"grant_types"`
-	Scopes       []string `json:"scopes"`
+	Name                    string   `json:"name"`
+	RedirectURIs            []string `json:"redirect_uris"`
+	GrantTypes              []string `json:"grant_types"`
+	Scopes                  []string `json:"scopes"`
+	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
+	AllowedOrigins          []string `json:"allowed_origins"`
 }
 
 func (o options) registerOIDCClientRoutes(r chiRouter) {
@@ -706,12 +713,14 @@ func (o options) handleRegisterOIDCClient(w http.ResponseWriter, r *http.Request
 	}
 
 	registered, err := o.oidcClients.Register(r.Context(), oidc.RegisterInput{
-		AccountID:    account.ID,
-		Name:         body.Name,
-		RedirectURIs: body.RedirectURIs,
-		GrantTypes:   body.GrantTypes,
-		Scopes:       body.Scopes,
-		RegisteredBy: user.ID,
+		AccountID:               account.ID,
+		Name:                    body.Name,
+		RedirectURIs:            body.RedirectURIs,
+		GrantTypes:              body.GrantTypes,
+		Scopes:                  body.Scopes,
+		RegisteredBy:            user.ID,
+		TokenEndpointAuthMethod: body.TokenEndpointAuthMethod,
+		AllowedOrigins:          body.AllowedOrigins,
 	})
 	if err != nil {
 		o.writeOIDCClientError(w, r, err)
@@ -790,15 +799,21 @@ func oidcClientIDFrom(r *http.Request) (id.UUID, bool) {
 }
 
 func newOIDCClientResponse(c oidc.Client) oidcClientResponse {
+	origins := c.AllowedOrigins
+	if origins == nil {
+		origins = []string{}
+	}
 	return oidcClientResponse{
-		ID:           c.ID.String(),
-		ClientID:     c.ClientID,
-		Name:         c.Name,
-		RedirectURIs: c.RedirectURIs,
-		GrantTypes:   c.GrantTypes,
-		Scopes:       c.Scopes,
-		CreatedAt:    c.CreatedAt,
-		RevokedAt:    c.RevokedAt,
+		ID:                      c.ID.String(),
+		ClientID:                c.ClientID,
+		Name:                    c.Name,
+		RedirectURIs:            c.RedirectURIs,
+		GrantTypes:              c.GrantTypes,
+		Scopes:                  c.Scopes,
+		TokenEndpointAuthMethod: c.TokenEndpointAuthMethod,
+		AllowedOrigins:          origins,
+		CreatedAt:               c.CreatedAt,
+		RevokedAt:               c.RevokedAt,
 	}
 }
 

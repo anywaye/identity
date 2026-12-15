@@ -33,6 +33,16 @@ const (
 	CodeOpenIDRequired = "openid_required"
 )
 
+// Token endpoint authentication, as RFC 7591 names it. These are the only two
+// values this provider implements: a confidential client proves a secret it
+// kept, and a public client proves possession of the authorization code and its
+// PKCE verifier, which is the only proof a browser or native application can
+// keep without shipping a credential inside its binary.
+const (
+	AuthMethodBasic = "client_secret_basic"
+	AuthMethodNone  = "none"
+)
+
 // FieldError is a per-field validation failure, rendered as one entry of a
 // 422's errors[].
 type FieldError struct {
@@ -49,7 +59,8 @@ const (
 
 	MaxNameLength = 120
 
-	MaxRedirectURIs = 10
+	MaxRedirectURIs   = 10
+	MaxAllowedOrigins = 10
 )
 
 const (
@@ -71,6 +82,16 @@ type Client struct {
 	Scopes       []string
 	CreatedAt    time.Time
 	CreatedBy    id.UUID
+
+	// TokenEndpointAuthMethod is client_secret_basic for a confidential client
+	// and none for a public one. The database ties it to the presence of a
+	// secret digest, so a row cannot claim to be public and still hold a
+	// credential nobody was told about.
+	TokenEndpointAuthMethod string
+	// AllowedOrigins is this client's exact CORS allow-list, set by the account
+	// owner alongside redirect_uris. The union of active clients' lists is what
+	// the OIDC protocol endpoints reflect; no other surface reads it.
+	AllowedOrigins []string
 
 	RevokedAt    *time.Time
 	RevokedBy    *id.UUID
@@ -96,6 +117,98 @@ func (c Client) AllowsRedirectURI(candidate string) bool {
 // AllowsScope reports whether this client may be granted a scope.
 func (c Client) AllowsScope(scope string) bool { return slices.Contains(c.Scopes, scope) }
 
+// AllowsOrigin reports whether an Origin header is on this client's CORS
+// allow-list. Exact equality, like AllowsRedirectURI: a prefix comparison here
+// would let any subdomain of a registered origin read a token response.
+func (c Client) AllowsOrigin(origin string) bool {
+	return slices.Contains(c.AllowedOrigins, origin)
+}
+
+// IsPublic reports whether this registration authenticates without a secret.
+func (c Client) IsPublic() bool { return c.TokenEndpointAuthMethod == AuthMethodNone }
+
+// ValidateTokenEndpointAuthMethod checks and defaults a registration's client
+// authentication method.
+//
+// Absent means client_secret_basic: an existing caller that does not know about
+// public clients keeps the confidential registration it always had, and an old
+// deployment's rows carry the same meaning without a backfill.
+func ValidateTokenEndpointAuthMethod(give string) (string, error) {
+	method := strings.TrimSpace(give)
+	if method == "" {
+		return AuthMethodBasic, nil
+	}
+	if method != AuthMethodBasic && method != AuthMethodNone {
+		return "", fieldErr("token_endpoint_auth_method", CodeUnsupported)
+	}
+	return method, nil
+}
+
+// ValidateAllowedOrigins checks and normalizes a registration's CORS
+// allow-list.
+//
+// An origin is a scheme, a host and an optional port — no path, no query, no
+// fragment, no user info and no wildcard. Plain http is accepted only on
+// loopback, for the same reason ValidateRedirectURIs accepts it there: a
+// developer's local product still works, and no plain-http origin ever reaches
+// a deployed allow-list.
+//
+// Absent is supported and means NO cross-origin access. It is not filled from
+// redirect_uris: those name where a browser may be sent, which is a different
+// question from which origins may read a protocol response.
+func ValidateAllowedOrigins(give []string) ([]string, error) {
+	if len(give) > MaxAllowedOrigins {
+		return nil, fieldErr("allowed_origins", CodeTooMany)
+	}
+
+	out := make([]string, 0, len(give))
+	for _, raw := range give {
+		trimmed := strings.TrimSpace(raw)
+		origin, err := validateOrigin(trimmed)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(out, origin) {
+			out = append(out, origin)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+func validateOrigin(raw string) (string, error) {
+	invalid := fieldErr("allowed_origins", CodeInvalidFormat)
+
+	if raw == "" {
+		return "", invalid
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return "", invalid
+	}
+	if !parsed.IsAbs() || parsed.Host == "" || parsed.User != nil {
+		return "", invalid
+	}
+	if parsed.Path != "" && parsed.Path != "/" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return "", invalid
+	}
+	if strings.ContainsAny(parsed.Host, "*") {
+		return "", invalid
+	}
+
+	switch parsed.Scheme {
+	case "https":
+		return parsed.Scheme + "://" + parsed.Host, nil
+	case "http":
+		if !isLoopbackHost(parsed.Hostname()) {
+			return "", invalid
+		}
+		return parsed.Scheme + "://" + parsed.Host, nil
+	default:
+		return "", invalid
+	}
+}
+
 // NewClientCredentials mints a client id and a client secret.
 //
 // Both are 32 random bytes, base64url. The id is a handle that has to be
@@ -106,15 +219,27 @@ func (c Client) AllowsScope(scope string) bool { return slices.Contains(c.Scopes
 // returning only one of them is a function that will eventually return the wrong
 // one.
 func NewClientCredentials() (clientID, secret string, err error) {
-	rawID, err := randomBytes(clientIDBytes)
+	clientID, err = NewClientID()
 	if err != nil {
-		return "", "", fmt.Errorf("oidc: minting a client id: %w", err)
+		return "", "", err
 	}
 	rawSecret, err := randomBytes(clientIDBytes)
 	if err != nil {
 		return "", "", fmt.Errorf("oidc: minting a client secret: %w", err)
 	}
-	return base64.RawURLEncoding.EncodeToString(rawID), base64.RawURLEncoding.EncodeToString(rawSecret), nil
+	return clientID, base64.RawURLEncoding.EncodeToString(rawSecret), nil
+}
+
+// NewClientID mints only the public handle. A public client uses a separate
+// function rather than calling NewClientCredentials and discarding the secret:
+// the secret for a client that cannot keep one must never exist, not merely
+// never be returned.
+func NewClientID() (string, error) {
+	rawID, err := randomBytes(clientIDBytes)
+	if err != nil {
+		return "", fmt.Errorf("oidc: minting a client id: %w", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(rawID), nil
 }
 
 // SecretDigest is the value stored in oidc_clients.secret_digest: the lower-case

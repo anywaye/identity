@@ -1575,7 +1575,7 @@ func TestOIDCClientRegistrationResponse(t *testing.T) {
 		t.Fatalf("= %d, want 200; body: %s", rec.Code, rec.Body)
 	}
 
-	want := []string{"id", "client_id", "name", "redirect_uris", "grant_types", "scopes", "created_at"}
+	want := []string{"id", "client_id", "name", "redirect_uris", "grant_types", "scopes", "token_endpoint_auth_method", "allowed_origins", "created_at"}
 	if len(rec.JSON) != len(want) {
 		t.Errorf("the body has %d fields (%v), want exactly %d", len(rec.JSON), sortedKeys(rec.JSON), len(want))
 	}

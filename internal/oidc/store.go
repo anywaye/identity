@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -56,34 +57,50 @@ var ErrNoAuthCode = errors.New("authorization code is not redeemable")
 // credentials, it records them, and a store that minted its own would have no way
 // to hand the raw value back to the only caller entitled to see it.
 type CreateClientParams struct {
-	AccountID    id.UUID
-	ClientID     string
-	Name         string
-	SecretDigest string
-	RedirectURIs []string
-	GrantTypes   []string
-	Scopes       []string
-	CreatedBy    id.UUID
-	CreatedAt    time.Time
+	AccountID               id.UUID
+	ClientID                string
+	Name                    string
+	SecretDigest            string
+	RedirectURIs            []string
+	GrantTypes              []string
+	Scopes                  []string
+	CreatedBy               id.UUID
+	CreatedAt               time.Time
+	TokenEndpointAuthMethod string
+	AllowedOrigins          []string
 }
 
-const clientColumns = `id, account_id, client_id, name, secret_digest, redirect_uris, grant_types, scopes, ` +
-	`revoked_at, revoke_reason, revoked_by, created_at, created_by`
+// The digest is COALESCE'd back to the empty string so a public client's SQL
+// NULL scans into the same Go type as a confidential client's digest. Empty
+// means "no secret" everywhere in this package, and the table's CHECK is what
+// keeps that from disagreeing with the auth method.
+const clientColumns = `id, account_id, client_id, name, COALESCE(secret_digest, ''), redirect_uris, grant_types, scopes, ` +
+	`token_endpoint_auth_method, allowed_origins, revoked_at, revoke_reason, revoked_by, created_at, created_by`
 
 // CreateClient inserts a registration and returns the stored row.
 func (s *Store) CreateClient(ctx context.Context, q db.Querier, p CreateClientParams) (Client, error) {
 	const query = `
 		INSERT INTO oidc_clients
 			(account_id, client_id, name, secret_digest, redirect_uris, grant_types, scopes,
-			 created_at, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			 token_endpoint_auth_method, allowed_origins, created_at, created_by)
+		VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, $9, $10, $11)
 		RETURNING ` + clientColumns
+
+	method := p.TokenEndpointAuthMethod
+	if method == "" {
+		method = AuthMethodBasic
+	}
+	origins := p.AllowedOrigins
+	if origins == nil {
+		origins = []string{}
+	}
 
 	var c Client
 	err := q.QueryRow(ctx, query,
-		p.AccountID, p.ClientID, p.Name, p.SecretDigest, p.RedirectURIs, p.GrantTypes, p.Scopes, p.CreatedAt, p.CreatedBy,
+		p.AccountID, p.ClientID, p.Name, p.SecretDigest, p.RedirectURIs, p.GrantTypes, p.Scopes,
+		method, origins, p.CreatedAt, p.CreatedBy,
 	).Scan(&c.ID, &c.AccountID, &c.ClientID, &c.Name, &c.SecretDigest, &c.RedirectURIs, &c.GrantTypes, &c.Scopes,
-		&c.RevokedAt, &c.RevokeReason, &c.RevokedBy, &c.CreatedAt, &c.CreatedBy)
+		&c.TokenEndpointAuthMethod, &c.AllowedOrigins, &c.RevokedAt, &c.RevokeReason, &c.RevokedBy, &c.CreatedAt, &c.CreatedBy)
 	if err != nil {
 		return Client{}, fmt.Errorf("oidc: creating a client: %w", err)
 	}
@@ -206,7 +223,7 @@ func (s *Store) RevokeClient(ctx context.Context, q db.Querier, rowID, accountID
 	var c Client
 	err := q.QueryRow(ctx, query, rowID, accountID, at, by, reason).Scan(
 		&c.ID, &c.AccountID, &c.ClientID, &c.Name, &c.SecretDigest, &c.RedirectURIs, &c.GrantTypes, &c.Scopes,
-		&c.RevokedAt, &c.RevokeReason, &c.RevokedBy, &c.CreatedAt, &c.CreatedBy,
+		&c.TokenEndpointAuthMethod, &c.AllowedOrigins, &c.RevokedAt, &c.RevokeReason, &c.RevokedBy, &c.CreatedAt, &c.CreatedBy,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		existing, lookupErr := s.ClientByRowID(ctx, q, rowID)
@@ -235,8 +252,41 @@ type rowScanner interface {
 func scanClient(row rowScanner) (Client, error) {
 	var c Client
 	if err := row.Scan(&c.ID, &c.AccountID, &c.ClientID, &c.Name, &c.SecretDigest, &c.RedirectURIs,
-		&c.GrantTypes, &c.Scopes, &c.RevokedAt, &c.RevokeReason, &c.RevokedBy, &c.CreatedAt, &c.CreatedBy); err != nil {
+		&c.GrantTypes, &c.Scopes, &c.TokenEndpointAuthMethod, &c.AllowedOrigins,
+		&c.RevokedAt, &c.RevokeReason, &c.RevokedBy, &c.CreatedAt, &c.CreatedBy); err != nil {
 		return Client{}, err
 	}
 	return c, nil
+}
+
+// ActiveOrigins is the union of the CORS origins live registrations have
+// declared. Revoked clients are excluded: a revoked registration must stop
+// being an allowed origin the moment it is revoked, not when a cache expires.
+//
+// The union is read from the table on each protocol request rather than held
+// in memory. A cached allow-list would survive a registration or revocation
+// until the process restarted, and the list is the thing an account owner
+// changed when they registered a new product.
+func (s *Store) ActiveOrigins(ctx context.Context, q db.Querier) ([]string, error) {
+	const query = `SELECT DISTINCT unnest(allowed_origins) FROM oidc_clients WHERE revoked_at IS NULL`
+
+	rows, err := q.Query(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("oidc: reading active client origins: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]string, 0, 4)
+	for rows.Next() {
+		var origin string
+		if err := rows.Scan(&origin); err != nil {
+			return nil, fmt.Errorf("oidc: reading a client origin: %w", err)
+		}
+		out = append(out, origin)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("oidc: reading client origins: %w", err)
+	}
+	slices.Sort(out)
+	return out, nil
 }
