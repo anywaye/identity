@@ -32,6 +32,13 @@ type AuthRequest struct {
 	Subject  *id.UUID
 	AuthTime *time.Time
 
+	// Audience is the resource the token will be minted for, resolved from the
+	// registration when the request was created — not re-read later, so a code
+	// already in flight cannot be re-aimed by changing the registration.
+	Audience string
+	// AccountID is the tenant the client asked to act in, when it asked for one.
+	AccountID *id.UUID
+
 	CreatedAt      time.Time
 	ExpiresAt      time.Time
 	CodeDigest     *string
@@ -61,11 +68,14 @@ type NewAuthRequest struct {
 	LoginHint           string
 	CreatedAt           time.Time
 	ExpiresAt           time.Time
+	Audience            string
+	AccountID           *id.UUID
 }
 
 const authRequestColumns = `r.id, r.client_row_id, c.client_id, c.name AS client_name, ` +
 	`r.redirect_uri, r.state, r.nonce, r.response_type, r.response_mode, r.scopes, ` +
 	`r.code_challenge, r.code_challenge_method, r.login_hint, ` +
+	`COALESCE(r.audience, ''), r.account_id, ` +
 	`r.subject, r.auth_time, r.created_at, r.expires_at, r.code_digest, r.code_consumed_at`
 
 // CreateAuthRequest records a validated authorization request.
@@ -79,14 +89,17 @@ func (s *Store) CreateAuthRequest(ctx context.Context, q db.Querier, n NewAuthRe
 	const query = `
 		INSERT INTO oidc_auth_requests
 			(client_row_id, redirect_uri, state, nonce, response_type, response_mode, scopes,
-			 code_challenge, code_challenge_method, login_hint, created_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+			 code_challenge, code_challenge_method, login_hint, created_at, expires_at,
+			 audience, account_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+		        NULLIF($13, ''), $14)
 		RETURNING id`
 
 	var rowID id.UUID
 	if err := q.QueryRow(ctx, query,
 		n.ClientRowID, n.RedirectURI, n.State, n.Nonce, n.ResponseType, n.ResponseMode, n.Scopes,
 		n.CodeChallenge, n.CodeChallengeMethod, n.LoginHint, n.CreatedAt, n.ExpiresAt,
+		n.Audience, n.AccountID,
 	).Scan(&rowID); err != nil {
 		return AuthRequest{}, fmt.Errorf("oidc: creating an auth request: %w", err)
 	}
@@ -217,6 +230,7 @@ func scanAuthRequest(row rowScanner) (AuthRequest, error) {
 	var clientName *string
 	if err := row.Scan(&r.ID, &r.ClientRowID, &r.ClientID, &clientName, &r.RedirectURI, &r.State, &r.Nonce,
 		&r.ResponseType, &r.ResponseMode, &r.Scopes, &r.CodeChallenge, &r.CodeChallengeMethod, &r.LoginHint,
+		&r.Audience, &r.AccountID,
 		&r.Subject, &r.AuthTime, &r.CreatedAt, &r.ExpiresAt, &r.CodeDigest, &r.CodeConsumedAt); err != nil {
 		return AuthRequest{}, err
 	}

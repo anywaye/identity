@@ -20,7 +20,10 @@ type RefreshToken struct {
 	ClientRowID id.UUID
 	Subject     id.UUID
 	Scopes      []string
-	IssuedAt    time.Time
+	// AccountID is the tenant the original authorization named, when it named
+	// one. It is carried on every rotation and checked again on every refresh.
+	AccountID *id.UUID
+	IssuedAt  time.Time
 	ExpiresAt   time.Time
 	RevokedAt   *time.Time
 	UsedAt      *time.Time
@@ -34,6 +37,7 @@ type NewRefreshToken struct {
 	Subject     id.UUID
 	TokenDigest string
 	Scopes      []string
+	AccountID   *id.UUID
 	IssuedAt    time.Time
 	ExpiresAt   time.Time
 }
@@ -72,16 +76,16 @@ func NewRefreshTokenValue() (value, digest string, err error) {
 	return value, SecretDigest(value), nil
 }
 
-const refreshTokenColumns = `id, client_row_id, subject, scopes, issued_at, expires_at, revoked_at, used_at, replaced_by`
+const refreshTokenColumns = `id, client_row_id, subject, scopes, account_id, issued_at, expires_at, revoked_at, used_at, replaced_by`
 
 // CreateRefreshToken records a freshly minted refresh token.
 func (s *Store) CreateRefreshToken(ctx context.Context, q db.Querier, n NewRefreshToken) error {
 	const query = `
 		INSERT INTO oidc_refresh_tokens
-			(id, client_row_id, subject, token_digest, scopes, issued_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`
+			(id, client_row_id, subject, token_digest, scopes, account_id, issued_at, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
 
-	if _, err := q.Exec(ctx, query, n.ID, n.ClientRowID, n.Subject, n.TokenDigest, n.Scopes, n.IssuedAt, n.ExpiresAt); err != nil {
+	if _, err := q.Exec(ctx, query, n.ID, n.ClientRowID, n.Subject, n.TokenDigest, n.Scopes, n.AccountID, n.IssuedAt, n.ExpiresAt); err != nil {
 		return fmt.Errorf("oidc: recording a refresh token: %w", err)
 	}
 	return nil
@@ -131,7 +135,7 @@ func (s *Store) RotateRefreshToken(ctx context.Context, q db.Querier, digest str
 
 	var t RefreshToken
 	err := q.QueryRow(ctx, claim, digest, now).Scan(
-		&t.ID, &t.ClientRowID, &t.Subject, &t.Scopes, &t.IssuedAt, &t.ExpiresAt, &t.RevokedAt, &t.UsedAt, &t.ReplacedBy,
+		&t.ID, &t.ClientRowID, &t.Subject, &t.Scopes, &t.AccountID, &t.IssuedAt, &t.ExpiresAt, &t.RevokedAt, &t.UsedAt, &t.ReplacedBy,
 	)
 	if err == nil {
 		return t, nil
@@ -210,7 +214,7 @@ func (s *Store) RefreshToken(ctx context.Context, q db.Querier, digest string) (
 
 	var t RefreshToken
 	err := q.QueryRow(ctx, query, digest).Scan(
-		&t.ID, &t.ClientRowID, &t.Subject, &t.Scopes, &t.IssuedAt, &t.ExpiresAt, &t.RevokedAt, &t.UsedAt, &t.ReplacedBy,
+		&t.ID, &t.ClientRowID, &t.Subject, &t.Scopes, &t.AccountID, &t.IssuedAt, &t.ExpiresAt, &t.RevokedAt, &t.UsedAt, &t.ReplacedBy,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RefreshToken{}, ErrNoRefreshToken

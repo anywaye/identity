@@ -68,22 +68,24 @@ type CreateClientParams struct {
 	CreatedAt               time.Time
 	TokenEndpointAuthMethod string
 	AllowedOrigins          []string
+	Audience                string
 }
 
-// The digest is COALESCE'd back to the empty string so a public client's SQL
-// NULL scans into the same Go type as a confidential client's digest. Empty
-// means "no secret" everywhere in this package, and the table's CHECK is what
-// keeps that from disagreeing with the auth method.
+// The digest and the audience are COALESCE'd back to the empty string so a
+// public client's or an older registration's SQL NULL scans into the same Go
+// type as its non-null peers. Empty means "no secret" and "no resource
+// audience" everywhere in this package, and the table's CHECKs keep the rows
+// from disagreeing with the code.
 const clientColumns = `id, account_id, client_id, name, COALESCE(secret_digest, ''), redirect_uris, grant_types, scopes, ` +
-	`token_endpoint_auth_method, allowed_origins, revoked_at, revoke_reason, revoked_by, created_at, created_by`
+	`token_endpoint_auth_method, allowed_origins, COALESCE(audience, ''), revoked_at, revoke_reason, revoked_by, created_at, created_by`
 
 // CreateClient inserts a registration and returns the stored row.
 func (s *Store) CreateClient(ctx context.Context, q db.Querier, p CreateClientParams) (Client, error) {
 	const query = `
 		INSERT INTO oidc_clients
 			(account_id, client_id, name, secret_digest, redirect_uris, grant_types, scopes,
-			 token_endpoint_auth_method, allowed_origins, created_at, created_by)
-		VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, $9, $10, $11)
+			 token_endpoint_auth_method, allowed_origins, audience, created_at, created_by)
+		VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8, $9, NULLIF($10, ''), $11, $12)
 		RETURNING ` + clientColumns
 
 	method := p.TokenEndpointAuthMethod
@@ -98,9 +100,9 @@ func (s *Store) CreateClient(ctx context.Context, q db.Querier, p CreateClientPa
 	var c Client
 	err := q.QueryRow(ctx, query,
 		p.AccountID, p.ClientID, p.Name, p.SecretDigest, p.RedirectURIs, p.GrantTypes, p.Scopes,
-		method, origins, p.CreatedAt, p.CreatedBy,
+		method, origins, p.Audience, p.CreatedAt, p.CreatedBy,
 	).Scan(&c.ID, &c.AccountID, &c.ClientID, &c.Name, &c.SecretDigest, &c.RedirectURIs, &c.GrantTypes, &c.Scopes,
-		&c.TokenEndpointAuthMethod, &c.AllowedOrigins, &c.RevokedAt, &c.RevokeReason, &c.RevokedBy, &c.CreatedAt, &c.CreatedBy)
+		&c.TokenEndpointAuthMethod, &c.AllowedOrigins, &c.Audience, &c.RevokedAt, &c.RevokeReason, &c.RevokedBy, &c.CreatedAt, &c.CreatedBy)
 	if err != nil {
 		return Client{}, fmt.Errorf("oidc: creating a client: %w", err)
 	}
@@ -223,7 +225,7 @@ func (s *Store) RevokeClient(ctx context.Context, q db.Querier, rowID, accountID
 	var c Client
 	err := q.QueryRow(ctx, query, rowID, accountID, at, by, reason).Scan(
 		&c.ID, &c.AccountID, &c.ClientID, &c.Name, &c.SecretDigest, &c.RedirectURIs, &c.GrantTypes, &c.Scopes,
-		&c.TokenEndpointAuthMethod, &c.AllowedOrigins, &c.RevokedAt, &c.RevokeReason, &c.RevokedBy, &c.CreatedAt, &c.CreatedBy,
+		&c.TokenEndpointAuthMethod, &c.AllowedOrigins, &c.Audience, &c.RevokedAt, &c.RevokeReason, &c.RevokedBy, &c.CreatedAt, &c.CreatedBy,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		existing, lookupErr := s.ClientByRowID(ctx, q, rowID)
@@ -252,7 +254,7 @@ type rowScanner interface {
 func scanClient(row rowScanner) (Client, error) {
 	var c Client
 	if err := row.Scan(&c.ID, &c.AccountID, &c.ClientID, &c.Name, &c.SecretDigest, &c.RedirectURIs,
-		&c.GrantTypes, &c.Scopes, &c.TokenEndpointAuthMethod, &c.AllowedOrigins,
+		&c.GrantTypes, &c.Scopes, &c.TokenEndpointAuthMethod, &c.AllowedOrigins, &c.Audience,
 		&c.RevokedAt, &c.RevokeReason, &c.RevokedBy, &c.CreatedAt, &c.CreatedBy); err != nil {
 		return Client{}, err
 	}

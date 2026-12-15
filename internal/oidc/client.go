@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -92,6 +93,9 @@ type Client struct {
 	// owner alongside redirect_uris. The union of active clients' lists is what
 	// the OIDC protocol endpoints reflect; no other surface reads it.
 	AllowedOrigins []string
+	// Audience is the resource this client's access tokens are minted for.
+	// Empty means the standard OIDC behaviour: aud is the client_id.
+	Audience string
 
 	RevokedAt    *time.Time
 	RevokedBy    *id.UUID
@@ -142,6 +146,29 @@ func ValidateTokenEndpointAuthMethod(give string) (string, error) {
 		return "", fieldErr("token_endpoint_auth_method", CodeUnsupported)
 	}
 	return method, nil
+}
+
+// clientAudiencePattern is the shape session-token audiences already use, and
+// the shape 00041's CHECK enforces in the database. One lowercase letter to
+// start, then at most 63 lowercase letters, digits or hyphens: a resource name
+// that a verifier can compare as one opaque string and a log can quote safely.
+var clientAudiencePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
+
+// ValidateClientAudience normalizes an optional resource audience.
+//
+// Absent means standard OIDC: the access token's aud stays the client_id, so
+// every registration that predates this field keeps the tokens it already
+// gets. A present value must be a single resource name — never a list, a URL
+// or a wildcard, none of which this provider agrees to sign.
+func ValidateClientAudience(give string) (string, error) {
+	audience := strings.TrimSpace(give)
+	if audience == "" {
+		return "", nil
+	}
+	if !clientAudiencePattern.MatchString(audience) {
+		return "", fieldErr("audience", CodeInvalidFormat)
+	}
+	return audience, nil
 }
 
 // ValidateAllowedOrigins checks and normalizes a registration's CORS

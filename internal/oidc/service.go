@@ -89,6 +89,7 @@ type RegisterInput struct {
 	RegisteredBy            id.UUID
 	TokenEndpointAuthMethod string
 	AllowedOrigins          []string
+	Audience                string
 }
 
 // RegisteredClient is a new registration and its one-time secret.
@@ -138,6 +139,10 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (RegisteredCli
 	if err != nil {
 		return RegisteredClient{}, err
 	}
+	audience, err := ValidateClientAudience(in.Audience)
+	if err != nil {
+		return RegisteredClient{}, err
+	}
 
 	// A public client mints no secret at all. Reusing NewClientCredentials and
 	// throwing the secret away would leave a credential in existence that the
@@ -174,6 +179,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (RegisteredCli
 			CreatedAt:               now,
 			TokenEndpointAuthMethod: method,
 			AllowedOrigins:          origins,
+			Audience:                audience,
 		})
 		if err != nil {
 			return err
