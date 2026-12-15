@@ -23,7 +23,15 @@
 -- and indexes but NOT row-level-security policies.
 --
 -- WHAT THIS ADDS. One PERMISSIVE SELECT policy, for the same two roles 00016
--- names. When there is no account context it lets a protocol request resolve
+-- names — resolved AT RUNTIME as `current_user` and `current_user || '_app'`,
+-- not written down. kit's prod cluster runs migrations as identity_app, whose
+-- companion login role is identity_app_app; a provisioned local/test cluster
+-- runs as identity with identity_app. A hardcoded `TO identity, identity_app`
+-- fails on prod with `role "identity" does not exist` (42704) before the policy
+-- is created and leaves no version-42 row in goose_db_version, which is why
+-- editing this applied-but-unrecorded file is safe. Mirroring protect_table, a
+-- missing role is a clear exception rather than a policy naming a role that
+-- can never match. When there is no account context it lets a protocol request resolve
 -- the registration rows it needs — the client's redirect URIs, auth method,
 -- secret digest and allowed origins. When an account context IS set, the
 -- second disjunct collapses to the very predicate 00016 already uses, so this
@@ -38,10 +46,34 @@
 
 -- +goose Up
 
-CREATE POLICY oidc_clients_anywaye_protocol_select ON oidc_clients
-    FOR SELECT TO identity, identity_app
-    USING (anywaye.current_account_id() IS NULL
-           OR account_id = anywaye.current_account_id());
+-- +goose StatementBegin
+DO $protocol_read$
+declare
+  owner_role text := current_user;
+  login_role text := current_user || '_app';
+begin
+  if not exists (select 1 from pg_roles where rolname = owner_role) then
+    raise exception '00042: migration role % does not exist.', owner_role
+      using errcode = 'undefined_object';
+  end if;
+
+  if not exists (select 1 from pg_roles where rolname = login_role and rolcanlogin) then
+    raise exception '00042: % is not a LOGIN role on this cluster.', login_role
+      using errcode = 'undefined_object',
+            hint = 'kit provisions <service> and <service>_app; this migration names current_user and current_user || ''_app'' at runtime so it works under either naming (prod identity_app/identity_app_app, local identity/identity_app).';
+  end if;
+
+  execute format(
+    'create policy %I on %s for select to %I, %I using (%s)',
+    'oidc_clients_anywaye_protocol_select',
+    'oidc_clients',
+    owner_role,
+    login_role,
+    'anywaye.current_account_id() is null or account_id = anywaye.current_account_id()'
+  );
+end
+$protocol_read$;
+-- +goose StatementEnd
 
 -- +goose Down
 

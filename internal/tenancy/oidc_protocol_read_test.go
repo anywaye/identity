@@ -99,10 +99,21 @@ func TestTenancyOIDCProtocolReadsWorkWithoutAnAccountContext(t *testing.T) {
 			t.Error("the protocol policy is restrictive: it would AND with the account-scoped SELECT " +
 				"policy and still hide every row from an account-less request")
 		}
-		for _, role := range []string{"identity", "identity_app"} {
+		// The policy names its roles at RUNTIME as current_user and
+		// current_user || '_app' — identity/identity_app on a provisioned local
+		// cluster, identity_app/identity_app_app on kit's prod cluster. Derive
+		// both from the connection's current_user so this holds under either
+		// naming; a hardcoded pair would fail on prod for the same reason the
+		// original migration did.
+		var migrationRole string
+		if err := conn.QueryRow(ctx, `select current_user`).Scan(&migrationRole); err != nil {
+			t.Fatalf("reading current_user: %v", err)
+		}
+		for _, role := range []string{migrationRole, migrationRole + "_app"} {
 			if !strings.Contains(p.roles, role) {
-				t.Errorf("the protocol policy's roles are %s, which does not name %s. Both the "+
-					"migration role and the serving role must be covered", p.roles, role)
+				t.Errorf("the protocol policy's roles are %s, which does not name %s (derived "+
+					"from current_user %s). Both the migration role and its companion login "+
+					"role must be covered", p.roles, role, migrationRole)
 			}
 		}
 		if p.withCheck != "" {
