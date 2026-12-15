@@ -96,7 +96,7 @@ func TestTenancyOIDCProtocolReadsWorkWithoutAnAccountContext(t *testing.T) {
 				"policy would open a write path with no account context", p.cmd)
 		}
 		if !p.permissive {
-			t.Error("the protocol policy is restrictive: it would AND with the account-scoped SELECT "+
+			t.Error("the protocol policy is restrictive: it would AND with the account-scoped SELECT " +
 				"policy and still hide every row from an account-less request")
 		}
 		for _, role := range []string{"identity", "identity_app"} {
