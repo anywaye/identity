@@ -1493,6 +1493,18 @@ The library's own permissive CORS defaults (credentialed, allow-any-origin)
 are stripped at `delegateOIDC`; the registered-origin allow-list is the only
 CORS policy this service has.
 
+**Why a protocol request can see a registration at all.** `oidc_clients` is
+account-scoped and `00016` puts it under `FORCE ROW LEVEL SECURITY`, but an
+account is exactly what a discovery, authorize, token or CORS request does not
+have — the flow is trying to discover or bind one. `00042` adds one permissive
+SELECT policy for `identity` and `identity_app`: with no `anywaye.account_id`
+in the session it exposes the registration rows needed to resolve a `client_id`
+and its origins, and with an account set it scopes by `account_id` exactly as
+before. It is SELECT only — insert, update and delete keep their account-scoped
+checks. `internal/tenancy/oidc_protocol_read_test.go` and
+`internal/oidc/protocol_rls_test.go` hold this against the real public schema as
+`identity_app`, because a `LIKE INCLUDING ALL` test fixture copies no policies.
+
 ### The sign-in interaction, and the login UI
 
 **`identity` renders no HTML.** There is no view, no template and no page; the

@@ -6,6 +6,18 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed (OIDC protocol reads under FORCE RLS)
+
+- Migration `00042` adds a SELECT-only, permissive policy on `oidc_clients` for
+  `identity` and `identity_app`. With no `anywaye.account_id` in the session it
+  lets discovery, authorize, token and CORS resolve a registered client and its
+  allowed origins; with an account set it is scoped by `account_id`, and writes
+  keep the original account-scoped `USING`/`WITH CHECK` clauses. FORCE RLS,
+  NOSUPERUSER and NOBYPASSRLS are unchanged. Decision D25 records the finding.
+- Regression tests drive the real store methods and the policy catalog against
+  the public schema as `identity_app`; the schema-cloning fixtures that hid the
+  defect copy no row-level-security policies.
+
 ### Added (resource audience and account-bound OIDC tokens; contract 1.19.0)
 
 - `POST /v1/accounts/:id/oidc-clients` accepts an optional `audience`: one

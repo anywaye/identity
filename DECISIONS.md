@@ -2271,3 +2271,52 @@ redirect-URI matching, CORS and the per-client scope table are untouched. An
 tenant, and the scopes still decide what the bearer may do in it. Machine
 tokens keep their own audience vocabulary; this decision is about the human
 code flow.
+
+## D25: the OIDC protocol needs a client read with no account context
+
+**Raised** by a live deployment, not by a test. `00016` protects `oidc_clients`
+with `FORCE ROW LEVEL SECURITY` and a single qualifier on each of its four
+policies: `account_id = (select anywaye.current_account_id())`. Registration
+worked because that request carries an account. The next discovery request with
+the freshly registered Origin got no `Access-Control-Allow-Origin`, and
+`/oidc/authorize` answered 400 `unable to retrieve client by id` — the log said
+`no oidc client with that client_id` for a row written seconds earlier. Both
+reads run with no account in the session, so `current_account_id()` was NULL and
+the qualifier was NULL for every row.
+
+**RULED: one additional permissive SELECT policy, not a relaxation of the
+boundary.** `00042` creates
+`oidc_clients_anywaye_protocol_select` for `identity` and `identity_app` with
+`USING (anywaye.current_account_id() IS NULL OR account_id =
+anywaye.current_account_id())`. A protocol request has nothing to set an
+account from before it has read the client — the account is what the flow
+discovers or binds — so the first disjunct is the one case that was broken. The
+second keeps an authenticated session exactly where `00016` put it: its own
+account's rows. The policy is SELECT only. The insert, update and delete
+policies and their `WITH CHECK` clauses are untouched, so no account-less
+session gains a write of any kind.
+
+The usual escapes were rejected on the evidence that produced the bug. The
+serving role stays NOSUPERUSER NOBYPASSRLS, or RLS would be inert. FORCE stays
+on, because the migration role owns the table and an owner exemption would make
+every policy in `00016` decorative. A SECURITY DEFINER reader would not help:
+FORCE applies to the definer too. The tests had missed the defect because
+`dbtest.Schema` clones tables with `LIKE ... INCLUDING ALL`, which copies
+columns, defaults and indexes but **not** policies — a suite green against a
+clone is silent about the table production actually reads.
+
+An `account_id` sent by a client at authorize time is still a *request*, not a
+session identity (D24). The protocol policy does not read that value: setting
+`anywaye.account_id` remains a decision this service makes after it knows who
+is asking, and the membership check at token time is what enforces it.
+
+### What did NOT change
+
+The login hop, flow cookie, login-CSRF refusal, S256 PKCE, exact redirect-URI
+matching, CORS rule and per-client scope table are all unchanged. No new column,
+no new role grant and no runtime configuration: the fix is one database policy
+plus a regression test that runs against the real public schema as
+`identity_app`. `internal/tenancy/oidc_protocol_read_test.go` also asserts that
+the five policies are exactly the original four plus this one and that the
+original four were not widened, so a future `USING(true)` is a red build rather
+than a quiet widening.
