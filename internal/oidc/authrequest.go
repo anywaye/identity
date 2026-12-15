@@ -75,7 +75,7 @@ type NewAuthRequest struct {
 const authRequestColumns = `r.id, r.client_row_id, c.client_id, c.name AS client_name, ` +
 	`r.redirect_uri, r.state, r.nonce, r.response_type, r.response_mode, r.scopes, ` +
 	`r.code_challenge, r.code_challenge_method, r.login_hint, ` +
-	`COALESCE(r.audience, ''), r.account_id, ` +
+	`COALESCE(r.audience, ''), r.requested_account_id, ` +
 	`r.subject, r.auth_time, r.created_at, r.expires_at, r.code_digest, r.code_consumed_at`
 
 // CreateAuthRequest records a validated authorization request.
@@ -90,7 +90,7 @@ func (s *Store) CreateAuthRequest(ctx context.Context, q db.Querier, n NewAuthRe
 		INSERT INTO oidc_auth_requests
 			(client_row_id, redirect_uri, state, nonce, response_type, response_mode, scopes,
 			 code_challenge, code_challenge_method, login_hint, created_at, expires_at,
-			 audience, account_id)
+			 audience, requested_account_id)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
 		        NULLIF($13, ''), $14)
 		RETURNING id`

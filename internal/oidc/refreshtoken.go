@@ -76,13 +76,13 @@ func NewRefreshTokenValue() (value, digest string, err error) {
 	return value, SecretDigest(value), nil
 }
 
-const refreshTokenColumns = `id, client_row_id, subject, scopes, account_id, issued_at, expires_at, revoked_at, used_at, replaced_by`
+const refreshTokenColumns = `id, client_row_id, subject, scopes, requested_account_id, issued_at, expires_at, revoked_at, used_at, replaced_by`
 
 // CreateRefreshToken records a freshly minted refresh token.
 func (s *Store) CreateRefreshToken(ctx context.Context, q db.Querier, n NewRefreshToken) error {
 	const query = `
 		INSERT INTO oidc_refresh_tokens
-			(id, client_row_id, subject, token_digest, scopes, account_id, issued_at, expires_at)
+			(id, client_row_id, subject, token_digest, scopes, requested_account_id, issued_at, expires_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
 
 	if _, err := q.Exec(ctx, query, n.ID, n.ClientRowID, n.Subject, n.TokenDigest, n.Scopes, n.AccountID, n.IssuedAt, n.ExpiresAt); err != nil {

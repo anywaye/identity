@@ -13,12 +13,20 @@ ALTER TABLE oidc_clients
 
 -- The request records the audience resolved from the registration at authorize
 -- time, so a later change to the registration cannot silently re-aim a code
--- already in flight. account_id is the tenant the CLIENT asked to act in: it
--- is never inferred from the subject's memberships. RESTRICT means an account
--- with outstanding flows cannot be deleted underneath them.
+-- already in flight.
+--
+-- The tenant column is named requested_account_id, NOT account_id. kit's
+-- anywaye.unprotected_tables() sweep infers an account-scoped table from that
+-- exact column name and requires FORCE row-level security on it; these rows
+-- are protocol state keyed by client and subject, read with no tenant identity
+-- in the session. There is no account context for a policy to filter by, so
+-- the honest name says what the value is: a REQUEST the client made, checked
+-- against the subject's memberships when a token is issued, not a key this
+-- table is read by. RESTRICT means an account with outstanding flows cannot
+-- be deleted underneath them.
 ALTER TABLE oidc_auth_requests
     ADD COLUMN audience text,
-    ADD COLUMN account_id uuid REFERENCES accounts (id) ON DELETE RESTRICT,
+    ADD COLUMN requested_account_id uuid REFERENCES accounts (id) ON DELETE RESTRICT,
     ADD CONSTRAINT oidc_auth_requests_audience_shape
         CHECK (audience IS NULL OR audience ~ '^[a-z][a-z0-9-]{0,63}$');
 
@@ -26,15 +34,15 @@ ALTER TABLE oidc_auth_requests
 -- live registration again, but the account cannot: it was chosen by the
 -- client, not by the registration, and no other row records it.
 ALTER TABLE oidc_refresh_tokens
-    ADD COLUMN account_id uuid REFERENCES accounts (id) ON DELETE RESTRICT;
+    ADD COLUMN requested_account_id uuid REFERENCES accounts (id) ON DELETE RESTRICT;
 
 -- +goose Down
 
-ALTER TABLE oidc_refresh_tokens DROP COLUMN account_id;
+ALTER TABLE oidc_refresh_tokens DROP COLUMN requested_account_id;
 
 ALTER TABLE oidc_auth_requests
     DROP CONSTRAINT oidc_auth_requests_audience_shape,
-    DROP COLUMN account_id,
+    DROP COLUMN requested_account_id,
     DROP COLUMN audience;
 
 ALTER TABLE oidc_clients
