@@ -208,10 +208,11 @@ func secretBearingValues() map[string]any {
 		ExpiresAt: time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC),
 	}
 	login := generated.LoginRequest{Email: "someone@example.com", Password: fakeToken}
+	secret := fakeToken
 	registered := generated.RegisteredOIDCClient{
 		ID:           uuidOf("ab000000-0000-0000-0000-000000000001"),
 		ClientID:     "8Jm1xQ0pQz7rV2nK4wL9cT6bY3hA5sD0fG1eI2jK",
-		ClientSecret: fakeToken,
+		ClientSecret: &secret,
 		Name:         "Anytalk",
 		RedirectUris: []string{"https://app.anytalk.com/callback"},
 		GrantTypes:   []generated.RegisteredOIDCClientGrantTypes{"authorization_code"},

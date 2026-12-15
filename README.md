@@ -408,7 +408,7 @@ service quietly listening on the wrong port.
 | `GET /v1/me` | `200 {"id","email"}` | The authenticated user. `display_name` is present only when set; `theme` is present only when the user has chosen one — an absent `theme` means the system theme. `401` with no usable credential. |
 | `PATCH /v1/me` | `200 {"id","email","display_name"?,"theme"?}` | Set or clear the caller's display name and theme. `{display_name}` — trimmed, max 64 chars, empty string clears. `{theme}` — `light` or `dark`; an omitted field clears it back to the system theme, the same omission rule `display_name` has (the reference's `theme.blank?` is an absence, not a value, so the empty string is refused). `422 validation_failed` on an over-length name or a theme outside the closed set. `401` with no usable credential. |
 | `DELETE /v1/me` | `204` | Delete the caller's own account: the user row, their personal account, their memberships, and every credential they hold. `409` naming each account when the caller solely owns a team account — nothing is deleted. `401` with no usable credential. Session-only; no scope authorises it. |
-| `POST /v1/accounts/:id/oidc-clients` | `201 {id, client_id, client_secret, …}` | Register a relying party. **Owner only.** `client_secret` is returned here and never again. |
+| `POST /v1/accounts/:id/oidc-clients` | `201 {id, client_id, client_secret?, …}` | Register a relying party. **Owner only.** `token_endpoint_auth_method` is `client_secret_basic` (default) or `none`; a public client gets no `client_secret` at all. `allowed_origins` is its exact CORS allow-list for the OIDC protocol endpoints. |
 | `GET /v1/accounts/:id/oidc-clients` | `200 [{id, client_id, name, …}]` | The account's registrations, newest first. `[]` and not `null`. **Owner only.** |
 | `GET /v1/accounts/:id/oidc-clients/:clientId` | `200 {id, client_id, …}` | One registration. `clientId` is the row id, not the `client_id` the product presents. **Owner only.** |
 | `DELETE /v1/accounts/:id/oidc-clients/:clientId` | `204` | Revoke a registration, and every access token issued against it, in one transaction. `409 conflict` if already revoked. **Owner only.** |
@@ -1400,7 +1400,7 @@ These routes exist only when the four `OIDC_*` variables above are all set AND
 | `GET,POST /oidc/authorize` | `302` | The authorization endpoint. Requires PKCE with `S256`. `redirect_uri` matched **exactly**. |
 | `GET /oidc/authorize/callback` | `302` | The sign-in interaction's return leg. Mints the code. |
 | `GET,POST /oidc/login/:requestId` | `302` | The sign-in interaction. **This service renders nothing**: the GET redirects to `OIDC_LOGIN_UI_URL` and the POST completes or redirects back. Sessions, cookie and password check all stay here. |
-| `POST /oidc/token` | `200 {access_token, id_token, …}` | `grant_type=authorization_code` and nothing else. HTTP Basic client auth. |
+| `POST /oidc/token` | `200 {access_token, id_token, …}` | `grant_type=authorization_code` and nothing else. Confidential clients use HTTP Basic; public clients send `client_id` with no secret and prove the exchange with S256 PKCE. |
 | `GET,POST /oidc/userinfo` | `200 {sub, email, …}` | The claims the token was granted, and only those. |
 | `/oidc/introspect`, `/oidc/revoke`, `/oidc/end-session`, `/oidc/device_authorization` | `404 not_found` | Not built, on any method — the row carries no method because there is nothing behind it to answer one. Absent from the discovery document too. |
 
@@ -1440,6 +1440,49 @@ Two decisions the manager may want to rule on, both recorded in the code:
   have known" and 422 to "semantically wrong", so this is a deliberate departure
   and it is listed under "Known gaps" in `openid/openid.yaml`.
 
+### Public clients, and the scope of CORS
+
+Two kinds of relying party register here, and the difference is one field:
+`token_endpoint_auth_method`. The default `client_secret_basic` is a
+confidential client — identity mints a secret, keeps only its SHA-256, and
+shows the raw value once in the 201. `none` is a **public** client: a browser
+SPA or native application that cannot keep a secret, so identity mints no
+secret at all and the 201 has no `client_secret` field. Both use
+authorization code with S256 PKCE; a missing `code_challenge`, a missing or
+wrong `code_verifier` is refused. Discovery advertises both methods.
+
+The **account owner** registers the client, and sets `allowed_origins`
+alongside `redirect_uris`: the two lists answer different questions — where a
+browser may be sent, and which origins may read a protocol response — and
+neither is a fact identity can infer. Entries are exact origins
+(`https://host[:port]`, with plain `http` only on loopback), deduplicated and
+sorted; a wildcard, a path, a query or a fragment is a 422 naming the field.
+An empty list means no cross-origin access.
+
+CORS is now scoped, not prohibited everywhere:
+
+- The union of live registrations' `allowed_origins` is the allow-list for the
+  **OIDC protocol endpoints only** — `/oidc/token`, `/oidc/userinfo`,
+  `/.well-known/openid-configuration`,
+  `/.well-known/oauth-authorization-server` and `/.well-known/jwks.json`.
+  `/oidc/revoke` is not mounted, so it has no CORS either.
+- An exact match is reflected in `Access-Control-Allow-Origin` with
+  `Vary: Origin`. There is **no wildcard** and **no
+  `Access-Control-Allow-Credentials`**: protocol calls carry a client id, a
+  code and a verifier, never an ambient browser cookie. A preflight from an
+  allowed origin is answered with 2xx before authentication; a disallowed
+  origin gets no CORS grant at all.
+- Everything else gets **no CORS headers**: `POST /v1/session`, `/v1/me` and
+  the session-management routes, `/v1/accounts/…/oidc-clients`, and the whole
+  sign-in interaction — `/oidc/authorize`, `/oidc/login/:requestId` and the
+  hop to the login UI. The last of those is where "is this browser signed in,
+  did *it* start this flow" is decided, and that decision does not cross an
+  origin boundary.
+
+The library's own permissive CORS defaults (credentialed, allow-any-origin)
+are stripped at `delegateOIDC`; the registered-origin allow-list is the only
+CORS policy this service has.
+
 ### The sign-in interaction, and the login UI
 
 **`identity` renders no HTML.** There is no view, no template and no page; the
@@ -1464,9 +1507,11 @@ to the login UI.** Every question on that second hop is a question about a
 credential — is this browser signed in, did *it* start this flow, is this password
 correct, may an authorization code be minted — and an authorization decision made
 by a page on another origin is not one this service made. The hop costs one round
-trip and buys three things: no CORS anywhere (identity sends no CORS headers, and
-that is not negotiable), no credential crossing an origin boundary, and one place
-where "may this browser authenticate this request" is decided. The silent path —
+trip and buys three things: **no CORS on the credential, session or login
+routes** (identity sends no CORS headers there, and that is not negotiable), no
+credential crossing an origin boundary, and one place where "may this browser
+authenticate this request" is decided. The OIDC *protocol* endpoints are the
+separate, narrower surface described above. The silent path —
 a user who already has a session going straight through with a code — is on that
 hop, and so is the login-CSRF refusal that guards it.
 

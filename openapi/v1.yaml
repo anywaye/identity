@@ -156,7 +156,7 @@ info:
   # array. It is additive: no existing operation moved and no existing response
   # changed. Session-only, like the rest of the session surface: an api key is
   # refused with 403.
-  version: 1.17.0
+  version: 1.18.0
   summary: Authentication, sessions, multi-factor authentication, account recovery, accounts, tenancy, scoped API tokens, the admin surface, the operator surface, the agent principal and OIDC registrations.
   description: |
     `identity` is the anywaye platform's security boundary: it is what every other
@@ -4829,11 +4829,28 @@ paths:
         this product and get a token back out, so a member of the account is 403
         and a non-member is 404.
 
-        `client_id` and `client_secret` are minted here and returned here, and
-        `client_secret` is returned **once**. It is never stored — only its
-        SHA-256 is — and there is no endpoint that re-reads it. A caller that
-        loses it registers again, which is the rule a session token, an
-        invitation token and a password already follow.
+        A **confidential** client (`token_endpoint_auth_method:
+        client_secret_basic`, the default) gets a `client_id` and a
+        `client_secret` minted here; the secret is returned **once**, never
+        stored except as its SHA-256, and there is no endpoint that re-reads
+        it. A caller that loses it registers again, which is the rule a session
+        token, an invitation token and a password already follow.
+
+        A **public** client (`token_endpoint_auth_method: none`) is a browser
+        or native application that cannot keep a secret. It gets a `client_id`
+        only: no secret is minted, stored or returned, and the 201 has no
+        `client_secret` field at all. Its authorization-code exchange proves
+        possession of the code and its S256 PKCE verifier, which is why
+        `code_challenge` is required for every authorization request.
+
+        `allowed_origins` is the account owner's CORS allow-list for this
+        client, declared alongside `redirect_uris` because the owner is the
+        one who knows which origins the product runs on. Entries are exact
+        origins — `https://host[:port]`, with plain `http` only on loopback —
+        no wildcard, no path, no query and no fragment. They are deduplicated
+        and sorted. The union of live registrations' origins is what the OIDC
+        protocol endpoints may reflect; credential, session and login routes
+        get no CORS headers regardless of what is registered here.
 
         `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
         any kind: `https://app.example.com.evil.com/cb` is not a match for a
@@ -4863,9 +4880,11 @@ paths:
               redirect_uris: ['https://app.anytalk.com/callback']
               grant_types: [authorization_code]
               scopes: [openid, email, profile, accounts]
+              token_endpoint_auth_method: client_secret_basic
+              allowed_origins: ['https://app.anytalk.com']
       responses:
         '201':
-          description: The registration, and its secret.
+          description: The registration, and its secret when it is confidential.
           headers:
             X-Trace-Id:
               $ref: '#/components/headers/TraceId'
@@ -4881,6 +4900,8 @@ paths:
                 redirect_uris: ['https://app.anytalk.com/callback']
                 grant_types: [authorization_code]
                 scopes: [accounts, email, openid, profile]
+                token_endpoint_auth_method: client_secret_basic
+                allowed_origins: ['https://app.anytalk.com']
                 created_at: '2026-09-30T12:00:00Z'
         '401':
           $ref: '#/components/responses/Unauthenticated'
@@ -4926,6 +4947,8 @@ paths:
                   redirect_uris: ['https://app.anytalk.com/callback']
                   grant_types: [authorization_code]
                   scopes: [accounts, email, openid, profile]
+                  token_endpoint_auth_method: client_secret_basic
+                  allowed_origins: ['https://app.anytalk.com']
                   created_at: '2026-09-30T12:00:00Z'
         '401':
           $ref: '#/components/responses/Unauthenticated'
@@ -8462,7 +8485,7 @@ components:
         both absent and always will be: the secret exists once, in the 201, and
         the digest is what the row holds.
       additionalProperties: false
-      required: [id, client_id, name, redirect_uris, grant_types, scopes, created_at]
+      required: [id, client_id, name, redirect_uris, grant_types, scopes, token_endpoint_auth_method, allowed_origins, created_at]
       properties:
         id:
           type: string
@@ -8520,6 +8543,25 @@ components:
             provider supports, and always including `openid`. A client that did
             not register a scope cannot be granted it by asking at the authorize
             endpoint.
+        token_endpoint_auth_method:
+          type: string
+          enum: [client_secret_basic, none]
+          description: |
+            How this client authenticates at the token endpoint. `none` is a
+            public browser or native client: it has no secret, and its
+            authorization-code exchange is proved by S256 PKCE instead.
+        allowed_origins:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: uri
+          description: |
+            Exact origins this client's browser code may call the OIDC protocol
+            endpoints from. No wildcard, no path, no query and no fragment;
+            plain http is accepted only on loopback. Deduplicated and sorted.
+            The account owner sets these alongside `redirect_uris`. An empty
+            array means this client gets no cross-origin access.
         created_at:
           type: string
           format: date-time
@@ -8536,16 +8578,18 @@ components:
         - $ref: '#/components/schemas/OIDCClient'
         - type: object
           additionalProperties: false
-          required: [client_secret]
           properties:
             client_secret:
               type: string
               minLength: 43
               maxLength: 43
               description: |
+                Present only for a confidential client (`client_secret_basic`).
                 32 random bytes, base64url, returned in this 201 and never again.
                 Only its SHA-256 is stored, so a dump of the registrations table is
                 not a set of credentials. Losing it means registering again.
+                A public client (`none`) has no secret, and the field is absent
+                rather than an empty string.
 
     RegisterOIDCClientRequest:
       type: object
@@ -8580,6 +8624,24 @@ components:
             one place that is true: a product registering itself asks for what it
             would like and the operator curates what it gets. The authorization
             endpoint, where a caller asks for a token right now, refuses.
+        token_endpoint_auth_method:
+          type: string
+          enum: [client_secret_basic, none]
+          default: client_secret_basic
+          description: |
+            Absent means `client_secret_basic`, so an existing caller keeps the
+            confidential registration it always had. `none` registers a public
+            client with no secret; such a client must use S256 PKCE.
+        allowed_origins:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: uri
+          description: |
+            Optional, default empty. Entries are exact origins and are deduplicated
+            and sorted. An unsupported method or an invalid origin is a 422 naming
+            the field, never a silently defaulted value.
 
     # -----------------------------------------------------------------------
     # the second factor

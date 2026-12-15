@@ -339,6 +339,24 @@ func (e OIDCClientScopes) Valid() bool {
 	}
 }
 
+// Defines values for OIDCClientTokenEndpointAuthMethod.
+const (
+	OIDCClientTokenEndpointAuthMethodClientSecretBasic OIDCClientTokenEndpointAuthMethod = "client_secret_basic"
+	OIDCClientTokenEndpointAuthMethodNone              OIDCClientTokenEndpointAuthMethod = "none"
+)
+
+// Valid indicates whether the value is a known member of the OIDCClientTokenEndpointAuthMethod enum.
+func (e OIDCClientTokenEndpointAuthMethod) Valid() bool {
+	switch e {
+	case OIDCClientTokenEndpointAuthMethodClientSecretBasic:
+		return true
+	case OIDCClientTokenEndpointAuthMethodNone:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProblemCode.
 const (
 	ProblemCodeAccountLocked            ProblemCode = "account_locked"
@@ -438,6 +456,24 @@ func (e RegisterOIDCClientRequestScopes) Valid() bool {
 	}
 }
 
+// Defines values for RegisterOIDCClientRequestTokenEndpointAuthMethod.
+const (
+	RegisterOIDCClientRequestTokenEndpointAuthMethodClientSecretBasic RegisterOIDCClientRequestTokenEndpointAuthMethod = "client_secret_basic"
+	RegisterOIDCClientRequestTokenEndpointAuthMethodNone              RegisterOIDCClientRequestTokenEndpointAuthMethod = "none"
+)
+
+// Valid indicates whether the value is a known member of the RegisterOIDCClientRequestTokenEndpointAuthMethod enum.
+func (e RegisterOIDCClientRequestTokenEndpointAuthMethod) Valid() bool {
+	switch e {
+	case RegisterOIDCClientRequestTokenEndpointAuthMethodClientSecretBasic:
+		return true
+	case RegisterOIDCClientRequestTokenEndpointAuthMethodNone:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RegisteredOIDCClientGrantTypes.
 const (
 	RegisteredOIDCClientGrantTypesAuthorizationCode RegisteredOIDCClientGrantTypes = "authorization_code"
@@ -471,6 +507,24 @@ func (e RegisteredOIDCClientScopes) Valid() bool {
 	case RegisteredOIDCClientScopesOpenid:
 		return true
 	case RegisteredOIDCClientScopesProfile:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RegisteredOIDCClientTokenEndpointAuthMethod.
+const (
+	RegisteredOIDCClientTokenEndpointAuthMethodClientSecretBasic RegisteredOIDCClientTokenEndpointAuthMethod = "client_secret_basic"
+	RegisteredOIDCClientTokenEndpointAuthMethodNone              RegisteredOIDCClientTokenEndpointAuthMethod = "none"
+)
+
+// Valid indicates whether the value is a known member of the RegisteredOIDCClientTokenEndpointAuthMethod enum.
+func (e RegisteredOIDCClientTokenEndpointAuthMethod) Valid() bool {
+	switch e {
+	case RegisteredOIDCClientTokenEndpointAuthMethodClientSecretBasic:
+		return true
+	case RegisteredOIDCClientTokenEndpointAuthMethodNone:
 		return true
 	default:
 		return false
@@ -1726,6 +1780,13 @@ type MintedSessionToken struct {
 // both absent and always will be: the secret exists once, in the 201, and
 // the digest is what the row holds.
 type OIDCClient struct {
+	// AllowedOrigins Exact origins this client's browser code may call the OIDC protocol
+	// endpoints from. No wildcard, no path, no query and no fragment;
+	// plain http is accepted only on loopback. Deduplicated and sorted.
+	// The account owner sets these alongside `redirect_uris`. An empty
+	// array means this client gets no cross-origin access.
+	AllowedOrigins []string `json:"allowed_origins"`
+
 	// ClientID The public, protocol-visible handle: 32 random bytes, base64url without
 	// padding. Unguessable rather than merely unique, because it is half of
 	// the credential pair on the token endpoint.
@@ -1763,6 +1824,11 @@ type OIDCClient struct {
 	// not register a scope cannot be granted it by asking at the authorize
 	// endpoint.
 	Scopes []OIDCClientScopes `json:"scopes"`
+
+	// TokenEndpointAuthMethod How this client authenticates at the token endpoint. `none` is a
+	// public browser or native client: it has no secret, and its
+	// authorization-code exchange is proved by S256 PKCE instead.
+	TokenEndpointAuthMethod OIDCClientTokenEndpointAuthMethod `json:"token_endpoint_auth_method"`
 }
 
 // OIDCClientGrantTypes defines model for OIDCClient.GrantTypes.
@@ -1770,6 +1836,11 @@ type OIDCClientGrantTypes string
 
 // OIDCClientScopes defines model for OIDCClient.Scopes.
 type OIDCClientScopes string
+
+// OIDCClientTokenEndpointAuthMethod How this client authenticates at the token endpoint. `none` is a
+// public browser or native client: it has no secret, and its
+// authorization-code exchange is proved by S256 PKCE instead.
+type OIDCClientTokenEndpointAuthMethod string
 
 // OperatorAccount defines model for OperatorAccount.
 type OperatorAccount struct {
@@ -2052,15 +2123,24 @@ type RegisterAgentRequest struct {
 
 // RegisterOIDCClientRequest defines model for RegisterOIDCClientRequest.
 type RegisterOIDCClientRequest struct {
-	GrantTypes   []RegisterOIDCClientRequestGrantTypes `json:"grant_types"`
-	Name         string                                `json:"name"`
-	RedirectUris []string                              `json:"redirect_uris"`
+	// AllowedOrigins Optional, default empty. Entries are exact origins and are deduplicated
+	// and sorted. An unsupported method or an invalid origin is a 422 naming
+	// the field, never a silently defaulted value.
+	AllowedOrigins *[]string                             `json:"allowed_origins,omitempty"`
+	GrantTypes     []RegisterOIDCClientRequestGrantTypes `json:"grant_types"`
+	Name           string                                `json:"name"`
+	RedirectUris   []string                              `json:"redirect_uris"`
 
 	// Scopes Names outside this set are DROPPED rather than refused, and this is the
 	// one place that is true: a product registering itself asks for what it
 	// would like and the operator curates what it gets. The authorization
 	// endpoint, where a caller asks for a token right now, refuses.
 	Scopes []RegisterOIDCClientRequestScopes `json:"scopes"`
+
+	// TokenEndpointAuthMethod Absent means `client_secret_basic`, so an existing caller keeps the
+	// confidential registration it always had. `none` registers a public
+	// client with no secret; such a client must use S256 PKCE.
+	TokenEndpointAuthMethod *RegisterOIDCClientRequestTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 }
 
 // RegisterOIDCClientRequestGrantTypes defines model for RegisterOIDCClientRequest.GrantTypes.
@@ -2068,6 +2148,11 @@ type RegisterOIDCClientRequestGrantTypes string
 
 // RegisterOIDCClientRequestScopes defines model for RegisterOIDCClientRequest.Scopes.
 type RegisterOIDCClientRequestScopes string
+
+// RegisterOIDCClientRequestTokenEndpointAuthMethod Absent means `client_secret_basic`, so an existing caller keeps the
+// confidential registration it always had. `none` registers a public
+// client with no secret; such a client must use S256 PKCE.
+type RegisterOIDCClientRequestTokenEndpointAuthMethod string
 
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
@@ -2087,15 +2172,25 @@ type RegisterRequest struct {
 
 // RegisteredOIDCClient defines model for RegisteredOIDCClient.
 type RegisteredOIDCClient struct {
+	// AllowedOrigins Exact origins this client's browser code may call the OIDC protocol
+	// endpoints from. No wildcard, no path, no query and no fragment;
+	// plain http is accepted only on loopback. Deduplicated and sorted.
+	// The account owner sets these alongside `redirect_uris`. An empty
+	// array means this client gets no cross-origin access.
+	AllowedOrigins []string `json:"allowed_origins"`
+
 	// ClientID The public, protocol-visible handle: 32 random bytes, base64url without
 	// padding. Unguessable rather than merely unique, because it is half of
 	// the credential pair on the token endpoint.
 	ClientID string `json:"client_id"`
 
-	// ClientSecret 32 random bytes, base64url, returned in this 201 and never again.
+	// ClientSecret Present only for a confidential client (`client_secret_basic`).
+	// 32 random bytes, base64url, returned in this 201 and never again.
 	// Only its SHA-256 is stored, so a dump of the registrations table is
 	// not a set of credentials. Losing it means registering again.
-	ClientSecret string    `json:"client_secret"`
+	// A public client (`none`) has no secret, and the field is absent
+	// rather than an empty string.
+	ClientSecret *string   `json:"client_secret,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
 
 	// GrantTypes Always `authorization_code` today. This service issues no refresh
@@ -2129,6 +2224,11 @@ type RegisteredOIDCClient struct {
 	// not register a scope cannot be granted it by asking at the authorize
 	// endpoint.
 	Scopes []RegisteredOIDCClientScopes `json:"scopes"`
+
+	// TokenEndpointAuthMethod How this client authenticates at the token endpoint. `none` is a
+	// public browser or native client: it has no secret, and its
+	// authorization-code exchange is proved by S256 PKCE instead.
+	TokenEndpointAuthMethod RegisteredOIDCClientTokenEndpointAuthMethod `json:"token_endpoint_auth_method"`
 }
 
 // RegisteredOIDCClientGrantTypes defines model for RegisteredOIDCClient.GrantTypes.
@@ -2136,6 +2236,11 @@ type RegisteredOIDCClientGrantTypes string
 
 // RegisteredOIDCClientScopes defines model for RegisteredOIDCClient.Scopes.
 type RegisteredOIDCClientScopes string
+
+// RegisteredOIDCClientTokenEndpointAuthMethod How this client authenticates at the token endpoint. `none` is a
+// public browser or native client: it has no secret, and its
+// authorization-code exchange is proved by S256 PKCE instead.
+type RegisteredOIDCClientTokenEndpointAuthMethod string
 
 // RenameAccountRequest A name and nothing else. There is **no `slug`**, and its absence is the
 // design: the slug is a handle that goes into logs, emails and a future
@@ -3882,11 +3987,28 @@ type ClientInterface interface {
 	// this product and get a token back out, so a member of the account is 403
 	// and a non-member is 404.
 	//
-	// `client_id` and `client_secret` are minted here and returned here, and
-	// `client_secret` is returned **once**. It is never stored — only its
-	// SHA-256 is — and there is no endpoint that re-reads it. A caller that
-	// loses it registers again, which is the rule a session token, an
-	// invitation token and a password already follow.
+	// A **confidential** client (`token_endpoint_auth_method:
+	// client_secret_basic`, the default) gets a `client_id` and a
+	// `client_secret` minted here; the secret is returned **once**, never
+	// stored except as its SHA-256, and there is no endpoint that re-reads
+	// it. A caller that loses it registers again, which is the rule a session
+	// token, an invitation token and a password already follow.
+	//
+	// A **public** client (`token_endpoint_auth_method: none`) is a browser
+	// or native application that cannot keep a secret. It gets a `client_id`
+	// only: no secret is minted, stored or returned, and the 201 has no
+	// `client_secret` field at all. Its authorization-code exchange proves
+	// possession of the code and its S256 PKCE verifier, which is why
+	// `code_challenge` is required for every authorization request.
+	//
+	// `allowed_origins` is the account owner's CORS allow-list for this
+	// client, declared alongside `redirect_uris` because the owner is the
+	// one who knows which origins the product runs on. Entries are exact
+	// origins — `https://host[:port]`, with plain `http` only on loopback —
+	// no wildcard, no path, no query and no fragment. They are deduplicated
+	// and sorted. The union of live registrations' origins is what the OIDC
+	// protocol endpoints may reflect; credential, session and login routes
+	// get no CORS headers regardless of what is registered here.
 	//
 	// `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 	// any kind: `https://app.example.com.evil.com/cb` is not a match for a
@@ -3917,11 +4039,28 @@ type ClientInterface interface {
 	// this product and get a token back out, so a member of the account is 403
 	// and a non-member is 404.
 	//
-	// `client_id` and `client_secret` are minted here and returned here, and
-	// `client_secret` is returned **once**. It is never stored — only its
-	// SHA-256 is — and there is no endpoint that re-reads it. A caller that
-	// loses it registers again, which is the rule a session token, an
-	// invitation token and a password already follow.
+	// A **confidential** client (`token_endpoint_auth_method:
+	// client_secret_basic`, the default) gets a `client_id` and a
+	// `client_secret` minted here; the secret is returned **once**, never
+	// stored except as its SHA-256, and there is no endpoint that re-reads
+	// it. A caller that loses it registers again, which is the rule a session
+	// token, an invitation token and a password already follow.
+	//
+	// A **public** client (`token_endpoint_auth_method: none`) is a browser
+	// or native application that cannot keep a secret. It gets a `client_id`
+	// only: no secret is minted, stored or returned, and the 201 has no
+	// `client_secret` field at all. Its authorization-code exchange proves
+	// possession of the code and its S256 PKCE verifier, which is why
+	// `code_challenge` is required for every authorization request.
+	//
+	// `allowed_origins` is the account owner's CORS allow-list for this
+	// client, declared alongside `redirect_uris` because the owner is the
+	// one who knows which origins the product runs on. Entries are exact
+	// origins — `https://host[:port]`, with plain `http` only on loopback —
+	// no wildcard, no path, no query and no fragment. They are deduplicated
+	// and sorted. The union of live registrations' origins is what the OIDC
+	// protocol endpoints may reflect; credential, session and login routes
+	// get no CORS headers regardless of what is registered here.
 	//
 	// `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 	// any kind: `https://app.example.com.evil.com/cb` is not a match for a
@@ -7798,11 +7937,28 @@ func (c *Client) ListOIDCClients(ctx context.Context, accountID AccountID, reqEd
 // this product and get a token back out, so a member of the account is 403
 // and a non-member is 404.
 //
-// `client_id` and `client_secret` are minted here and returned here, and
-// `client_secret` is returned **once**. It is never stored — only its
-// SHA-256 is — and there is no endpoint that re-reads it. A caller that
-// loses it registers again, which is the rule a session token, an
-// invitation token and a password already follow.
+// A **confidential** client (`token_endpoint_auth_method:
+// client_secret_basic`, the default) gets a `client_id` and a
+// `client_secret` minted here; the secret is returned **once**, never
+// stored except as its SHA-256, and there is no endpoint that re-reads
+// it. A caller that loses it registers again, which is the rule a session
+// token, an invitation token and a password already follow.
+//
+// A **public** client (`token_endpoint_auth_method: none`) is a browser
+// or native application that cannot keep a secret. It gets a `client_id`
+// only: no secret is minted, stored or returned, and the 201 has no
+// `client_secret` field at all. Its authorization-code exchange proves
+// possession of the code and its S256 PKCE verifier, which is why
+// `code_challenge` is required for every authorization request.
+//
+// `allowed_origins` is the account owner's CORS allow-list for this
+// client, declared alongside `redirect_uris` because the owner is the
+// one who knows which origins the product runs on. Entries are exact
+// origins — `https://host[:port]`, with plain `http` only on loopback —
+// no wildcard, no path, no query and no fragment. They are deduplicated
+// and sorted. The union of live registrations' origins is what the OIDC
+// protocol endpoints may reflect; credential, session and login routes
+// get no CORS headers regardless of what is registered here.
 //
 // `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 // any kind: `https://app.example.com.evil.com/cb` is not a match for a
@@ -7843,11 +7999,28 @@ func (c *Client) RegisterOIDCClientWithBody(ctx context.Context, accountID Accou
 // this product and get a token back out, so a member of the account is 403
 // and a non-member is 404.
 //
-// `client_id` and `client_secret` are minted here and returned here, and
-// `client_secret` is returned **once**. It is never stored — only its
-// SHA-256 is — and there is no endpoint that re-reads it. A caller that
-// loses it registers again, which is the rule a session token, an
-// invitation token and a password already follow.
+// A **confidential** client (`token_endpoint_auth_method:
+// client_secret_basic`, the default) gets a `client_id` and a
+// `client_secret` minted here; the secret is returned **once**, never
+// stored except as its SHA-256, and there is no endpoint that re-reads
+// it. A caller that loses it registers again, which is the rule a session
+// token, an invitation token and a password already follow.
+//
+// A **public** client (`token_endpoint_auth_method: none`) is a browser
+// or native application that cannot keep a secret. It gets a `client_id`
+// only: no secret is minted, stored or returned, and the 201 has no
+// `client_secret` field at all. Its authorization-code exchange proves
+// possession of the code and its S256 PKCE verifier, which is why
+// `code_challenge` is required for every authorization request.
+//
+// `allowed_origins` is the account owner's CORS allow-list for this
+// client, declared alongside `redirect_uris` because the owner is the
+// one who knows which origins the product runs on. Entries are exact
+// origins — `https://host[:port]`, with plain `http` only on loopback —
+// no wildcard, no path, no query and no fragment. They are deduplicated
+// and sorted. The union of live registrations' origins is what the OIDC
+// protocol endpoints may reflect; credential, session and login routes
+// get no CORS headers regardless of what is registered here.
 //
 // `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 // any kind: `https://app.example.com.evil.com/cb` is not a match for a
@@ -15505,11 +15678,28 @@ type ClientWithResponsesInterface interface {
 	// this product and get a token back out, so a member of the account is 403
 	// and a non-member is 404.
 	//
-	// `client_id` and `client_secret` are minted here and returned here, and
-	// `client_secret` is returned **once**. It is never stored — only its
-	// SHA-256 is — and there is no endpoint that re-reads it. A caller that
-	// loses it registers again, which is the rule a session token, an
-	// invitation token and a password already follow.
+	// A **confidential** client (`token_endpoint_auth_method:
+	// client_secret_basic`, the default) gets a `client_id` and a
+	// `client_secret` minted here; the secret is returned **once**, never
+	// stored except as its SHA-256, and there is no endpoint that re-reads
+	// it. A caller that loses it registers again, which is the rule a session
+	// token, an invitation token and a password already follow.
+	//
+	// A **public** client (`token_endpoint_auth_method: none`) is a browser
+	// or native application that cannot keep a secret. It gets a `client_id`
+	// only: no secret is minted, stored or returned, and the 201 has no
+	// `client_secret` field at all. Its authorization-code exchange proves
+	// possession of the code and its S256 PKCE verifier, which is why
+	// `code_challenge` is required for every authorization request.
+	//
+	// `allowed_origins` is the account owner's CORS allow-list for this
+	// client, declared alongside `redirect_uris` because the owner is the
+	// one who knows which origins the product runs on. Entries are exact
+	// origins — `https://host[:port]`, with plain `http` only on loopback —
+	// no wildcard, no path, no query and no fragment. They are deduplicated
+	// and sorted. The union of live registrations' origins is what the OIDC
+	// protocol endpoints may reflect; credential, session and login routes
+	// get no CORS headers regardless of what is registered here.
 	//
 	// `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 	// any kind: `https://app.example.com.evil.com/cb` is not a match for a
@@ -15540,11 +15730,28 @@ type ClientWithResponsesInterface interface {
 	// this product and get a token back out, so a member of the account is 403
 	// and a non-member is 404.
 	//
-	// `client_id` and `client_secret` are minted here and returned here, and
-	// `client_secret` is returned **once**. It is never stored — only its
-	// SHA-256 is — and there is no endpoint that re-reads it. A caller that
-	// loses it registers again, which is the rule a session token, an
-	// invitation token and a password already follow.
+	// A **confidential** client (`token_endpoint_auth_method:
+	// client_secret_basic`, the default) gets a `client_id` and a
+	// `client_secret` minted here; the secret is returned **once**, never
+	// stored except as its SHA-256, and there is no endpoint that re-reads
+	// it. A caller that loses it registers again, which is the rule a session
+	// token, an invitation token and a password already follow.
+	//
+	// A **public** client (`token_endpoint_auth_method: none`) is a browser
+	// or native application that cannot keep a secret. It gets a `client_id`
+	// only: no secret is minted, stored or returned, and the 201 has no
+	// `client_secret` field at all. Its authorization-code exchange proves
+	// possession of the code and its S256 PKCE verifier, which is why
+	// `code_challenge` is required for every authorization request.
+	//
+	// `allowed_origins` is the account owner's CORS allow-list for this
+	// client, declared alongside `redirect_uris` because the owner is the
+	// one who knows which origins the product runs on. Entries are exact
+	// origins — `https://host[:port]`, with plain `http` only on loopback —
+	// no wildcard, no path, no query and no fragment. They are deduplicated
+	// and sorted. The union of live registrations' origins is what the OIDC
+	// protocol endpoints may reflect; credential, session and login routes
+	// get no CORS headers regardless of what is registered here.
 	//
 	// `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 	// any kind: `https://app.example.com.evil.com/cb` is not a match for a
@@ -28052,11 +28259,28 @@ func (c *ClientWithResponses) ListOIDCClientsWithResponse(ctx context.Context, a
 // this product and get a token back out, so a member of the account is 403
 // and a non-member is 404.
 //
-// `client_id` and `client_secret` are minted here and returned here, and
-// `client_secret` is returned **once**. It is never stored — only its
-// SHA-256 is — and there is no endpoint that re-reads it. A caller that
-// loses it registers again, which is the rule a session token, an
-// invitation token and a password already follow.
+// A **confidential** client (`token_endpoint_auth_method:
+// client_secret_basic`, the default) gets a `client_id` and a
+// `client_secret` minted here; the secret is returned **once**, never
+// stored except as its SHA-256, and there is no endpoint that re-reads
+// it. A caller that loses it registers again, which is the rule a session
+// token, an invitation token and a password already follow.
+//
+// A **public** client (`token_endpoint_auth_method: none`) is a browser
+// or native application that cannot keep a secret. It gets a `client_id`
+// only: no secret is minted, stored or returned, and the 201 has no
+// `client_secret` field at all. Its authorization-code exchange proves
+// possession of the code and its S256 PKCE verifier, which is why
+// `code_challenge` is required for every authorization request.
+//
+// `allowed_origins` is the account owner's CORS allow-list for this
+// client, declared alongside `redirect_uris` because the owner is the
+// one who knows which origins the product runs on. Entries are exact
+// origins — `https://host[:port]`, with plain `http` only on loopback —
+// no wildcard, no path, no query and no fragment. They are deduplicated
+// and sorted. The union of live registrations' origins is what the OIDC
+// protocol endpoints may reflect; credential, session and login routes
+// get no CORS headers regardless of what is registered here.
 //
 // `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 // any kind: `https://app.example.com.evil.com/cb` is not a match for a
@@ -28093,11 +28317,28 @@ func (c *ClientWithResponses) RegisterOIDCClientWithBodyWithResponse(ctx context
 // this product and get a token back out, so a member of the account is 403
 // and a non-member is 404.
 //
-// `client_id` and `client_secret` are minted here and returned here, and
-// `client_secret` is returned **once**. It is never stored — only its
-// SHA-256 is — and there is no endpoint that re-reads it. A caller that
-// loses it registers again, which is the rule a session token, an
-// invitation token and a password already follow.
+// A **confidential** client (`token_endpoint_auth_method:
+// client_secret_basic`, the default) gets a `client_id` and a
+// `client_secret` minted here; the secret is returned **once**, never
+// stored except as its SHA-256, and there is no endpoint that re-reads
+// it. A caller that loses it registers again, which is the rule a session
+// token, an invitation token and a password already follow.
+//
+// A **public** client (`token_endpoint_auth_method: none`) is a browser
+// or native application that cannot keep a secret. It gets a `client_id`
+// only: no secret is minted, stored or returned, and the 201 has no
+// `client_secret` field at all. Its authorization-code exchange proves
+// possession of the code and its S256 PKCE verifier, which is why
+// `code_challenge` is required for every authorization request.
+//
+// `allowed_origins` is the account owner's CORS allow-list for this
+// client, declared alongside `redirect_uris` because the owner is the
+// one who knows which origins the product runs on. Entries are exact
+// origins — `https://host[:port]`, with plain `http` only on loopback —
+// no wildcard, no path, no query and no fragment. They are deduplicated
+// and sorted. The union of live registrations' origins is what the OIDC
+// protocol endpoints may reflect; credential, session and login routes
+// get no CORS headers regardless of what is registered here.
 //
 // `redirect_uris` is matched EXACTLY. No prefix, no glob, no pattern of
 // any kind: `https://app.example.com.evil.com/cb` is not a match for a

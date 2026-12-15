@@ -30,6 +30,7 @@ and its entry here is deleted; the number is never reused.**
 | [D10](#d10-identity-renders-no-html-and-the-browser-belongs-to-parlor) | `identity` must not have its own views — the frontend belongs to `parlor`. But the page *is* the AS's user-agent interaction, and OpenID Connect Core §3.1.2.1 makes that part of the provider's job. Does the page move, and if so, what crosses the boundary and what does not? | RULED: it moves. identity keeps every authorization decision and hands the browser to a configured login UI. The contract is published in `internal/oidc/loginui.go` and `openid/openid.yaml` |
 | [D12](#d12-an-unknown-subject-is-a-404-behind-a-machine-credential-and-a-202-in-front-of-a-stranger) | the session-link mint names a subject. The self-service flows answer `202` for an unknown address because they have no credential. What does this one answer? | RULED: **404 with a problem document**, because the caller already holds `sessions:write` and there is no anonymous stranger left to protect. The contrast with the self-service flows is the decision, not the status |
 | [D17](#d17-created_at-is-the-services-clock-in-every-table-including-account_invitations) | `api_keys` and `recovery_tokens` stamp `created_at` from the injected service clock; `account_invitations` let it default to the database's `now()`. Which is right, and what does the `expires_after_creation` CHECK actually compare? | RULED: the service's clock, in every table. `account_invitations` was the sole outlier and it was a latent 500 — the CHECK compared the caller's clock with the server's |
+| [D23](#d23-public-pkce-clients-and-the-scope-of-cors) | browser and native clients cannot keep a client secret, and a browser on another origin needs CORS to read a protocol response. Does "no CORS anywhere" survive, and what does a public client present at the token endpoint? | RULED: public `none` clients register with no secret and use S256 PKCE; CORS is a per-client exact-origin allowlist on OIDC protocol endpoints only, never wildcard, never credentialed, and absent from credential/session/login routes |
 
 ## D1: twelve served operations are in no document
 
@@ -1021,10 +1022,13 @@ one redirect fewer, and the obvious implementation. It returns
    signed in, did *it* start this flow, is this password correct, may a code be
    minted. An authorization decision made by a page on another origin is not a
    decision this service made.
-2. **No CORS, anywhere.** A login UI that has to ask identity a question about the
-   browser's session would need `Access-Control-Allow-Origin` on identity, and the
-   packet that forbids `Access-Control-Allow-Origin: *` still stands. The hop
-   removes the question rather than answering it across a boundary.
+2. **No CORS on the credential, session or login routes.** A login UI that has to
+   ask identity a question about the browser's session would need
+   `Access-Control-Allow-Origin` on identity, and the packet that forbids
+   `Access-Control-Allow-Origin: *` still stands. The hop removes the question
+   rather than answering it across a boundary. The OIDC *protocol* endpoints are
+   a different surface: D23 gives them a per-client exact-origin allow-list, and
+   the hop is unchanged by it.
 3. **The login-CSRF refusal has one place to live.** D5's defence is a flow cookie
    set at `/oidc/authorize` and required before any completion. On a hop owned by
    this service that check is a top-level GET answered by a handler in the same
@@ -1143,7 +1147,9 @@ copying the library's headers verbatim, so `/oidc/authorize` answered
 
 ### What was NOT changed, deliberately
 
-- **No CORS headers.** Orthogonal to this packet; the prohibition stands.
+- **No CORS headers on the credential, session or login routes.** The protocol
+  endpoints' narrow, registered-origin CORS (D23) is orthogonal to this packet
+  and does not reach the hop.
 - **`PathLogin` is still this service's**, and `protocolClient.LoginURL` is still
   the address the library redirects to. That is the hop.
 - **The password check, the MFA branch, the challenge token, the per-factor
@@ -2130,3 +2136,83 @@ route sits behind.
   exactly two routes — the claim-link refresh, which is the only road out of the
   state, and this one, which is a read about itself. The routes that act are
   behind `agentClaimedOnly` and that is where D4 is enforced.
+
+## D23: public PKCE clients and the scope of CORS
+
+**Raised** by the public-clients packet, which had to let a browser or native
+application complete an authorization-code flow without a secret and let its
+origin read the protocol response — while the rule in D10 said "no CORS
+anywhere".
+
+**RULED: the two questions are separate.** A public client registers
+`token_endpoint_auth_method: none`, receives a `client_id` and **no secret**,
+and proves the exchange with its S256 PKCE verifier; the library already makes
+that decision from the registration, so the adapter reports the method rather
+than restating the check in a handler. CORS is narrowed, not removed: it is an
+exact-origin allow-list registered by the account owner alongside
+`redirect_uris`, and it applies to the OIDC **protocol** endpoints only.
+
+### Why the secret is absent rather than empty
+
+A browser bundle or a desktop binary cannot keep a secret. Handing it one —
+or minting one and discarding it — would create a credential that is public by
+construction and a digest in the table that corresponds to nothing anyone
+holds. `NewClientCredentials` is therefore not called for a public client:
+`NewClientID` mints only the handle. The database ties the auth method to the
+digest's presence (`secret_digest IS NULL` exactly when the method is `none`),
+so the row cannot later claim to be one kind of client while carrying the
+other's credential. `AuthorizeClientIDSecret` refuses a public client outright,
+so a basic-auth header cannot quietly turn one back into a confidential one.
+
+The library's `AuthMethodNone` path requires a code challenge at the token
+endpoint and verifies the verifier against the stored challenge; identity had
+already made PKCE mandatory at `/oidc/authorize` and in `AuthRequestByCode`.
+Discovery advertising `none` is what tells a client library that it may omit
+the secret, which is precisely the interop this surface exists for.
+
+### Why CORS is an allow-list on the protocol endpoints and nowhere else
+
+The old rule was about *credential* questions: is this browser signed in, did
+it start this flow, may a code be minted. Those stay on this origin, at the
+`/oidc/login/:requestId` hop, with the flow cookie. A token endpoint answer is
+not a credential question — the caller already proved possession of a code and
+a verifier — so refusing all cross-origin reads there would make the public
+client impossible rather than safer.
+
+The allow-list is the union of live registrations' `allowed_origins`, read from
+the table on each request rather than cached: a revocation must close an origin
+immediately, and a cached grant would outlive the registration by a process
+lifetime. The account owner sets the list because the owner knows where the
+product runs; identity cannot infer it from a redirect URI, which answers
+where a browser is *sent*. Entries are exact origins — no wildcard, no path,
+no query, no fragment, plain http only on loopback — and the response reflects
+the exact Origin with `Vary: Origin`. **No wildcard and no
+`Access-Control-Allow-Credentials`**: a protocol response is read with a code,
+not with a browser cookie, and a credentialed wildcard is the open redirector
+of CORS.
+
+`POST /oidc/token`, `GET,POST /oidc/userinfo` and the three `/.well-known/*`
+documents are the whole surface. `/oidc/revoke` is not mounted, so it gets
+nothing. `POST /v1/session`, `/v1/me`, the session routes, the registration
+routes, `/oidc/authorize` and both halves of `/oidc/login/:requestId` deliberately
+get **no CORS headers at all** — including no `Vary`. The last two are the
+login-CSRF boundary from D10; a cross-origin read there would move an
+authorization decision onto another origin.
+
+A second finding mattered here: the library installs its own CORS middleware
+with `AllowCredentials: true` and an allow-any-origin function, and
+`delegateOIDC` used to copy its headers verbatim. Once a client actually sent
+an `Origin`, that leaked `Access-Control-Allow-Credentials: true` on the token
+and userinfo endpoints while every test with no Origin header still passed.
+The delegation boundary now drops every `Access-Control-*` header from the
+library's response, so the registered-origin policy is the only one a caller
+can observe.
+
+### What did NOT change
+
+The login UI hop, the flow cookie and the login-CSRF refusal are byte-for-byte
+the D10 interaction. Confidential clients keep `client_secret_basic` and their
+one-time secret; an absent `token_endpoint_auth_method` defaults to it, so an
+existing registration needs no migration of meaning. The refusal for a bad
+PKCE verifier is still RFC 6749's `{"error": …}` on `/oidc/*`, not a problem
+document.

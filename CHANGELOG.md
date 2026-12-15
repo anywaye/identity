@@ -6,6 +6,23 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added (public OIDC clients and scoped CORS; contract 1.18.0)
+
+- `POST /v1/accounts/:id/oidc-clients` accepts `token_endpoint_auth_method`
+  (`client_secret_basic`, the default, or `none`) and `allowed_origins`.
+  A public (`none`) client mints and stores **no secret**, and its 201 omits
+  `client_secret`. Origins are exact, deduplicated and sorted; an unsupported
+  method or malformed origin is a 422 naming the field.
+- Public clients complete authorization code + S256 PKCE at `/oidc/token` with
+  a `client_id` and no secret. Discovery advertises both auth methods. The
+  login hop, flow cookie and login-CSRF refusal are unchanged.
+- CORS is scoped to the OIDC protocol endpoints — token, userinfo and the three
+  `/.well-known/*` documents — using the union of live registrations'
+  `allowed_origins`, reflected exactly with `Vary: Origin`, never a wildcard and
+  never `Access-Control-Allow-Credentials`. Credential, session, login and
+  registration routes send no CORS headers. The library's own permissive CORS
+  headers are stripped at the delegation boundary.
+
 ### Added (machine tunnel lifetime and outbox webhook)
 
 - A `client_credentials` request may now carry `ttl_seconds`; the issued
