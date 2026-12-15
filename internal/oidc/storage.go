@@ -287,9 +287,14 @@ func (s *Storage) CreateAuthRequest(ctx context.Context, authReq *oidc.AuthReque
 		return nil, err
 	}
 
+	// The resource audience is resolved here, from the registration, and
+	// written on the request. A change to the registration after this point
+	// cannot re-aim a code already in a browser's hands.
 	now := s.clk.Now()
 	request, err := s.store.CreateAuthRequest(ctx, s.read.Queryer(), NewAuthRequest{
 		ClientRowID:         client.ID,
+		Audience:            client.Audience,
+		AccountID:           AuthorizationAccountID(ctx),
 		RedirectURI:         authReq.RedirectURI,
 		State:               authReq.State,
 		Nonce:               authReq.Nonce,
@@ -336,6 +341,11 @@ func (s *Storage) AuthRequestByCode(ctx context.Context, code string) (op.AuthRe
 	}
 	if err := requireS256(request.CodeChallengeMethod); err != nil {
 		return nil, err
+	}
+	if request.AccountID != nil && request.Subject != nil {
+		if err := s.requireMembership(ctx, *request.Subject, request.AccountID); err != nil {
+			return nil, err
+		}
 	}
 	return &request, nil
 }
@@ -385,8 +395,20 @@ func (r *AuthRequest) GetAMR() []string {
 	return []string{"pwd"}
 }
 
-// GetAudience is the client itself, which is the only audience an OIDC token has.
-func (r *AuthRequest) GetAudience() []string { return []string{r.ClientID} }
+// GetAudience is the resource the client registered, or the client itself
+// when it registered no resource. The library uses this one answer for both
+// tokens: the access token's aud is exactly this slice, and the id_token's
+// generator appends client_id and sets azp, so an OIDC id_token still carries
+// the client alongside the resource.
+func (r *AuthRequest) GetAudience() []string {
+	if r.Audience != "" {
+		return []string{r.Audience}
+	}
+	return []string{r.ClientID}
+}
+
+// RequestedAccountID is the tenant this authorization asked to act in.
+func (r *AuthRequest) RequestedAccountID() *id.UUID { return r.AccountID }
 
 func (r *AuthRequest) GetAuthTime() time.Time {
 	if r.AuthTime == nil {
@@ -447,7 +469,7 @@ func (s *Storage) CreateAccessToken(ctx context.Context, request op.TokenRequest
 		return "", time.Time{}, err
 	}
 
-	clientRow, err := s.clientRowFor(ctx, request.GetAudience())
+	clientRow, err := s.clientRowFor(ctx, clientIDOf(request))
 	if err != nil {
 		return "", time.Time{}, err
 	}
@@ -488,7 +510,7 @@ func (s *Storage) CreateAccessAndRefreshTokens(ctx context.Context, request op.T
 		return "", "", time.Time{}, err
 	}
 
-	clientRow, err := s.clientRowFor(ctx, request.GetAudience())
+	clientRow, err := s.clientRowFor(ctx, clientIDOf(request))
 	if err != nil {
 		return "", "", time.Time{}, err
 	}
@@ -519,6 +541,7 @@ func (s *Storage) CreateAccessAndRefreshTokens(ctx context.Context, request op.T
 		Subject:     subject,
 		TokenDigest: digest,
 		Scopes:      request.GetScopes(),
+		AccountID:   requestedAccount(request),
 		IssuedAt:    now,
 		ExpiresAt:   now.Add(RefreshTokenTTL),
 	}); err != nil {
@@ -537,13 +560,24 @@ func (s *Storage) CreateAccessAndRefreshTokens(ctx context.Context, request op.T
 type refreshRequest struct {
 	row      RefreshToken
 	clientID string
+	// audience is resolved from the live registration when the refresh token
+	// is claimed. The audience is a property of the registration; the account
+	// is a property of the authorization and lives on row.
+	audience string
 }
 
 func (r refreshRequest) GetAMR() []string {
 	return []string{"pwd"}
 }
 
-func (r refreshRequest) GetAudience() []string { return []string{r.clientID} }
+func (r refreshRequest) GetAudience() []string {
+	if r.audience != "" {
+		return []string{r.audience}
+	}
+	return []string{r.clientID}
+}
+
+func (r refreshRequest) RequestedAccountID() *id.UUID { return r.row.AccountID }
 func (r refreshRequest) GetAuthTime() time.Time {
 	return r.row.IssuedAt
 }
@@ -577,8 +611,15 @@ func (s *Storage) TokenRequestByRefreshToken(ctx context.Context, refreshToken s
 	if !client.IsActive() {
 		return nil, ErrRevoked
 	}
+	if err := s.requireMembership(ctx, claimed.Subject, claimed.AccountID); err != nil {
+		return nil, err
+	}
 
-	return &refreshRequest{row: claimed, clientID: client.ClientID}, nil
+	audience := client.Audience
+	if audience == "" {
+		audience = client.ClientID
+	}
+	return &refreshRequest{row: claimed, clientID: client.ClientID, audience: audience}, nil
 }
 
 // GetRefreshTokenInfo answers the optional CanRefreshTokenInfo question, for a
@@ -860,11 +901,23 @@ func subjectOf(request op.TokenRequest) (id.UUID, error) {
 	return parsed, nil
 }
 
-func (s *Storage) clientRowFor(ctx context.Context, audience []string) (Client, error) {
-	if len(audience) == 0 {
-		return Client{}, fmt.Errorf("%w: this token would have no audience", ErrNoProfile)
+// clientIDOf reads the client handle off a human token request. The audience
+// is NOT that handle when a client registered a resource audience.
+func clientIDOf(request op.TokenRequest) string {
+	if withID, ok := request.(interface{ GetClientID() string }); ok {
+		return withID.GetClientID()
 	}
-	client, err := s.store.ClientByClientID(ctx, s.read.Queryer(), audience[0])
+	return ""
+}
+
+// clientRowFor looks the registration up by CLIENT ID, never by the token's
+// audience: with a resource audience configured, the two are deliberately
+// different strings and an audience-keyed lookup would find no client at all.
+func (s *Storage) clientRowFor(ctx context.Context, clientID string) (Client, error) {
+	if clientID == "" {
+		return Client{}, fmt.Errorf("%w: this token would have no client", ErrNoProfile)
+	}
+	client, err := s.store.ClientByClientID(ctx, s.read.Queryer(), clientID)
 	if err != nil {
 		return Client{}, err
 	}

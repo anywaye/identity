@@ -22,12 +22,12 @@ type RefreshToken struct {
 	Scopes      []string
 	// AccountID is the tenant the original authorization named, when it named
 	// one. It is carried on every rotation and checked again on every refresh.
-	AccountID *id.UUID
-	IssuedAt  time.Time
-	ExpiresAt   time.Time
-	RevokedAt   *time.Time
-	UsedAt      *time.Time
-	ReplacedBy  *id.UUID
+	AccountID  *id.UUID
+	IssuedAt   time.Time
+	ExpiresAt  time.Time
+	RevokedAt  *time.Time
+	UsedAt     *time.Time
+	ReplacedBy *id.UUID
 }
 
 // NewRefreshToken is a token to record.

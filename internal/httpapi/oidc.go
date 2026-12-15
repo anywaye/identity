@@ -199,6 +199,22 @@ func (o options) handleOIDCAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// account_id is an explicit request for one tenant, not a choice among
+	// the subject's memberships. It is checked as a UUID here so a malformed
+	// value stops at the pre-check, and stored only after the library has
+	// validated the rest of the authorization request. The value is never
+	// echoed back: the detail below says what shape was expected, not what
+	// the caller sent.
+	if raw := r.Form.Get("account_id"); raw != "" {
+		accountID, err := id.Parse(raw)
+		if err != nil {
+			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
+				"account_id must be a UUID")
+			return
+		}
+		r = r.WithContext(oidc.WithAuthorizationAccountID(r.Context(), accountID))
+	}
+
 	state, err := oauth.NewState(OIDCStateProvider)
 	if err != nil {
 		unexpected(w, r, o.logger, err)

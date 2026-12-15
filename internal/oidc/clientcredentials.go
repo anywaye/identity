@@ -208,11 +208,21 @@ func (s *Storage) GetPrivateClaimsFromRequest(ctx context.Context, request op.To
 			restricted = append(restricted, scope)
 		}
 	}
+	// The audience may be a RESOURCE the client registered, so it is not a
+	// client id. The request carries the client id separately; using the
+	// audience here would look the registration up under the wrong key.
 	clientID := ""
-	if audience := request.GetAudience(); len(audience) > 0 {
-		clientID = audience[0]
+	if withID, ok := request.(interface{ GetClientID() string }); ok {
+		clientID = withID.GetClientID()
 	}
-	return s.GetPrivateClaimsFromScopes(ctx, request.GetSubject(), clientID, restricted)
+	claims, err := s.GetPrivateClaimsFromScopes(ctx, request.GetSubject(), clientID, restricted)
+	if err != nil {
+		return nil, err
+	}
+	if accountID := requestedAccount(request); accountID != nil {
+		claims["account_id"] = accountID.String()
+	}
+	return claims, nil
 }
 
 // tokenDigestContextKey is the digest carried from ClientCredentials into
