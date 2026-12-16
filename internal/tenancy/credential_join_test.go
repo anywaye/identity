@@ -11,7 +11,7 @@ import (
 func TestTenancyACredentialJoinSeesItsMembership(t *testing.T) {
 	ownerDSN := dsnOrSkip(t)
 
-	ctx, cancel := context.WithTimeout(context.Background(), oneMinute)
+	ctx, cancel := context.WithTimeout(context.Background(), dbProofBudget)
 	defer cancel()
 
 	owner, err := pgx.Connect(ctx, ownerDSN)

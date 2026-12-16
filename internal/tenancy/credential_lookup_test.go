@@ -15,7 +15,7 @@ import (
 func TestTenancyACredentialResolvesByTheDigestTheCallerPresentedAndNothingElse(t *testing.T) {
 	dsn := dsnOrSkip(t)
 
-	ctx, cancel := context.WithTimeout(context.Background(), oneMinute)
+	ctx, cancel := context.WithTimeout(context.Background(), dbProofBudget)
 	defer cancel()
 
 	conn, err := pgx.Connect(ctx, dsn)

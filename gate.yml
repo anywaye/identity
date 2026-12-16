@@ -76,8 +76,11 @@
 #     bare runner the compose boot times out waiting for "listening" and the
 #     SIGTERM child's 5s telemetry flush overlaps the test's 5s exit deadline.
 #     Measured here: 5.01s and 5.36s failures, both green in 2.44s with the
-#     tier compiled out. Files: cmd/identity/compose_boot_test.go and
-#     cmd/identity/main_sigterm_env_test.go.
+#     tier compiled out. Files: cmd/identity/compose_boot_test.go,
+#     cmd/identity/main_sigterm_env_test.go and
+#     cmd/identity/outbox_nostream_env_test.go (the no-JetStream-stream
+#     assertion, moved here unchanged: on a shared compute the live service's
+#     publisher drains the test row before the refusal can be observed).
 #
 #   The two complementary RLS checks stay in the LOCAL behaviour gate:
 #   internal/tenancy/oidc_protocol_read_test.go proves the policy exists in
@@ -88,8 +91,12 @@
 #   DB packages run at -p 1 in the behaviour gate. The 20s GRANT and 60s
 #   isolation deadlines are load-dependent: at -p 4 four packages create
 #   private schemas concurrently and the deadlines fire; each passes alone.
-#   Serializing them costs wall time and removes the flake without raising a
-#   deadline or weakening an assertion.
+#   Serializing them costs wall time and removes the flake without retrying or
+#   weakening an assertion. The one budget that DID move is internal/tenancy's
+#   proof context: 60s -> 3m, measured against isolation.sql at 2.63s (24/24
+#   assertions) and the protected-table sweep at 0.13s on this machine. The
+#   cluster's 15s role statement_timeout could consume the old 60s across
+#   several catalog reads; the SQL and every verdict are unchanged.
 #
 # ---------------------------------------------------------------------
 # THE DATABASE TIER, DECLARED — the one machine-readable fact in this file.
