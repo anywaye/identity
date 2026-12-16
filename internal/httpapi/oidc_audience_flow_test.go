@@ -2,11 +2,13 @@ package httpapi
 
 import (
 	"fmt"
+	"github.com/anywaye/identity/internal/platform/dbtest"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/anywaye/identity/internal/oidc"
 	"github.com/anywaye/identity/internal/platform/clock"
@@ -242,8 +244,19 @@ func containsString(values []string, want string) bool {
 func seedRefresh(t *testing.T, f *oidcFixture, clientID string, accountID *id.UUID) string {
 	t.Helper()
 
-	store := oidc.NewStore(f.pool)
-	client, err := store.ClientByClientID(t.Context(), f.pool, clientID)
+	// Fixture setup runs in its own request transaction with an explicit
+	// account identity, so the RLS-protected client lookup sees the row.
+	rp := f.pool.(*dbtest.RequestPool)
+	q, finish := dbtest.BeginRequest(rp.BasePool(), 10*time.Second)
+	defer finish(true)
+	// The client was registered under the fixture's own account; the refresh
+	// token may name a different account, but the lookup is scoped to the
+	// registration's account.
+	if err := dbtest.BeginAccount(t.Context(), q, f.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.account, err)
+	}
+	store := oidc.NewStore(q)
+	client, err := store.ClientByClientID(t.Context(), q, clientID)
 	if err != nil {
 		t.Fatalf("looking the client up: %v", err)
 	}
@@ -251,7 +264,7 @@ func seedRefresh(t *testing.T, f *oidcFixture, clientID string, accountID *id.UU
 	if err != nil {
 		t.Fatalf("NewRefreshTokenValue: %v", err)
 	}
-	if err := store.CreateRefreshToken(t.Context(), f.pool, oidc.NewRefreshToken{
+	if err := store.CreateRefreshToken(t.Context(), q, oidc.NewRefreshToken{
 		ID:          id.MustNew(),
 		ClientRowID: client.ID,
 		Subject:     f.owner,
@@ -308,9 +321,18 @@ func TestRefreshPreservesTheAudienceAndRevalidatesTheAccountBinding(t *testing.T
 		t.Error("the rotation did not return a new refresh token")
 	}
 
-	if _, err := f.pool.Exec(t.Context(), `DELETE FROM account_users WHERE account_id = $1 AND user_id = $2`, accountID, f.owner); err != nil {
+	// The DELETE is itself RLS-protected: it needs the account identity on
+	// the connection that performs it, otherwise it matches zero rows and
+	// the refresh below would still see a live membership.
+	rp := f.pool.(*dbtest.RequestPool)
+	q, finish := dbtest.BeginRequest(rp.BasePool(), 10*time.Second)
+	if err := dbtest.BeginAccount(t.Context(), q, accountID.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", accountID, err)
+	}
+	if _, err := q.Exec(t.Context(), `DELETE FROM account_users WHERE account_id = $1 AND user_id = $2`, accountID, f.owner); err != nil {
 		t.Fatalf("removing membership: %v", err)
 	}
+	finish(true)
 	value = seedRefresh(t, f, client.ClientID, &accountID)
 	tokens = f.refresh(t, client, value)
 	if tokens.Code != http.StatusBadRequest || tokens.JSON["error"] != "invalid_grant" {

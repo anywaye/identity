@@ -15,6 +15,7 @@ import (
 
 type tenancyWorld struct {
 	handler http.Handler
+	pool    dbtest.DBPool
 	clock   *clock.Fake
 }
 
@@ -26,10 +27,11 @@ func newTenancyWorld(t *testing.T) *tenancyWorld {
 func newTenancyWorldWithSession(t *testing.T, sessionTTL time.Duration) *tenancyWorld {
 	t.Helper()
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
 	return &tenancyWorld{
+		pool: pool,
 		handler: New(nil,
 			WithAuth(authServiceWithSessionTTL(pool, clk, sessionTTL)),
 			WithTenancy(realTenancy(pool, clk)),
@@ -87,7 +89,13 @@ type tenancyResponse struct {
 
 func (w *tenancyWorld) call(t *testing.T, token, method, target, body string) *tenancyResponse {
 	t.Helper()
-
+	if parts := strings.Split(strings.TrimPrefix(target, "/"), "/"); len(parts) > 2 && parts[0] == "v1" && parts[1] == "accounts" {
+		if _, err := id.Parse(parts[2]); err == nil {
+			if err := dbtest.BeginAccount(t.Context(), w.pool, parts[2]); err != nil {
+				t.Fatalf("beginning account %s: %v", parts[2], err)
+			}
+		}
+	}
 	rec := requestAs(t, w.handler, token, method, target, body)
 	out := &tenancyResponse{code: rec.Code, body: rec.Body.String(), rawHeader: rec.Header()}
 

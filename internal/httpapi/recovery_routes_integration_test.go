@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/alexedwards/argon2id"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/oidc"
 	"github.com/anywaye/identity/internal/outbox"
@@ -27,7 +26,7 @@ import (
 
 type recoveryServerFixture struct {
 	handler http.Handler
-	pool    *pgxpool.Pool
+	pool    dbtest.DBPool
 	clk     *clock.Fake
 	mailer  *captureMailer
 	access  *captureAccessRevoker
@@ -88,7 +87,7 @@ func (r *captureAccessRevoker) swept(userID id.UUID) bool {
 func newRecoveryServerFixture(t *testing.T) *recoveryServerFixture {
 	t.Helper()
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
 	mailer := &captureMailer{}
 	access := &captureAccessRevoker{revoked: map[string]time.Time{}}

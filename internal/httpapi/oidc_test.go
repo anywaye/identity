@@ -1365,8 +1365,17 @@ func TestOIDCRegistrationEvents(t *testing.T) {
 	f := newOIDCFixture(t)
 
 	var before, after int
-	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM outbox_events WHERE type = $1`,
-		"identity.oidc_client.created").Scan(&before); err != nil {
+	// The package database is shared by all tests in this binary, so scope
+	// the count to this fixture's account rather than the whole event table.
+	countCreated := func() (int, error) {
+		var n int
+		err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM outbox_events
+			WHERE type = $1 AND payload::text LIKE '%' || $2 || '%'`,
+			"identity.oidc_client.created", f.account.String()).Scan(&n)
+		return n, err
+	}
+	before, err := countCreated()
+	if err != nil {
 		t.Fatalf("counting the created events: %v", err)
 	}
 	if before != 0 {
@@ -1375,8 +1384,8 @@ func TestOIDCRegistrationEvents(t *testing.T) {
 
 	client := f.registerClient(t)
 
-	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM outbox_events WHERE type = $1`,
-		"identity.oidc_client.created").Scan(&after); err != nil {
+	after, err = countCreated()
+	if err != nil {
 		t.Fatalf("counting the created events: %v", err)
 	}
 	if after != 1 {
@@ -1397,8 +1406,9 @@ func TestOIDCRegistrationEvents(t *testing.T) {
 	f.revoke(t, client)
 
 	var revoked int
-	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM outbox_events WHERE type = $1`,
-		"identity.oidc_client.revoked").Scan(&revoked); err != nil {
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM outbox_events
+		WHERE type = $1 AND payload::text LIKE '%' || $2 || '%'`,
+		"identity.oidc_client.revoked", f.account.String()).Scan(&revoked); err != nil {
 		t.Fatalf("counting the revoked events: %v", err)
 	}
 	if revoked != 1 {

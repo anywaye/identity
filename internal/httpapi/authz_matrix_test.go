@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/accounts"
 	"github.com/anywaye/identity/internal/admin"
@@ -236,7 +235,7 @@ func adminRouteRefused(_ actor) (int, string) {
 
 type matrixFixture struct {
 	handler     http.Handler
-	pool        *pgxpool.Pool
+	pool        dbtest.DBPool
 	clock       *clock.Fake
 	oidcClients *oidc.Service
 	apiKeys     *apikeys.Service
@@ -263,7 +262,7 @@ type matrixFixture struct {
 func newMatrixFixture(t *testing.T) *matrixFixture {
 	t.Helper()
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
 	tenancy := realTenancy(pool, clk)
@@ -306,7 +305,7 @@ func newMatrixFixture(t *testing.T) *matrixFixture {
 	}
 }
 
-func matrixAPIKeys(pool *pgxpool.Pool, clk clock.Clock, tenancy *accounts.Service) *apikeys.Service {
+func matrixAPIKeys(pool dbtest.DBPool, clk clock.Clock, tenancy *accounts.Service) *apikeys.Service {
 	return apikeys.NewService(
 		db.TxRunner{Pool: pool},
 		acctboundary.CredentialResolver{TxRunner: db.TxRunner{Pool: pool}},
@@ -386,6 +385,9 @@ func (f *matrixFixture) buildTarget(t *testing.T) {
 		t.Fatalf("creating the elsewhere account: %v", err)
 	}
 
+	if err := dbtest.BeginAccount(t.Context(), f.pool, f.accountID.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.accountID, err)
+	}
 	registered, err := f.oidcClients.Register(t.Context(), oidc.RegisterInput{
 		AccountID:    f.accountID,
 		Name:         f.label("Matrix"),

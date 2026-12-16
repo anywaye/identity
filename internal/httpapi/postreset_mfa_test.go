@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/alexedwards/argon2id"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/auth"
 	"github.com/anywaye/identity/internal/mfa"
@@ -25,7 +24,7 @@ import (
 
 type postresetMFAFixture struct {
 	handler http.Handler
-	pool    *pgxpool.Pool
+	pool    dbtest.DBPool
 	clk     *clock.Fake
 	mailer  *captureMailer
 }
@@ -33,7 +32,7 @@ type postresetMFAFixture struct {
 func newPostresetMFAFixture(t *testing.T) *postresetMFAFixture {
 	t.Helper()
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
 	second := testMFAService(pool, clk)
 	mailer := &captureMailer{}

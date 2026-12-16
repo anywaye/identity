@@ -2,12 +2,11 @@ package httpapi
 
 import (
 	"context"
+	"github.com/anywaye/identity/internal/platform/dbtest"
 	"net/http"
 	"net/url"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/oauth"
 	"github.com/anywaye/identity/internal/oidc"
@@ -17,7 +16,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
-func matrixOIDCClients(t *testing.T, pool *pgxpool.Pool, clk clock.Clock) *oidc.Service {
+func matrixOIDCClients(t *testing.T, pool dbtest.DBPool, clk clock.Clock) *oidc.Service {
 	t.Helper()
 
 	store := oidc.NewStore(pool)

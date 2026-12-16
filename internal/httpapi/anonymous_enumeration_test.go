@@ -727,7 +727,7 @@ type auditFixture struct {
 func newAuditFixture(t *testing.T, opts ...Option) *auditFixture {
 	t.Helper()
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
 	mailer := &captureMailer{}
 	access := &captureAccessRevoker{revoked: map[string]time.Time{}}
@@ -857,6 +857,9 @@ func (f *auditFixture) issueAPIKey(t *testing.T, email, session string) string {
 		t.Fatalf("finding an account for %s: %v", email, err)
 	}
 
+	if err := dbtest.BeginAccount(t.Context(), f.pool, accountID); err != nil {
+		t.Fatalf("beginning account %s: %v", accountID, err)
+	}
 	rec := sendWith(t, f.handler, http.MethodPost,
 		"/v1/accounts/"+accountID+"/api-keys", session, "",
 		`{"name":"audit-`+id.MustNew().String()[:8]+`","scopes":["accounts:read"]}`)

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/alexedwards/argon2id"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/accounts"
 	"github.com/anywaye/identity/internal/apikeys"
@@ -25,20 +24,20 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-func newTestServer(t *testing.T) (http.Handler, *pgxpool.Pool, *clock.Fake) {
+func newTestServer(t *testing.T) (http.Handler, dbtest.DBPool, *clock.Fake) {
 	t.Helper()
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
 	return New(nil, WithAuth(authServiceFor(pool, clk)), WithTenancy(realTenancy(pool, clk))), pool, clk
 }
 
-func authServiceFor(pool *pgxpool.Pool, clk clock.Clock) *auth.Service {
+func authServiceFor(pool dbtest.DBPool, clk clock.Clock) *auth.Service {
 	return authServiceWithSessionTTL(pool, clk, 24*time.Hour)
 }
 
-func authServiceWithSessionTTL(pool *pgxpool.Pool, clk clock.Clock, sessionTTL time.Duration) *auth.Service {
+func authServiceWithSessionTTL(pool dbtest.DBPool, clk clock.Clock, sessionTTL time.Duration) *auth.Service {
 	return auth.NewService(
 		db.TxRunner{Pool: pool},
 		db.Direct{Pool: pool},
@@ -656,7 +655,7 @@ func TestEndToEndInvalidThemeLeavesTheStoredPreferenceUnchanged(t *testing.T) {
 	}
 }
 
-func assertUserCreatedEvent(t *testing.T, pool *pgxpool.Pool, userID, email string, published bool) {
+func assertUserCreatedEvent(t *testing.T, pool dbtest.DBPool, userID, email string, published bool) {
 	t.Helper()
 
 	var (
@@ -690,7 +689,7 @@ func assertUserCreatedEvent(t *testing.T, pool *pgxpool.Pool, userID, email stri
 	}
 }
 
-func countEvents(t *testing.T, pool *pgxpool.Pool) int {
+func countEvents(t *testing.T, pool dbtest.DBPool) int {
 	t.Helper()
 
 	var n int
@@ -758,7 +757,7 @@ func cookieValue(t *testing.T, rec *httptest.ResponseRecorder) string {
 	return cookies[0].Value
 }
 
-func realTenancy(pool *pgxpool.Pool, clk clock.Clock) *accounts.Service {
+func realTenancy(pool dbtest.DBPool, clk clock.Clock) *accounts.Service {
 	return accounts.NewService(
 		db.TxRunner{Pool: pool},
 		accounts.NewStore(pool),

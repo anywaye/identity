@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/alexedwards/argon2id"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/auth"
 	"github.com/anywaye/identity/internal/mfa"
@@ -29,7 +28,7 @@ import (
 
 type redeemFixture struct {
 	handler http.Handler
-	pool    *pgxpool.Pool
+	pool    dbtest.DBPool
 	clk     *clock.Fake
 	links   *recovery.Service
 	mfa     *mfa.Service
@@ -39,7 +38,7 @@ type redeemFixture struct {
 func newRedeemFixture(t *testing.T) *redeemFixture {
 	t.Helper()
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
 	secondFactor := testMFAService(pool, clk)
 	mailer := &captureMailer{}

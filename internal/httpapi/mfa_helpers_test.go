@@ -2,13 +2,12 @@ package httpapi
 
 import (
 	"context"
+	"github.com/anywaye/identity/internal/platform/dbtest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/mfa"
 	"github.com/anywaye/identity/internal/outbox"
@@ -22,7 +21,7 @@ var testMFAKey = testKey32("identity-httpapi-mfa-key-32-byte")
 
 const testMFAIssuer = "anywaye identity"
 
-func testMFAService(pool *pgxpool.Pool, clk clock.Clock) *mfa.Service {
+func testMFAService(pool dbtest.DBPool, clk clock.Clock) *mfa.Service {
 	vault, err := mfa.NewAESCipher(testMFAKey)
 	if err != nil {
 		panic("httpapi: the MFA test key is not 32 bytes: " + err.Error())

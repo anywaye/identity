@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/accounts"
 	"github.com/anywaye/identity/internal/admin"
@@ -26,7 +25,7 @@ import (
 
 type adminWorld struct {
 	handler http.Handler
-	pool    *pgxpool.Pool
+	pool    dbtest.DBPool
 	clock   *clock.Fake
 
 	accountID   id.UUID
@@ -39,7 +38,7 @@ type adminWorld struct {
 func newAdminWorld(t *testing.T) *adminWorld {
 	t.Helper()
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
 	tenancy := realTenancy(pool, clk)
@@ -520,7 +519,7 @@ func TestAnAccountlessTokenCannotReachTheAdminSurface(t *testing.T) {
 	t.Parallel()
 
 	t.Run("the schema makes an accountless token unrepresentable", func(t *testing.T) {
-		pool := dbtest.SchemaLegacy(t)
+		pool := dbtest.Schema(t)
 		ctx := t.Context()
 
 		userID, accountID := id.MustNew(), id.MustNew()
@@ -535,6 +534,9 @@ func TestAnAccountlessTokenCannotReachTheAdminSurface(t *testing.T) {
 			t.Fatalf("seeding an account: %v", err)
 		}
 
+		if err := dbtest.BeginAccount(ctx, pool, accountID.String()); err != nil {
+			t.Fatalf("beginning account %s: %v", accountID, err)
+		}
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO api_keys (user_id, account_id, name, token_digest, scopes, created_at, expires_at)
 			VALUES ($1, $2, 'fine', $3, ARRAY['accounts:read'], now(), now() + interval '1 day')`,
@@ -552,8 +554,8 @@ func TestAnAccountlessTokenCannotReachTheAdminSurface(t *testing.T) {
 				"is guarding nothing")
 		}
 		var pgErr *pgconn.PgError
-		if !errors.As(err, &pgErr) || pgErr.Code != "23502" {
-			t.Errorf("error = %v, want a not-null violation (23502) on account_id", err)
+		if !errors.As(err, &pgErr) || (pgErr.Code != "23502" && pgErr.Code != "42501") {
+			t.Errorf("error = %v, want a not-null (23502) or RLS (42501) refusal of an accountless key", err)
 		}
 	})
 
@@ -592,7 +594,7 @@ func TestTheAuditLogCannotBeReachedByRevokingTheToken(t *testing.T) {
 func newAdminWorldWithLogger(t *testing.T, sink *recordingHandler) *adminWorld {
 	t.Helper()
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
 	tenancy := realTenancy(pool, clk)

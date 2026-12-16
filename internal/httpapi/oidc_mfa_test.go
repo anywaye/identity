@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/mfa"
 	"github.com/anywaye/identity/internal/oauth"
 	"github.com/anywaye/identity/internal/oidc"
@@ -24,7 +22,7 @@ import (
 
 type oidcMFAFixture struct {
 	handler   http.Handler
-	pool      *pgxpool.Pool
+	pool      dbtest.DBPool
 	clock     *clock.Fake
 	second    *mfa.Service
 	email     string
@@ -38,7 +36,7 @@ type oidcMFAFixture struct {
 func newOIDCMFAFixture(t *testing.T, withMFA bool) *oidcMFAFixture {
 	t.Helper()
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
 	key := generateTestKey(t)
@@ -216,7 +214,7 @@ func redirectQuery(t *testing.T, rec *httptest.ResponseRecorder) url.Values {
 	return parsed.Query()
 }
 
-func seedAuthRequest(t *testing.T, pool *pgxpool.Pool, store *oidc.Store, client oidc.Client) string {
+func seedAuthRequest(t *testing.T, pool dbtest.DBPool, store *oidc.Store, client oidc.Client) string {
 	t.Helper()
 
 	now := time.Now().UTC()

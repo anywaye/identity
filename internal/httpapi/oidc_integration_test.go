@@ -17,9 +17,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/accounts"
 	"github.com/anywaye/identity/internal/oauth"
@@ -42,7 +42,7 @@ const (
 
 type oidcFixture struct {
 	handler  http.Handler
-	pool     *pgxpool.Pool
+	pool     dbtest.DBPool
 	provider *oidc.Provider
 	storage  *oidc.Storage
 	clients  *oidc.Service
@@ -60,7 +60,8 @@ func (f *oidcFixture) signOut() {
 func newOIDCFixture(t *testing.T) *oidcFixture {
 	t.Helper()
 
-	pool := dbtest.SchemaLegacy(t)
+	app, _ := dbtest.Package(t)
+	pool := dbtest.NewRequestPool(app)
 	key := generateTestKey(t)
 
 	clk := clock.System{}
@@ -91,8 +92,20 @@ func newOIDCFixture(t *testing.T) *oidcFixture {
 		WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))),
 	)
 
-	f.handler = handler
 	f.pool = pool
+	f.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reqPool, finish := dbtest.BeginRequest(app, 30*time.Second)
+		defer finish(true)
+		if strings.HasPrefix(r.URL.Path, "/oidc/") || strings.Contains(r.URL.Path, "/oidc-clients") {
+			if err := dbtest.BeginAccount(r.Context(), reqPool, f.account.String()); err != nil {
+				t.Errorf("beginning account %s: %v", f.account, err)
+				return
+			}
+		}
+		pool.Use(reqPool)
+		defer pool.Use(nil)
+		handler.ServeHTTP(w, r)
+	})
 	f.provider = provider
 	f.storage = storage
 	f.clients = clients
