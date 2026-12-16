@@ -98,8 +98,8 @@ here. That boundary is deliberate; see `tenancy.yml` and `account_scope.yml`.
 
 `gate.yml` measures this, and is worth reading before trusting a local green.
 `bin/test --help` is the agent-facing entrypoint: it dispatches to the commands
-below and states when to run each. Two commands exist and they prove different
-things:
+below and states when to run each. For a new test, AGENTS.md's "Where a new test goes" section is the tier rule.
+Two commands exist and they prove different things:
 
 - `bin/prime` is the developer BEHAVIOUR gate. It runs every behaviour test:
   non-DB packages at `-p 4`, DB packages at `-p 1`. The DB tier is serialized
