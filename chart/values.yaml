@@ -257,3 +257,32 @@ provisionBoax:
   # Convergence makes a retry safe, but an endless retry would pin a sync
   # forever. The ceiling is a value, not a constant baked into the Job.
   backoffLimit: 1
+
+# The one-shot diagnostics service-principal provisioning Job.
+#
+# `identity provision-diagnostics` is convergent: it creates the non-human
+# `diagnostics` credential with exactly diagnostics:read and harness, rotates
+# its digest when the injected Secret changes, and refuses to widen a drifted
+# row or resurrect a revoked one (README, "Diagnostics grants"). Like the BOAX
+# Job it runs as an Argo PreSync hook at sync-wave 1 — AFTER the migrate
+# hook's wave 0 — because it writes to a table the migration creates.
+#
+# OFF BY DEFAULT and NOT enabled in the production Application for this
+# packet: no production write is authorized. A deployment opts in only when
+# it has provisioned the Secret and chosen the owning account; enabling
+# without either UUID is a RENDER FAILURE, not a Job whose principal is
+# owned by nobody.
+provisionDiagnostics:
+  enabled: false
+  # Identifiers, NOT secrets: the owning account and the user recorded as
+  # creator. Plain values, because a values commit is this loop's write
+  # path and these are not credentials.
+  accountID: ""
+  createdBy: ""
+  # The credential is read by reference from this Secret; the chart NAMES
+  # the Secret and never carries a value. The Secret is created out of band.
+  clientSecretSecretName: diagnostics-identity-client
+  clientSecretKey: client-secret
+  # Convergence makes a retry safe, but an endless retry would pin a sync
+  # forever. The ceiling is a value, not a constant baked into the Job.
+  backoffLimit: 1

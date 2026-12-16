@@ -71,6 +71,11 @@ func main() {
 			fmt.Fprintf(os.Stderr, "identity provision-boax: %v\n", err)
 			os.Exit(1)
 		}
+	case commandProvisionDiagnostics:
+		if err := runProvisionDiagnostics(context.Background(), os.Getenv, os.Stderr); err != nil {
+			fmt.Fprintf(os.Stderr, "identity provision-diagnostics: %v\n", err)
+			os.Exit(1)
+		}
 	default:
 		if err := run(); err != nil {
 			slog.Error("identity exited with an error", "error", err)
@@ -80,9 +85,10 @@ func main() {
 }
 
 const (
-	commandServe         = "serve"
-	commandMigrate       = "migrate"
-	commandProvisionBOAX = "provision-boax"
+	commandServe                = "serve"
+	commandMigrate              = "migrate"
+	commandProvisionBOAX        = "provision-boax"
+	commandProvisionDiagnostics = "provision-diagnostics"
 )
 
 func subcommand(args []string) (string, error) {
@@ -97,9 +103,12 @@ func subcommand(args []string) (string, error) {
 			return commandServe, nil
 		case commandProvisionBOAX:
 			return commandProvisionBOAX, nil
+		case commandProvisionDiagnostics:
+			return commandProvisionDiagnostics, nil
 		}
 		if !strings.HasPrefix(args[1], "-") {
-			return "", fmt.Errorf("unknown command %q; want %q, %q, %q or -healthcheck", args[1], commandServe, commandMigrate, commandProvisionBOAX)
+			return "", fmt.Errorf("unknown command %q; want %q, %q, %q, %q or -healthcheck",
+				args[1], commandServe, commandMigrate, commandProvisionBOAX, commandProvisionDiagnostics)
 		}
 	}
 	if filepath.Base(args[0]) == commandMigrate {
@@ -107,6 +116,9 @@ func subcommand(args []string) (string, error) {
 	}
 	if filepath.Base(args[0]) == commandProvisionBOAX {
 		return commandProvisionBOAX, nil
+	}
+	if filepath.Base(args[0]) == commandProvisionDiagnostics {
+		return commandProvisionDiagnostics, nil
 	}
 	return commandServe, nil
 }
@@ -180,6 +192,64 @@ func runProvisionBOAX(ctx context.Context, lookup func(string) string, out io.Wr
 	logger.Info("boax client provisioned",
 		"state", state,
 		"client_id", oidc.BoaxClientID,
+		"row_id", result.Principal.ID.String(),
+		"account_id", accountID.String(),
+	)
+	return nil
+}
+
+// runProvisionDiagnostics ensures the declared diagnostics machine identity
+// exists. It has the same one-shot shape as provision-boax: the secret is read
+// from the environment, never logged, and an absent secret is a supported
+// disabled state rather than a credential minted from an empty string.
+func runProvisionDiagnostics(ctx context.Context, lookup func(string) string, out io.Writer) error {
+	secret := lookup("DIAGNOSTICS_CLIENT_SECRET")
+	if secret == "" {
+		fmt.Fprintln(out, "identity provision-diagnostics: DIAGNOSTICS_CLIENT_SECRET is empty; diagnostics client provisioning is disabled")
+		return nil
+	}
+	accountID, err := id.Parse(lookup("DIAGNOSTICS_CLIENT_ACCOUNT_ID"))
+	if err != nil {
+		return fmt.Errorf("DIAGNOSTICS_CLIENT_ACCOUNT_ID: %w", err)
+	}
+	createdBy, err := id.Parse(lookup("DIAGNOSTICS_CLIENT_CREATED_BY"))
+	if err != nil {
+		return fmt.Errorf("DIAGNOSTICS_CLIENT_CREATED_BY: %w", err)
+	}
+	dsn := lookup("DATABASE_URL")
+	if dsn == "" {
+		return errors.New("DATABASE_URL is not set; there is no database to provision")
+	}
+
+	logger := slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	pool, err := db.Open(ctx, dsn, db.DefaultOptions())
+	if err != nil {
+		return fmt.Errorf("opening database pool: %w", err)
+	}
+	defer pool.Close()
+
+	store := oidc.NewStore(pool)
+	provisioner := oidc.NewDiagnosticsClientProvisioner(
+		db.TxRunner{Pool: pool},
+		store,
+		outbox.NewStore(pool),
+		clock.System{},
+	)
+	result, err := provisioner.Ensure(ctx, oidc.DefaultDiagnosticsClientSpec(accountID, createdBy, secret))
+	if err != nil {
+		return err
+	}
+
+	state := "unchanged"
+	switch {
+	case result.Created:
+		state = "created"
+	case result.Rotated:
+		state = "rotated"
+	}
+	logger.Info("diagnostics client provisioned",
+		"state", state,
+		"client_id", oidc.DiagnosticsClientID,
 		"row_id", result.Principal.ID.String(),
 		"account_id", accountID.String(),
 	)

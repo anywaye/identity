@@ -150,6 +150,48 @@ a downstream verifier sees why a run read what it read, and an operator can
 join it to the same trace id in the logs. No credential or digest is ever in
 that record.
 
+### Repeatable provisioning
+
+There is no dashboard click and no ad-hoc SQL for the principal. The path is a
+one-shot command, the same shape as `identity provision-boax`:
+
+```sh
+identity provision-diagnostics
+```
+
+It reads four variables from the environment:
+
+| Variable | Kind | Meaning |
+|---|---|---|
+| `DATABASE_URL` | existing | the database to provision |
+| `DIAGNOSTICS_CLIENT_SECRET` | **secret** | the client secret injected from a Secret; never committed or logged |
+| `DIAGNOSTICS_CLIENT_ACCOUNT_ID` | UUID | the account that owns the principal |
+| `DIAGNOSTICS_CLIENT_CREATED_BY` | UUID | the user id recorded as creator |
+
+`Ensure` is convergent and shares the BOAX provisioner, so the two machine
+identities cannot drift in how they converge:
+
+- no row with `client_id=diagnostics` → create it with **exactly** `diagnostics:read`
+  and **exactly** `harness`, plus the SHA-256 digest of the injected secret, and
+  record `identity.service_principal.created`;
+- a live row with those exact attributes and the same digest → no write, no event;
+- a live row with those attributes and a different digest → rotate the digest and
+  record `identity.service_principal.rotated`;
+- a revoked or expired row, or one whose scopes or audiences drifted (a write
+  scope, a second audience) → **refuse**. This path never widens a credential or
+  brings a dead one back.
+
+An absent `DIAGNOSTICS_CLIENT_SECRET` is a supported disabled state: the command
+prints one line saying provisioning is disabled and exits 0 without touching the
+database. It never creates a row from an empty digest. The command's success line
+carries only the outcome, client id, row id and account id — never the secret.
+
+Ops consumes the credential with HTTP Basic auth (`diagnostics` / the injected
+secret) at `POST <issuer>/oidc/token`, form
+`grant_type=client_credentials&scope=diagnostics:read&audience=harness&reason=...&ttl_seconds=...`
+and header `X-Trace-Id`; the response is an `access_token` verified against the
+published JWKS.
+
 ## Licence
 
 **Business Source Licence 1.1** — [LICENSE](LICENSE). Free to run, free to
