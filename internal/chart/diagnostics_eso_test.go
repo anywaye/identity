@@ -212,8 +212,14 @@ func TestTheDiagnosticsExternalSecretMaterialisesTheChartReference(t *testing.T)
 	if got := mustChild(t, target, "name"); got != wantTarget {
 		t.Errorf("target.name = %q, want metadata.name %q", got, wantTarget)
 	}
-	if got := mustChild(t, target, "creationPolicy"); got != "Merge" {
-		t.Errorf("target.creationPolicy = %q, want Merge", got)
+	// Orphan, not Merge: the target Secret does not pre-exist — nothing creates
+	// diagnostics-identity-client before ESO runs — so Merge would fail with
+	// SecretMissing. Orphan creates the target on first reconciliation and sets
+	// no ownerReference, so it is never garbage-collected with this resource;
+	// Retain makes deletion deliberately safe too. The explicit data mapping
+	// is unchanged: still one entry, still a key name, never a value.
+	if got := mustChild(t, target, "creationPolicy"); got != "Orphan" {
+		t.Errorf("target.creationPolicy = %q, want Orphan — Merge cannot create a missing target Secret (SecretMissing)", got)
 	}
 	if got := mustChild(t, target, "deletionPolicy"); got != "Retain" {
 		t.Errorf("target.deletionPolicy = %q, want Retain", got)

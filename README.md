@@ -214,6 +214,15 @@ The three plain manifests (`infisical-diagnostics-auth.yaml`,
 by the `identity-secrets` Argo Application. The only literal they carry is
 the non-secret ESO reader Machine Identity ID; **Infisical is the single
 source of truth for the client secret**, and no credential value is in Git.
+The `ExternalSecret` uses `creationPolicy: Orphan` with
+`deletionPolicy: Retain`: `diagnostics-identity-client` does not exist before
+ESO runs, so
+`Merge` would only try to merge into an existing Secret and fail with
+`SecretMissing`. `Orphan` creates the target on the first reconciliation and
+sets no owner reference, so the Secret is never garbage-collected with the
+`ExternalSecret`; `Retain` keeps it when that resource is deleted. The result
+is a Secret that exists before the Job needs it and survives a deletion of
+its ESO definition.
 
 Ops consumes the credential with HTTP Basic auth (`diagnostics` / the injected
 secret) at `POST <issuer>/oidc/token`, form
