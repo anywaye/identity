@@ -51,12 +51,16 @@ go build ./...
 #
 # The declaration and the anti-rot check are unchanged: a package that links
 # dbtest but is missing from gate.yml's db tier fails rather than being run
-# with the wrong parallelism. What is new is that the DB tier is given its own
-# `go test` invocation at -p 1. The 20s GRANT and 60s isolation deadlines in
-# httpapi/tenancy are load-dependent: at -p 4 four packages create private
-# schemas on the same cluster at once and the deadlines fire; the same
-# packages pass when run alone. Serializing them costs wall time and buys a
-# deterministic local gate — no sleeps, no retries, no loosened assertion.
+# with the wrong parallelism.
+#
+# The DB tier now runs at -p 4. It used to need -p 1 because 19 packages each
+# created a private 63-DDL LIKE schema per test, and four GRANTs racing on the
+# same cluster blew the 20s/60s deadlines. Converted packages now clone ONE
+# database per test binary and isolate each test with a rollback; the three
+# packages still on the legacy shim are the only per-test DDL left. Measured on
+# this machine (TEST_DATABASE_URL on localhost:15500, PGOPTIONS statement
+# timeout disabled): -p 1 795s, -p 2 453s, -p 4 373s and 359s on two runs, all
+# green. No sleep, retry, raised deadline or weakened assertion bought that.
 db_tier=$(sed -n 's/^#   db-tier: //p' gate.yml)
 
 tmp=$(mktemp -d)
@@ -93,18 +97,8 @@ if [ -n "${TEST_DATABASE_URL:-}" ]; then
   bin/provision-testdb "$TEST_DATABASE_URL"
 fi
 
-printf 'BEHAVIOUR: %s non-DB packages at -p 4, %s DB packages at -p 1. Static invariants and environment-bound tests run only in bin/verify.\n' \
+printf 'BEHAVIOUR: %s non-DB packages and %s DB packages, both at -p 4. Static invariants and environment-bound tests run only in bin/verify.\n' \
   "$(printf '%s\n' "$fast_list" | grep -c .)" \
   "$(printf '%s\n' "$db_list" | grep -c .)"
 
-set +e
-go test -count=1 -p 4 $fast_list
-fast_rc=$?
-go test -count=1 -p 1 $db_list
-db_rc=$?
-set -e
-
-if [ "$fast_rc" -ne 0 ] || [ "$db_rc" -ne 0 ]; then
-  printf 'bin/prime: behaviour gate failed (non-DB=%s, DB=%s)\n' "$fast_rc" "$db_rc" >&2
-  exit 1
-fi
+go test -count=1 -p 4 $fast_list $db_list

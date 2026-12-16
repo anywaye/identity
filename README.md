@@ -101,12 +101,13 @@ here. That boundary is deliberate; see `tenancy.yml` and `account_scope.yml`.
 below and states when to run each. For a new test, AGENTS.md's "Where a new test goes" section is the tier rule.
 Two commands exist and they prove different things:
 
-- `bin/prime` is the developer BEHAVIOUR gate. It runs every behaviour test:
-  non-DB packages at `-p 4`, DB packages at `-p 1`. The DB tier is serialized
-  because the 20s GRANT and 60s RLS-isolation deadlines are load-dependent —
-  four packages creating private schemas at once made them fire, while each
-  package passes alone. It does not compile in the framework/source-shape
-  checks or the compose-network boot tests; those are not behaviour.
+- `bin/prime` is the developer BEHAVIOUR gate. It runs every behaviour test at
+  `-p 4`. The DB tier used to need `-p 1` because each test created a 63-DDL
+  private schema and concurrent GRANTs blew the 20s/60s deadlines. Converted
+  packages now clone one database per test binary and use per-test rollback;
+  measured here: DB tier `-p 1` 795s, `-p 2` 453s, `-p 4` 373s/359s, all green.
+  It does not compile in the framework/source-shape checks or the
+  compose-network boot tests; those are not behaviour.
 - `bin/verify` is the verification tier, run here on the same compute. It
   compiles in two Go build tags: `ci_invariant` (generated client matches its
   document, linter exclusions, gate declarations, chart/source agreement, the
@@ -403,7 +404,7 @@ go run ./cmd/identity # http://localhost:8080
 Or the developer behaviour gate:
 
 ```sh
-bin/prime          # go mod download && go build && behaviour tests (DB at -p 1)
+bin/prime          # go mod download && go build && behaviour tests (all at -p 4)
 bin/prime --fast   # inner loop: non-DB packages only
 ```
 

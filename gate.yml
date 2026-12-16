@@ -14,7 +14,7 @@
 #
 #   Developer:  bin/prime  ==  mise run prime
 #               go mod download && go build ./... && the BEHAVIOUR tests:
-#               non-DB packages at -p 4, DB packages at -p 1. No framework
+#               all packages at -p 4. No framework
 #               meta-tests, no generated/linter/source-shape checks, and no
 #               tests that boot against the compose network's hosts.
 #
@@ -88,11 +88,16 @@
 #   path runs under it. They are different layers of one behaviour, not a
 #   duplicate, and neither is a source-shape check.
 #
-#   DB packages run at -p 1 in the behaviour gate. The 20s GRANT and 60s
-#   isolation deadlines are load-dependent: at -p 4 four packages create
-#   private schemas concurrently and the deadlines fire; each passes alone.
-#   Serializing them costs wall time and removes the flake without retrying or
-#   weakening an assertion. The one budget that DID move is internal/tenancy's
+#   DB packages now run at -p 4. They used to need -p 1 because every test
+#   created a 63-DDL LIKE schema and concurrent GRANTs blew the 20s/60s
+#   deadlines. Converted packages clone ONE database per test binary and use
+#   per-test rollback. Measured on this machine: DB tier at -p 1 795s, -p 2
+#   453s, -p 4 373s and 359s (two runs), all exit 0. The three packages still
+#   on the legacy shim (internal/apikeys, internal/oidc, internal/httpapi) are
+#   the only per-test DDL left; their call sites are listed in the branch's
+#   final report.
+#
+#   The one budget that DID move is internal/tenancy's
 #   proof context: 60s -> 3m, measured against isolation.sql at 2.63s (24/24
 #   assertions) and the protected-table sweep at 0.13s on this machine. The
 #   cluster's 15s role statement_timeout could consume the old 60s across
