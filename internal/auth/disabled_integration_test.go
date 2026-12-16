@@ -9,7 +9,6 @@ import (
 
 	"github.com/alexedwards/argon2id"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/oidc"
 	"github.com/anywaye/identity/internal/outbox"
@@ -24,8 +23,8 @@ import (
 
 type integrationFixture struct {
 	svc   *Service
-	pool  *pgxpool.Pool
-	owner *pgxpool.Pool
+	pool  dbtest.DBPool
+	owner dbtest.DBPool
 	now   time.Time
 	user  users.User
 	token string
@@ -418,7 +417,7 @@ func TestTheRowADisableWroteCannotBeEditedOrDeleted(t *testing.T) {
 	}
 }
 
-func requireUserAuditTable(t *testing.T, pool *pgxpool.Pool) {
+func requireUserAuditTable(t *testing.T, pool dbtest.DBPool) {
 	t.Helper()
 
 	var name string
@@ -435,7 +434,7 @@ func requireUserAuditTable(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
-func countUserAuditRows(t *testing.T, pool *pgxpool.Pool, subject id.UUID) int {
+func countUserAuditRows(t *testing.T, pool dbtest.DBPool, subject id.UUID) int {
 	t.Helper()
 
 	var n int
@@ -446,7 +445,7 @@ func countUserAuditRows(t *testing.T, pool *pgxpool.Pool, subject id.UUID) int {
 	return n
 }
 
-func countLiveTokens(t *testing.T, pool *pgxpool.Pool, subject id.UUID) int {
+func countLiveTokens(t *testing.T, pool dbtest.DBPool, subject id.UUID) int {
 	t.Helper()
 	var n int
 	err := pool.QueryRow(context.Background(),
@@ -459,7 +458,7 @@ func countLiveTokens(t *testing.T, pool *pgxpool.Pool, subject id.UUID) int {
 
 const injectedRefusal = "injected write failure for one test"
 
-func refuseTableWrites(t *testing.T, pool *pgxpool.Pool, table, op string) {
+func refuseTableWrites(t *testing.T, pool dbtest.DBPool, table, op string) {
 	t.Helper()
 	ctx := context.Background()
 
@@ -484,7 +483,7 @@ func refuseTableWrites(t *testing.T, pool *pgxpool.Pool, table, op string) {
 	}
 }
 
-func readUserByID(t *testing.T, pool *pgxpool.Pool, userID id.UUID) users.User {
+func readUserByID(t *testing.T, pool dbtest.DBPool, userID id.UUID) users.User {
 	t.Helper()
 	user, err := users.NewStore(pool).ByID(context.Background(), pool, userID)
 	if err != nil {
@@ -493,7 +492,7 @@ func readUserByID(t *testing.T, pool *pgxpool.Pool, userID id.UUID) users.User {
 	return user
 }
 
-func countSessions(t *testing.T, pool *pgxpool.Pool, userID id.UUID) int {
+func countSessions(t *testing.T, pool dbtest.DBPool, userID id.UUID) int {
 	t.Helper()
 	var n int
 	err := pool.QueryRow(context.Background(),

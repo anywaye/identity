@@ -2,10 +2,9 @@ package auth
 
 import (
 	"context"
+	"github.com/anywaye/identity/internal/platform/dbtest"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/mfa"
 	"github.com/anywaye/identity/internal/outbox"
@@ -81,7 +80,7 @@ func (f *fakeSecondFactor) Commit(_ context.Context, _ db.Querier, claim mfa.Cla
 
 func (f *fakeSecondFactor) claimFor(user id.UUID) mfa.Claim { return mfa.ClaimForTest(user) }
 
-func realSecondFactor(t *testing.T, pool *pgxpool.Pool, clk clock.Clock) *mfa.Service {
+func realSecondFactor(t *testing.T, pool dbtest.DBPool, clk clock.Clock) *mfa.Service {
 	t.Helper()
 
 	vault, err := mfa.NewAESCipher(testSecondFactorKey)

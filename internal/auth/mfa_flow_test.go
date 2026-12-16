@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/alexedwards/argon2id"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/mfa"
 	"github.com/anywaye/identity/internal/oidc"
@@ -25,7 +24,7 @@ type mfaHarness struct {
 	t      *testing.T
 	svc    *Service
 	second *mfa.Service
-	pool   *pgxpool.Pool
+	pool   dbtest.DBPool
 	clk    *clock.Fake
 	user   users.User
 	email  string

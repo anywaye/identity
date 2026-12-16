@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/alexedwards/argon2id"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/accounts"
 	"github.com/anywaye/identity/internal/apikeys"
@@ -166,7 +165,7 @@ func realTenancy(pool db.Pool, clk clock.Clock) PersonalAccountProvisioner {
 	)
 }
 
-func newServiceWithTenancy(t *testing.T, pool *pgxpool.Pool, tenancy PersonalAccountProvisioner) *Service {
+func newServiceWithTenancy(t *testing.T, pool dbtest.DBPool, tenancy PersonalAccountProvisioner) *Service {
 	t.Helper()
 
 	return NewService(
@@ -258,7 +257,7 @@ func TestIntegrationRegisterProvisionsTenancyInTheSameTransaction(t *testing.T) 
 }
 
 func TestIntegrationRegisterRollsBackTenancy(t *testing.T) {
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	ctx := context.Background()
 	email := dbtest.UniqueEmail(t)
 

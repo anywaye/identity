@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/alexedwards/argon2id"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/mfa"
 	"github.com/anywaye/identity/internal/oidc"
@@ -24,16 +23,16 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-func newIntegrationService(t *testing.T) (*Service, *pgxpool.Pool, *clock.Fake) {
+func newIntegrationService(t *testing.T) (*Service, dbtest.DBPool, *clock.Fake) {
 	t.Helper()
 	svc, pool, clk, _ := newIntegrationServiceWithMFA(t)
 	return svc, pool, clk
 }
 
-func newIntegrationServiceWithMFA(t *testing.T) (*Service, *pgxpool.Pool, *clock.Fake, *mfa.Service) {
+func newIntegrationServiceWithMFA(t *testing.T) (*Service, dbtest.DBPool, *clock.Fake, *mfa.Service) {
 	t.Helper()
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(start)
 	second := realSecondFactor(t, pool, clk)
 
@@ -270,7 +269,7 @@ func TestIntegrationLockIsVisibleToAnotherServiceInstance(t *testing.T) {
 }
 
 func TestIntegrationRegisterIsAtomicWhenTheEventIsRejected(t *testing.T) {
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	ctx := context.Background()
 	email := dbtest.UniqueEmail(t)
 
@@ -331,12 +330,12 @@ func ptrAddr(s string) *netip.Addr {
 	return &a
 }
 
-func countEvents(t *testing.T, pool *pgxpool.Pool) int {
+func countEvents(t *testing.T, pool dbtest.DBPool) int {
 	t.Helper()
 	return countRows(t, pool, "outbox_events")
 }
 
-func countRows(t *testing.T, pool *pgxpool.Pool, table string) int {
+func countRows(t *testing.T, pool dbtest.DBPool, table string) int {
 	t.Helper()
 
 	var n int
