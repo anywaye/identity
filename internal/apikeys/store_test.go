@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
@@ -22,7 +20,7 @@ import (
 var testInstant = time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
 
 type fixture struct {
-	pool    *pgxpool.Pool
+	pool    dbtest.DBPool
 	clk     *clock.Fake
 	store   *Store
 	user    id.UUID
@@ -34,7 +32,7 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(testInstant)
 
 	f := &fixture{pool: pool, clk: clk, store: NewStore(pool)}
@@ -79,6 +77,9 @@ func (f *fixture) makeAccount(t *testing.T, owner id.UUID) id.UUID {
 		accountID, "Fixture "+accountID.String()[:8], "fixture-"+accountID.String()[:8]); err != nil {
 		t.Fatalf("inserting an account: %v", err)
 	}
+	if err := dbtest.BeginAccount(context.Background(), f.pool, accountID.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", accountID, err)
+	}
 	if _, err := f.pool.Exec(context.Background(),
 		`INSERT INTO account_users (account_id, user_id, role) VALUES ($1, $2, 'owner')`,
 		accountID, owner); err != nil {
@@ -89,6 +90,9 @@ func (f *fixture) makeAccount(t *testing.T, owner id.UUID) id.UUID {
 
 func (f *fixture) issue(t *testing.T, name string, scopes ...string) Key {
 	t.Helper()
+	if err := dbtest.BeginAccount(context.Background(), f.pool, f.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.account, err)
+	}
 	key, err := f.store.Create(context.Background(), f.pool, NewKey{
 		UserID:    f.user,
 		AccountID: f.account,
@@ -113,6 +117,9 @@ func TestTheDigestIsTheOnlyThingStored(t *testing.T) {
 	}
 	secret := strings.TrimPrefix(token, Prefix)
 
+	if err := dbtest.BeginAccount(context.Background(), f.pool, f.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.account, err)
+	}
 	key, err := f.store.Create(context.Background(), f.pool, NewKey{
 		UserID:    f.user,
 		AccountID: f.account,
@@ -158,14 +165,13 @@ func TestTheDigestIsTheOnlyThingStored(t *testing.T) {
 
 func TestANonMemberTokenIsNotAnAccountToken(t *testing.T) {
 	f := newFixture(t)
-	key := f.issue(t, "cross-tenant", ScopeAccountsRead)
-
 	bystander := f.makeAccountWithoutMembership(t, f.user)
 
-	if _, err := f.pool.Exec(context.Background(),
-		`UPDATE api_keys SET account_id = $2 WHERE id = $1`, key.ID, bystander); err != nil {
-		t.Fatalf("pointing the token at a foreign account: %v", err)
-	}
+	// Issue the token straight at the foreign account. The real catalog
+	// forbids re-pointing an existing api_keys row (RLS WITH CHECK), so the
+	// honest way to build this fixture is to mint it under that account's
+	// identity; the resolution join is what the test actually examines.
+	key := f.issueAs(t, f.user, bystander, "cross-tenant", ScopeAccountsRead)
 
 	_, err := f.store.ByDigest(context.Background(), f.pool, key.TokenDigest, testInstant)
 	if !errors.Is(err, ErrNotFound) {
@@ -337,6 +343,9 @@ func TestOneLiveNamePerAccountAndRotationIsPossible(t *testing.T) {
 
 	f.issue(t, "ci-deploy", ScopeAccountsRead)
 
+	if err := dbtest.BeginAccount(ctx, f.pool, f.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.account, err)
+	}
 	_, err := f.store.Create(ctx, f.pool, NewKey{
 		UserID: f.user, AccountID: f.account, Name: "ci-deploy",
 		Digest: Digest("anywaye_" + strings.Repeat("a", 43)),
@@ -346,6 +355,9 @@ func TestOneLiveNamePerAccountAndRotationIsPossible(t *testing.T) {
 		t.Fatalf("a second live token with the same name = %v, want ErrNameTaken", err)
 	}
 
+	if err := dbtest.BeginAccount(ctx, f.pool, f.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.account, err)
+	}
 	_, err = f.store.Create(ctx, f.pool, NewKey{
 		UserID: f.user, AccountID: f.account, Name: "CI-Deploy",
 		Digest: Digest("anywaye_" + strings.Repeat("b", 43)),
@@ -355,6 +367,9 @@ func TestOneLiveNamePerAccountAndRotationIsPossible(t *testing.T) {
 		t.Errorf("a name differing only in case = %v, want ErrNameTaken", err)
 	}
 
+	if err := dbtest.BeginAccount(ctx, f.pool, f.other.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.other, err)
+	}
 	if _, err := f.store.Create(ctx, f.pool, NewKey{
 		UserID: f.owner, AccountID: f.other, Name: "ci-deploy",
 		Digest: Digest("anywaye_" + strings.Repeat("c", 43)),
@@ -363,6 +378,9 @@ func TestOneLiveNamePerAccountAndRotationIsPossible(t *testing.T) {
 		t.Errorf("the same name in another account was refused: %v", err)
 	}
 
+	if err := dbtest.BeginAccount(ctx, f.pool, f.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.account, err)
+	}
 	rows, err := f.store.ListForAccount(ctx, f.pool, f.account)
 	if err != nil {
 		t.Fatalf("listing: %v", err)
@@ -372,6 +390,9 @@ func TestOneLiveNamePerAccountAndRotationIsPossible(t *testing.T) {
 	}
 	if _, err := f.store.Revoke(ctx, f.pool, rows[0].ID, f.account, f.user, testInstant, "rotating"); err != nil {
 		t.Fatalf("revoking for rotation: %v", err)
+	}
+	if err := dbtest.BeginAccount(ctx, f.pool, f.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.account, err)
 	}
 	if _, err := f.store.Create(ctx, f.pool, NewKey{
 		UserID: f.user, AccountID: f.account, Name: "ci-deploy",
@@ -473,6 +494,9 @@ func TestTheSchemaRefusesAPermanentCredential(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			if err := dbtest.BeginAccount(ctx, f.pool, f.account.String()); err != nil {
+				t.Fatalf("beginning account %s: %v", f.account, err)
+			}
 			_, err := f.pool.Exec(ctx, `
 				INSERT INTO api_keys (user_id, account_id, name, token_digest, scopes, created_at, expires_at)
 				VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -492,6 +516,9 @@ func TestTheSchemaRefusesAPermanentCredential(t *testing.T) {
 func TestTheSchemaRefusesAnEmptyScopeList(t *testing.T) {
 	f := newFixture(t)
 
+	if err := dbtest.BeginAccount(context.Background(), f.pool, f.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.account, err)
+	}
 	_, err := f.pool.Exec(context.Background(), `
 		INSERT INTO api_keys (user_id, account_id, name, token_digest, scopes, created_at, expires_at)
 		VALUES ($1, $2, 'no-scopes', $3, $4, $5, $6)`,
@@ -541,6 +568,9 @@ func TestRevokeAllForMemberIsScopedToOneAccount(t *testing.T) {
 	}
 
 	for _, key := range []Key{mine, also} {
+		if err := dbtest.BeginAccount(ctx, f.pool, key.AccountID.String()); err != nil {
+			t.Fatalf("beginning account %s: %v", key.AccountID, err)
+		}
 		row, err := f.store.ByID(ctx, f.pool, key.ID)
 		if err != nil {
 			t.Fatalf("a swept token's row was deleted rather than revoked: %v", err)
@@ -557,6 +587,9 @@ func TestRevokeAllForMemberIsScopedToOneAccount(t *testing.T) {
 	}
 
 	for _, key := range []Key{elsewhere, theirs} {
+		if err := dbtest.BeginAccount(ctx, f.pool, key.AccountID.String()); err != nil {
+			t.Fatalf("beginning account %s: %v", key.AccountID, err)
+		}
 		row, err := f.store.ByID(ctx, f.pool, key.ID)
 		if err != nil {
 			t.Fatalf("reading a token the sweep must not have touched: %v", err)
@@ -608,6 +641,9 @@ func TestTheStoreTakesAQuerierAndRunsInsideTheCallersTransaction(t *testing.T) {
 	ctx := context.Background()
 
 	rolledBack := db.TxRunner{Pool: f.pool}.Do(ctx, func(ctx context.Context, q db.Querier) error {
+		if err := dbtest.BeginAccount(ctx, q, f.account.String()); err != nil {
+			t.Fatalf("beginning account %s: %v", f.account, err)
+		}
 		_, err := f.store.Create(ctx, q, NewKey{
 			UserID: f.user, AccountID: f.account, Name: "rolled-back",
 			Digest: Digest("anywaye_" + strings.Repeat("1", 43)),
@@ -652,6 +688,9 @@ func TestTheDatabaseTierActuallyRan(t *testing.T) {
 
 func (f *fixture) issueAs(t *testing.T, userID, accountID id.UUID, name string, scopes ...string) Key {
 	t.Helper()
+	if err := dbtest.BeginAccount(context.Background(), f.pool, accountID.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", accountID, err)
+	}
 	key, err := f.store.Create(context.Background(), f.pool, NewKey{
 		UserID:    userID,
 		AccountID: accountID,

@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/accounts"
 	"github.com/anywaye/identity/internal/outbox"
 	"github.com/anywaye/identity/internal/platform/clock"
@@ -21,7 +19,7 @@ import (
 	"github.com/anywaye/identity/internal/users"
 )
 
-func realService(pool *pgxpool.Pool, clk clock.Clock) *Service {
+func realService(pool dbtest.DBPool, clk clock.Clock) *Service {
 	return NewService(
 		db.TxRunner{Pool: pool},
 		resolver(pool),
@@ -34,11 +32,11 @@ func realService(pool *pgxpool.Pool, clk clock.Clock) *Service {
 	)
 }
 
-func resolver(pool *pgxpool.Pool) tenancy.CredentialResolver {
+func resolver(pool dbtest.DBPool) tenancy.CredentialResolver {
 	return tenancy.CredentialResolver{TxRunner: db.TxRunner{Pool: pool}}
 }
 
-func realTenancy(pool *pgxpool.Pool, clk clock.Clock) *accounts.Service {
+func realTenancy(pool dbtest.DBPool, clk clock.Clock) *accounts.Service {
 	return accounts.NewService(
 		db.TxRunner{Pool: pool},
 		accounts.NewStore(pool),
@@ -52,8 +50,8 @@ func realTenancy(pool *pgxpool.Pool, clk clock.Clock) *accounts.Service {
 }
 
 type serviceFixture struct {
-	pool      *pgxpool.Pool
-	ownerPool *pgxpool.Pool
+	pool      dbtest.DBPool
+	ownerPool dbtest.DBPool
 	clk       *clock.Fake
 	svc       *Service
 	store     *Store
