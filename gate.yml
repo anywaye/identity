@@ -13,16 +13,18 @@
 # formality.
 #
 #   Developer:  bin/prime  ==  mise run prime
-#               go mod download && go build ./... && go test ./...
-#               Measured green on this tree: 335s wall, exit 0.
+#               go mod download && go build ./... && the BEHAVIOUR tests:
+#               non-DB packages at -p 4, DB packages at -p 1. No framework
+#               meta-tests, no generated/linter/source-shape checks, and no
+#               tests that boot against the compose network's hosts.
 #
-#   CI:         ci/ci.yml, the `gate` job. It runs bin/prime
-#               UNMODIFIED, and then runs a SECOND, STRICTER suite the
-#               developer command does not: `go test -v -count=1 -race
-#               -coverprofile=... ./...`, plus `goose up` above both, plus
-#               `go vet ./...`, `gofmt -l .`, a lockfile guard,
-#               `bin/coverage-floor`, and a boot test that starts the real
-#               binary five times.
+#   CI:         ci/ci.yml, the `gate` job. It runs bin/prime UNMODIFIED, then
+#               `bin/ci-invariant`, the CI-only half that compiles in the two
+#               tiers the developer gate leaves out (below), under the same
+#               stricter flags CI applies to the behaviour half: -race and a
+#               coverage profile. Plus `goose up` above both, `go vet ./...`,
+#               `gofmt -l .`, a lockfile guard, `bin/coverage-floor`, and a
+#               boot test that starts the real binary five times.
 #
 #   THE DIFFERENCE THAT MATTERED WAS ONE FLAG, AND IT IS NOW GONE. `bin/prime`
 #   used to run `go test ./...` with no `-count=1`, which Go serves from its test
@@ -50,6 +52,44 @@
 #   anti-rot check: a pool-opening package missing from the declared tier
 #   fails the fast gate rather than being silently skipped. The declaration
 #   and the check are below and in internal/platform/ci/fast_tier_test.go.
+#
+# ---------------------------------------------------------------------
+# THE TWO TIERS THE DEVELOPER GATE DOES NOT RUN. Both are Go build tags, not
+# t.Skip calls: a test that is tagged out is not compiled into the local test
+# binary at all, so there is no SKIP line for CI's no-skip rule to reject and
+# no silent claim that it ran. `bin/ci-invariant` compiles them in and runs
+# them once, on available compute with the compose network present.
+#
+#   ci_invariant — source-shape and framework checks. They prove the tree is
+#     internally coherent (generated client matches its document, linter
+#     exclusions, gate/db-tier declarations, chart/source agreement, the
+#     backup-config secret contract), not that a request is served correctly.
+#     Files: all of internal/platform/ci/, client/{regeneration,lint_exclusion,
+#     transport}_test.go, all of internal/chart/, and
+#     cmd/identity-staff/packaging_test.go, and cmd/identity's two main.go
+#     source checks (signup_wiring_call_test.go, social_wiring_call_test.go).
+#     The duplicated "main.go extends an options slice" assertion lived in
+#     both of those files; it is now stated once, in the social check.
+#   ci_env — tests that boot the REAL binary with the compose manifest's
+#     environment. `NATS_URL=nats://nats:4222` and the default telemetry
+#     endpoint `http://otel-collector:4318` only resolve on that network; on a
+#     bare runner the compose boot times out waiting for "listening" and the
+#     SIGTERM child's 5s telemetry flush overlaps the test's 5s exit deadline.
+#     Measured here: 5.01s and 5.36s failures, both green in 2.44s with the
+#     tier compiled out. Files: cmd/identity/compose_boot_test.go and
+#     cmd/identity/main_sigterm_env_test.go.
+#
+#   The two complementary RLS checks stay in the LOCAL behaviour gate:
+#   internal/tenancy/oidc_protocol_read_test.go proves the policy exists in
+#   the database and internal/oidc/protocol_rls_test.go proves the storage
+#   path runs under it. They are different layers of one behaviour, not a
+#   duplicate, and neither is a source-shape check.
+#
+#   DB packages run at -p 1 in the behaviour gate. The 20s GRANT and 60s
+#   isolation deadlines are load-dependent: at -p 4 four packages create
+#   private schemas concurrently and the deadlines fire; each passes alone.
+#   Serializing them costs wall time and removes the flake without raising a
+#   deadline or weakening an assertion.
 #
 # ---------------------------------------------------------------------
 # THE DATABASE TIER, DECLARED — the one machine-readable fact in this file.
@@ -154,8 +194,6 @@ gate:
       match: '^ok\s+github\.com/anywaye/identity/internal/admin\t'
     - id: httpapi-matrix-ran
       match: '^ok\s+github\.com/anywaye/identity/internal/httpapi\t'
-    - id: ci-guard-ran
-      match: '^ok\s+github\.com/anywaye/identity/internal/platform/ci\t'
     - id: client-ran
       match: '^ok\s+github\.com/anywaye/identity/client\t'
     - id: cmd-identity-ran
@@ -237,4 +275,9 @@ external:
 
 ci:
   workflow: ci/pipeline.sh
-  invokes: [bin/prime]
+  # The developer gate proves BEHAVIOUR. The second entrypoint proves the
+  # framework/source-shape invariants and the compose-boot path that the
+  # developer gate deliberately does not compile. Both are required: dropping
+  # bin/ci-invariant from CI would leave the generated-code, linter, gate and
+  # environment checks unrun by anything.
+  invokes: [bin/prime, bin/ci-invariant]
