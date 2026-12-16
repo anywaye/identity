@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/outbox"
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
@@ -21,7 +19,7 @@ import (
 // called repeatedly — the idempotency under test is across calls, not rows.
 type boaxFixture struct {
 	ctx     context.Context
-	pool    *pgxpool.Pool
+	pool    dbtest.DBPool
 	q       db.QuerierSource
 	store   *Store
 	prov    *BoaxClientProvisioner
@@ -31,7 +29,7 @@ type boaxFixture struct {
 
 func newBoaxFixture(t *testing.T) boaxFixture {
 	t.Helper()
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	ctx := t.Context()
 	q := db.Direct{Pool: pool}
 	store := NewStore(pool)
@@ -58,6 +56,9 @@ func (f boaxFixture) seed(t *testing.T) {
 		`INSERT INTO accounts (id, name, slug) VALUES ($1, $2, $3)`,
 		f.account, "boax provision test", "boax-"+f.account.String()[:8]); err != nil {
 		t.Fatal(err)
+	}
+	if err := dbtest.BeginAccount(f.ctx, f.q.Queryer(), f.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.account, err)
 	}
 	if _, err := f.q.Queryer().Exec(f.ctx,
 		`INSERT INTO account_users (account_id, user_id, role) VALUES ($1, $2, 'owner')`,

@@ -2,11 +2,13 @@ package dbtest
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/platform/db"
@@ -80,6 +82,13 @@ func (r settlingRow) Scan(dest ...any) error {
 	// savepoint pair by re-running is impossible, so the row's error path
 	// rolls back to the top savepoint armed when the row was created.
 	err := r.Row.Scan(dest...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Not a SQL error: the UPDATE ... RETURNING simply matched nothing.
+		// The statement's result is still being drained, so issuing a
+		// savepoint command here would report "conn busy". Release belongs
+		// after the caller has consumed the row.
+		return err
+	}
 	if err != nil {
 		_, _ = r.p.tx.Exec(r.ctx, `ROLLBACK TO SAVEPOINT `+stmtSavepoint)
 		_, _ = r.p.tx.Exec(r.ctx, `RELEASE SAVEPOINT `+stmtSavepoint)
@@ -102,16 +111,113 @@ type errorRow struct{ err error }
 
 func (r errorRow) Scan(...any) error { return r.err }
 
+// bufferedRows materialises a result set so the single connection under a
+// test transaction is free for the next statement. pgx holds the connection
+// until Rows.Close; RotateRefreshToken issues an UPDATE while a SELECT over
+// the same table is still open, which a real pool would answer on a second
+// connection. Buffering emulates that without giving up rollback isolation.
+type bufferedRows struct {
+	fields  []pgconn.FieldDescription
+	raw     [][][]byte
+	values  [][]any
+	tag     pgconn.CommandTag
+	err     error
+	typeMap *pgtype.Map
+	conn    *pgx.Conn
+	idx     int
+	closed  bool
+}
+
+func (r *bufferedRows) Close()                                       { r.closed = true }
+func (r *bufferedRows) Err() error                                   { return r.err }
+func (r *bufferedRows) CommandTag() pgconn.CommandTag                { return r.tag }
+func (r *bufferedRows) FieldDescriptions() []pgconn.FieldDescription { return r.fields }
+func (r *bufferedRows) Conn() *pgx.Conn                              { return r.conn }
+func (r *bufferedRows) TypeMap() *pgtype.Map                         { return r.typeMap }
+
+func (r *bufferedRows) Next() bool {
+	if r.idx >= len(r.raw) {
+		r.closed = true
+		return false
+	}
+	r.idx++
+	return true
+}
+
+func (r *bufferedRows) Scan(dest ...any) error {
+	if r.idx == 0 || r.idx > len(r.raw) || r.closed {
+		return errors.New("dbtest: Scan before Next or after Close")
+	}
+	row := r.raw[r.idx-1]
+	for i, d := range dest {
+		if d == nil || i >= len(row) {
+			continue
+		}
+		if row[i] == nil {
+			// pgx leaves the destination untouched for a SQL NULL; most
+			// callers pre-initialise their *string / sql.Null* to zero.
+			continue
+		}
+		if err := r.typeMap.Scan(r.fields[i].DataTypeOID, r.fields[i].Format, row[i], d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *bufferedRows) Values() ([]any, error) {
+	if r.idx == 0 || r.idx > len(r.values) || r.closed {
+		return nil, errors.New("dbtest: Values before Next or after Close")
+	}
+	return r.values[r.idx-1], nil
+}
+
+func (r *bufferedRows) RawValues() [][]byte {
+	if r.idx == 0 || r.idx > len(r.raw) || r.closed {
+		return nil
+	}
+	return r.raw[r.idx-1]
+}
+
 func (p *txPool) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	var rows pgx.Rows
+
+	var out *bufferedRows
 	err := p.run(ctx, func() error {
-		var e error
-		rows, e = p.tx.Query(ctx, sql, args...)
-		return e
+		rows, err := p.tx.Query(ctx, sql, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+
+		out = &bufferedRows{
+			fields:  rows.FieldDescriptions(),
+			tag:     rows.CommandTag(),
+			typeMap: p.tx.Conn().TypeMap(),
+			conn:    p.tx.Conn(),
+		}
+		for rows.Next() {
+			values, err := rows.Values()
+			if err != nil {
+				return err
+			}
+			raw := rows.RawValues()
+			copied := make([][]byte, len(raw))
+			for i, v := range raw {
+				copied[i] = append([]byte(nil), v...)
+			}
+			out.raw = append(out.raw, copied)
+			out.values = append(out.values, values)
+		}
+		out.err = rows.Err()
+		out.tag = rows.CommandTag()
+		return out.err
 	})
-	return rows, err
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (p *txPool) Begin(ctx context.Context) (pgx.Tx, error) {

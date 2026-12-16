@@ -1,6 +1,7 @@
 package oidc
 
 import (
+	"github.com/anywaye/identity/internal/platform/dbtest"
 	"slices"
 	"testing"
 	"time"
@@ -45,6 +46,9 @@ func TestRegisterAPublicClientMintsNoSecret(t *testing.T) {
 	in.TokenEndpointAuthMethod = AuthMethodNone
 	in.AllowedOrigins = []string{"http://127.0.0.1:3000", "https://native.example.com"}
 
+	if err := dbtest.BeginAccount(t.Context(), f.pool, in.AccountID.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", in.AccountID, err)
+	}
 	registered, err := svc.Register(t.Context(), in)
 	if err != nil {
 		t.Fatalf("registering a public client: %v", err)
@@ -91,7 +95,11 @@ func TestRegisterConfidentialClientKeepsItsSecretAndGetsNoOrigins(t *testing.T) 
 
 	f, svc := publicClientFixture(t)
 
-	registered, err := svc.Register(t.Context(), publicRegisterInput(f))
+	in := publicRegisterInput(f)
+	if err := dbtest.BeginAccount(t.Context(), f.pool, in.AccountID.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", in.AccountID, err)
+	}
+	registered, err := svc.Register(t.Context(), in)
 	if err != nil {
 		t.Fatalf("registering a confidential client: %v", err)
 	}
@@ -117,6 +125,9 @@ func TestActiveOriginsIsTheUnionOfLiveRegistrations(t *testing.T) {
 	first := publicRegisterInput(f)
 	first.Name = "First"
 	first.AllowedOrigins = []string{"https://a.example.com", "https://shared.example.com"}
+	if err := dbtest.BeginAccount(t.Context(), f.pool, first.AccountID.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", first.AccountID, err)
+	}
 	if _, err := svc.Register(t.Context(), first); err != nil {
 		t.Fatalf("registering the first client: %v", err)
 	}
@@ -124,6 +135,9 @@ func TestActiveOriginsIsTheUnionOfLiveRegistrations(t *testing.T) {
 	second := publicRegisterInput(f)
 	second.Name = "Second"
 	second.AllowedOrigins = []string{"https://shared.example.com", "https://b.example.com"}
+	if err := dbtest.BeginAccount(t.Context(), f.pool, second.AccountID.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", second.AccountID, err)
+	}
 	other, err := svc.Register(t.Context(), second)
 	if err != nil {
 		t.Fatalf("registering the second client: %v", err)
@@ -155,7 +169,11 @@ func TestActiveOriginsIsEmptyWhenNoClientRegisteredOne(t *testing.T) {
 	t.Parallel()
 
 	f, svc := publicClientFixture(t)
-	if _, err := svc.Register(t.Context(), publicRegisterInput(f)); err != nil {
+	in := publicRegisterInput(f)
+	if err := dbtest.BeginAccount(t.Context(), f.pool, in.AccountID.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", in.AccountID, err)
+	}
+	if _, err := svc.Register(t.Context(), in); err != nil {
 		t.Fatalf("registering a confidential client: %v", err)
 	}
 

@@ -166,7 +166,7 @@ type diagnosticsFixture struct {
 
 func newDiagnosticsFixture(t *testing.T) diagnosticsFixture {
 	t.Helper()
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	ctx := t.Context()
 	q := db.Direct{Pool: pool}
 	clk := clock.NewFake(storeTestNow)
@@ -190,6 +190,9 @@ func newDiagnosticsFixture(t *testing.T) diagnosticsFixture {
 		`INSERT INTO accounts (id, name, slug) VALUES ($1, $2, $3)`,
 		account, "diagnostics test", "diag-"+account.String()[:8]); err != nil {
 		t.Fatal(err)
+	}
+	if err := dbtest.BeginAccount(ctx, q.Queryer(), account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", account, err)
 	}
 	if _, err := q.Queryer().Exec(ctx,
 		`INSERT INTO account_users (account_id, user_id, role) VALUES ($1, $2, 'owner')`,

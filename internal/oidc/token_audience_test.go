@@ -2,6 +2,7 @@ package oidc
 
 import (
 	"context"
+	"github.com/anywaye/identity/internal/platform/dbtest"
 	"testing"
 
 	"github.com/zitadel/oidc/v3/pkg/oidc"
@@ -179,6 +180,9 @@ func TestACodeForANonMemberIsNotRedeemable(t *testing.T) {
 				t.Fatalf("CompleteLogin: %v", err)
 			}
 			if tt.member {
+				if err := dbtest.BeginAccount(f.ctx, f.pool, tt.accountID.String()); err != nil {
+					t.Fatalf("beginning account %s: %v", *tt.accountID, err)
+				}
 				if _, err := f.pool.Exec(f.ctx,
 					`INSERT INTO account_users (account_id, user_id, role) VALUES ($1, $2, 'member') ON CONFLICT DO NOTHING`,
 					*tt.accountID, f.owner); err != nil {
@@ -208,6 +212,9 @@ func TestARefreshTokenKeepsTheAudienceAndRevalidatesTheAccountBinding(t *testing
 	// carried on the refresh row, because only the account was client-chosen.
 	if _, err := f.pool.Exec(f.ctx, `UPDATE oidc_clients SET audience = 'gateway' WHERE id = $1`, client.ID); err != nil {
 		t.Fatalf("setting the client audience: %v", err)
+	}
+	if err := dbtest.BeginAccount(f.ctx, f.pool, f.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.account, err)
 	}
 	if _, err := f.pool.Exec(f.ctx,
 		`INSERT INTO account_users (account_id, user_id, role) VALUES ($1, $2, 'member') ON CONFLICT DO NOTHING`,

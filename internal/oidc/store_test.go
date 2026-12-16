@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
@@ -16,7 +14,7 @@ import (
 var storeTestNow = time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
 
 type storeFixture struct {
-	pool    *pgxpool.Pool
+	pool    dbtest.DBPool
 	store   *Store
 	querier db.QuerierSource
 	ctx     context.Context
@@ -29,7 +27,7 @@ func (f storeFixture) q() db.Querier { return f.querier.Queryer() }
 func newStoreFixture(t *testing.T) storeFixture {
 	t.Helper()
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	ctx := t.Context()
 
 	f := storeFixture{
@@ -71,6 +69,9 @@ func (f storeFixture) mustCreateClient(t *testing.T, account, by id.UUID) Client
 	if err != nil {
 		t.Fatalf("NewClientCredentials: %v", err)
 	}
+	if err := dbtest.BeginAccount(f.ctx, f.q(), account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", account, err)
+	}
 	created, err := f.store.CreateClient(f.ctx, f.q(), CreateClientParams{
 		AccountID:    account,
 		ClientID:     clientID,
@@ -92,6 +93,9 @@ func TestStoreClientRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	f := newStoreFixture(t)
+	if err := dbtest.BeginAccount(f.ctx, f.q(), f.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.account, err)
+	}
 
 	created, err := f.store.CreateClient(f.ctx, f.q(), CreateClientParams{
 		AccountID:    f.account,
@@ -239,6 +243,9 @@ func TestStoreListClientsForAccount(t *testing.T) {
 	elsewhere, elsewhereOwner := f.seedAccount(t, "elsewhere")
 	f.mustCreateClient(t, elsewhere, elsewhereOwner)
 
+	if err := dbtest.BeginAccount(f.ctx, f.q(), f.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.account, err)
+	}
 	list, err := f.store.ClientsForAccount(f.ctx, f.q(), f.account)
 	if err != nil {
 		t.Fatalf("ClientsForAccount: %v", err)

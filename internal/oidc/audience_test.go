@@ -2,6 +2,7 @@ package oidc
 
 import (
 	"errors"
+	"github.com/anywaye/identity/internal/platform/dbtest"
 	"strings"
 	"testing"
 
@@ -70,6 +71,9 @@ func TestTheStorePreservesAClientAudienceAndTheDefaultIsEmpty(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			if err := dbtest.BeginAccount(f.ctx, f.q(), f.account.String()); err != nil {
+				t.Fatalf("beginning account %s: %v", f.account, err)
+			}
 			created, err := f.store.CreateClient(f.ctx, f.q(), CreateClientParams{
 				AccountID:    f.account,
 				ClientID:     "client-" + tt.name + "-that-is-long-enough-to-pass-the-check",
@@ -133,7 +137,8 @@ func TestAnAuthRequestAndARefreshTokenCarryTheAudienceAndAccountBinding(t *testi
 
 	f := newStoreFixture(t)
 	client := f.mustCreateClient(t, f.account, f.owner)
-	accountID := id.MustNew()
+	seeded, _ := f.seedAccount(t, "requested")
+	accountID := seeded
 
 	request, err := f.store.CreateAuthRequest(f.ctx, f.q(), NewAuthRequest{
 		ClientRowID:         client.ID,

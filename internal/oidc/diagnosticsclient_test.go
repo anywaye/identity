@@ -29,7 +29,7 @@ type diagnosticsProvisionFixture struct {
 
 func newDiagnosticsProvisionFixture(t *testing.T) diagnosticsProvisionFixture {
 	t.Helper()
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	ctx := t.Context()
 	q := db.Direct{Pool: pool}
 	store := NewStore(pool)
@@ -56,6 +56,9 @@ func (f diagnosticsProvisionFixture) seed(t *testing.T) {
 		`INSERT INTO accounts (id, name, slug) VALUES ($1, $2, $3)`,
 		f.account, "diagnostics provision test", "diag-prov-"+f.account.String()[:8]); err != nil {
 		t.Fatal(err)
+	}
+	if err := dbtest.BeginAccount(f.ctx, f.q.Queryer(), f.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.account, err)
 	}
 	if _, err := f.q.Queryer().Exec(f.ctx,
 		`INSERT INTO account_users (account_id, user_id, role) VALUES ($1, $2, 'owner')`,

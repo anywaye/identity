@@ -25,7 +25,7 @@ type servicePrincipalFixture struct {
 
 func newServicePrincipalFixture(t *testing.T) servicePrincipalFixture {
 	t.Helper()
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	ctx := t.Context()
 	q := db.Direct{Pool: pool}
 	clk := clock.NewFake(storeTestNow)
@@ -52,6 +52,9 @@ func (f servicePrincipalFixture) seed(t *testing.T, account, owner id.UUID) {
 		`INSERT INTO accounts (id, name, slug) VALUES ($1, $2, $3)`,
 		account, "service principal test", "sp-"+account.String()[:8]); err != nil {
 		t.Fatal(err)
+	}
+	if err := dbtest.BeginAccount(f.ctx, f.querier.Queryer(), account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", account, err)
 	}
 	if _, err := f.querier.Queryer().Exec(f.ctx,
 		`INSERT INTO account_users (account_id, user_id, role) VALUES ($1, $2, 'owner')`, account, owner); err != nil {
