@@ -583,8 +583,7 @@ func TestAResetEndsTheAccessTokensIssuedBeforeIt(t *testing.T) {
 }
 
 func TestNoRecoveryTokenReachesTheLogs(t *testing.T) {
-	app, owner := dbtest.Package(t)
-	pool := dbtest.Pin(t, app)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
 	mailer := &captureMailer{}
 	logs := &recordingHandler{}
@@ -631,8 +630,12 @@ func TestNoRecoveryTokenReachesTheLogs(t *testing.T) {
 		t.Errorf("the recovery flows logged something, and nothing on this surface should:\n%s", silent)
 	}
 
-	if _, err := owner.Exec(t.Context(), `DROP TABLE recovery_tokens`); err != nil {
-		t.Fatalf("dropping recovery_tokens: %v", err)
+	// A transaction-local search_path that cannot resolve the service's
+	// unqualified tables makes the next statement fail with a real DB error.
+	// SET LOCAL dies with the per-test rollback, so nothing leaks to any
+	// later test on this package database.
+	if _, err := pool.Exec(t.Context(), `SET LOCAL search_path = pg_temp`); err != nil {
+		t.Fatalf("injecting the store failure: %v", err)
 	}
 	if rec := sendWith(t, handler, http.MethodPost, "/v1/password-resets/confirm", "", "",
 		`{"token":"`+resetToken+`","password":"a brand new password"}`); rec.Code != http.StatusInternalServerError {

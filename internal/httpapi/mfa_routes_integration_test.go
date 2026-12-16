@@ -22,6 +22,7 @@ type mfaServer struct {
 	second      *mfa.Service
 	token       string
 	userID      id.UUID
+	account     id.UUID
 	user        enrolledUser
 	pendingID   string
 	pendingCode string
@@ -32,16 +33,17 @@ type mfaServer struct {
 func newMFAServer(t *testing.T) *mfaServer {
 	t.Helper()
 
-	app, owner := dbtest.Package(t)
-	pool := dbtest.Pin(t, app)
+	pool := dbtest.Schema(t)
+	_, owner := dbtest.Package(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 	second := testMFAService(pool, clk)
 	svc := authServiceFor(pool, clk)
-
 	logs := &recordingHandler{}
+
 	return &mfaServer{
 		handler: New(nil,
 			WithAuth(svc),
+			WithTenancy(realTenancy(pool, clk)),
 			WithMFA(second),
 			WithLogger(slogLogger(logs)),
 		),
@@ -73,6 +75,7 @@ func (h *recordingHandler) rendered() string {
 func (s *mfaServer) signUp(t *testing.T) (email, token string) {
 	t.Helper()
 
+	var err error
 	email = dbtest.UniqueEmail(t)
 	s.email = email
 	s.token = ""
@@ -96,6 +99,22 @@ func (s *mfaServer) signUp(t *testing.T) (email, token string) {
 		t.Fatalf("the login body is not JSON: %v", err)
 	}
 	s.token = session.Token
+
+	list := apiKeyGet(t, s.handler, "/v1/accounts", s.token)
+	if list.Code != http.StatusOK {
+		t.Fatalf("listing accounts: %d; body: %s", list.Code, list.Body)
+	}
+	var accounts []accountListItem
+	if err := json.Unmarshal(list.Body.Bytes(), &accounts); err != nil {
+		t.Fatalf("decoding accounts: %v", err)
+	}
+	if len(accounts) == 0 {
+		t.Fatal("a signed-up user has no personal account")
+	}
+	s.account, err = id.Parse(accounts[0].ID)
+	if err != nil {
+		t.Fatalf("parsing account id: %v", err)
+	}
 	parsed, err := id.Parse(created.ID)
 	if err != nil {
 		t.Fatalf("parsing the registered id: %v", err)
@@ -127,6 +146,26 @@ func (s *mfaServer) signInWithFactor(t *testing.T, email string, user enrolledUs
 		t.Fatalf("the login body is not JSON: %v", err)
 	}
 	s.token = session.Token
+
+	list := apiKeyGet(t, s.handler, "/v1/accounts", s.token)
+	if list.Code != http.StatusOK {
+		t.Fatalf("listing accounts: %d; body: %s", list.Code, list.Body)
+	}
+	var accounts []accountListItem
+	if err := json.Unmarshal(list.Body.Bytes(), &accounts); err != nil {
+		t.Fatalf("decoding accounts: %v", err)
+	}
+	if len(accounts) == 0 {
+		t.Fatal("a signed-up user has no personal account")
+	}
+	account, err := id.Parse(accounts[0].ID)
+	if err != nil {
+		t.Fatalf("parsing account id: %v", err)
+	}
+	s.account = account
+	if err := dbtest.BeginAccount(t.Context(), s.pool, account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", account, err)
+	}
 	return session.Token
 }
 

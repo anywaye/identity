@@ -41,8 +41,8 @@ type apiKeyServer struct {
 func newAPIKeyServer(t *testing.T) *apiKeyServer {
 	t.Helper()
 
-	app, owner := dbtest.Package(t)
-	pool := dbtest.Pin(t, app)
+	pool := dbtest.Schema(t)
+	_, owner := dbtest.Package(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 	tenancy := realTenancy(pool, clk)
 	authSvc := authServiceFor(pool, clk)
@@ -120,6 +120,11 @@ func newAPIKeyServer(t *testing.T) *apiKeyServer {
 		t.Fatalf("creating the second account: %v", err)
 	}
 	s.elsewhere = second.Account.ID
+	// Creating the second account set the account identity to it; restore the
+	// fixture's own account before any route fixtures mint tokens for it.
+	if err := dbtest.BeginAccount(t.Context(), pool, s.account.String()); err != nil {
+		t.Fatalf("restoring account %s: %v", s.account, err)
+	}
 
 	return s
 }
@@ -575,8 +580,8 @@ func TestNoCredentialReachesTheLogs(t *testing.T) {
 
 	s.bearer(t, http.MethodGet, "/v1/accounts/"+s.account.String(), secret, "")
 
-	if _, err := s.owner.Exec(context.Background(), `DROP TABLE api_keys CASCADE`); err != nil {
-		t.Fatalf("dropping api_keys: %v", err)
+	if _, err := s.pool.Exec(context.Background(), `SET LOCAL search_path = pg_temp`); err != nil {
+		t.Fatalf("injecting the store failure: %v", err)
 	}
 	rec := apiKeyGet(t, s.handler, apiKeyPath(s.account), s.session)
 	if rec.Code != http.StatusInternalServerError {
@@ -636,6 +641,9 @@ func (s *apiKeyServer) promoteHelper(t *testing.T, account id.UUID) id.UUID {
 	helper, err := id.Parse(created.ID)
 	if err != nil {
 		t.Fatalf("parsing the helper's id: %v", err)
+	}
+	if err := dbtest.BeginAccount(ctx, s.pool, account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", account, err)
 	}
 	if _, err := accounts.NewStore(s.pool).AddMember(ctx, s.pool, accounts.Membership{
 		AccountID: account, UserID: helper, Role: accounts.RoleOwner,

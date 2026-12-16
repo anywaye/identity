@@ -89,10 +89,14 @@ func TestNoSecretReachesTheLogs(t *testing.T) {
 		t.Fatal("the canary code was accepted as a code, so the flow did not exercise a refusal")
 	}
 
-	if _, err := s.owner.Exec(t.Context(), `DROP TABLE mfa_used_totp_steps`); err != nil {
-		t.Fatalf("dropping mfa_used_totp_steps: %v", err)
+	// Build the challenge and the code BEFORE breaking the store: the test
+	// arguments are evaluated outside the request whose failure it asserts.
+	lastChallenge := s.challenge(t, s.email)
+	lastCode := mustTOTPCode(t, serviceSecret, s.clock.Now())
+	if _, err := s.pool.Exec(t.Context(), `SET LOCAL search_path = pg_temp`); err != nil {
+		t.Fatalf("injecting the store failure: %v", err)
 	}
-	if rec := s.finish(t, s.challenge(t, s.email).Challenge, mustTOTPCode(t, serviceSecret, s.clock.Now())); rec.Code != http.StatusInternalServerError {
+	if rec := s.finish(t, lastChallenge.Challenge, lastCode); rec.Code != http.StatusInternalServerError {
 		t.Fatalf("the store failure = %d, want 500; body: %s", rec.Code, rec.Body)
 	}
 

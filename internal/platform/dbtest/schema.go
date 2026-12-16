@@ -3,6 +3,7 @@ package dbtest
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -59,6 +60,15 @@ func (p *txPool) run(ctx context.Context, fn func() error) error {
 func (p *txPool) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+
+	// Identity statements set a transaction-local GUC. Wrapping them in a
+	// savepoint would discard that value when the savepoint is released, so
+	// they run directly on the outer test transaction.
+	if strings.Contains(sql, "anywaye.begin_account") || strings.Contains(sql, "anywaye.begin_user") ||
+		strings.Contains(sql, "set_config('anywaye.") {
+		return p.tx.Exec(ctx, sql, args...)
+	}
+
 	var tag pgconn.CommandTag
 	err := p.run(ctx, func() error {
 		var e error

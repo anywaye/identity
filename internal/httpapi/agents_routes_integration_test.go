@@ -25,8 +25,7 @@ type agentServer struct {
 func newAgentServer(t *testing.T, limiterMax int) *agentServer {
 	t.Helper()
 
-	app, _ := dbtest.Package(t)
-	pool := dbtest.Pin(t, app)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
 	opts := []Option{
@@ -98,8 +97,7 @@ func TestTheRegistrationRetriesAUsernameCollisionWithoutSayingTaken(t *testing.T
 }
 
 func TestARegistrationWithNoClaimScreenIsAServiceUnavailable(t *testing.T) {
-	app, _ := dbtest.Package(t)
-	pool := dbtest.Pin(t, app)
+	pool := dbtest.Schema(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 	handler := New(nil,
 		WithAuth(authServiceFor(pool, clk)),

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"github.com/anywaye/identity/internal/platform/dbtest"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,6 +18,9 @@ func seedOperatorAccessToken(t *testing.T, s *apiKeyServer, subject id.UUID) id.
 	t.Helper()
 	ctx := context.Background()
 
+	if err := dbtest.BeginUser(ctx, s.pool, subject.String()); err != nil {
+		t.Fatalf("beginning user %s: %v", subject, err)
+	}
 	var accountID id.UUID
 	if err := s.pool.QueryRow(ctx, `
 		SELECT au.account_id FROM account_users au
@@ -24,6 +28,9 @@ func seedOperatorAccessToken(t *testing.T, s *apiKeyServer, subject id.UUID) id.
 		t.Fatalf("finding the subject's account: %v", err)
 	}
 
+	if err := dbtest.BeginAccount(ctx, s.pool, accountID.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", accountID, err)
+	}
 	client, err := oidc.NewStore(s.pool).CreateClient(ctx, s.pool, oidc.CreateClientParams{
 		AccountID:    accountID,
 		ClientID:     "operator-sweep-" + id.MustNew().String(),

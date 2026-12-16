@@ -480,8 +480,8 @@ func TestEndToEndExpiredSessionIs401(t *testing.T) {
 
 func TestEndToEndWriteFailureIs500AndLeaksNothing(t *testing.T) {
 	logs := &recordingHandler{}
-	app, owner := dbtest.Package(t)
-	pool := dbtest.Pin(t, app)
+	pool := dbtest.Schema(t)
+	_, owner := dbtest.Package(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
 	svc := auth.NewService(
@@ -504,9 +504,12 @@ func TestEndToEndWriteFailureIs500AndLeaksNothing(t *testing.T) {
 	)
 	h := New(nil, WithAuth(svc), WithTenancy(realTenancy(pool, clk)), WithLogger(slogLogger(logs)))
 
-	if _, err := owner.Exec(t.Context(), `DROP TABLE outbox_events`); err != nil {
-		t.Fatalf("dropping outbox_events: %v", err)
+	if _, err := owner.Exec(t.Context(), `REVOKE INSERT ON outbox_events FROM identity_app`); err != nil {
+		t.Fatalf("revoking outbox_events insert: %v", err)
 	}
+	t.Cleanup(func() {
+		_, _ = owner.Exec(context.Background(), `GRANT SELECT, INSERT, UPDATE, DELETE ON outbox_events TO identity_app`)
+	})
 
 	rec := post(t, h, "/v1/users", `{"email":"`+dbtest.UniqueEmail(t)+`","password":"`+validPassword+`"}`)
 
