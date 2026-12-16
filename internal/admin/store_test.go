@@ -27,6 +27,14 @@ func newTestStore(t *testing.T) (*Store, dbtest.DBPool) {
 	return NewStore(pool), pool
 }
 
+func appendEntry(t *testing.T, ctx context.Context, pool dbtest.DBPool, store *Store, e Entry) (Record, error) {
+	t.Helper()
+	if err := dbtest.BeginAccount(ctx, pool, e.AccountID.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", e.AccountID, err)
+	}
+	return store.Append(ctx, pool, e)
+}
+
 func testEntry(t *testing.T, accountID id.UUID) Entry {
 	t.Helper()
 	return Entry{
@@ -42,7 +50,7 @@ func TestTheAuditRecordCannotBeUpdated(t *testing.T) {
 	store, pool := newTestStore(t)
 	ctx := t.Context()
 
-	rec, err := store.Append(ctx, pool, testEntry(t, id.MustNew()))
+	rec, err := appendEntry(t, ctx, pool, store, testEntry(t, id.MustNew()))
 	if err != nil {
 		t.Fatalf("appending a record: %v", err)
 	}
@@ -72,7 +80,7 @@ func TestTheAuditRecordCannotBeDeleted(t *testing.T) {
 	store, pool := newTestStore(t)
 	ctx := t.Context()
 
-	rec, err := store.Append(ctx, pool, testEntry(t, id.MustNew()))
+	rec, err := appendEntry(t, ctx, pool, store, testEntry(t, id.MustNew()))
 	if err != nil {
 		t.Fatalf("appending a record: %v", err)
 	}
@@ -98,7 +106,7 @@ func TestTheAuditTrailOutlivesItsAccount(t *testing.T) {
 	ctx := t.Context()
 
 	accountID := id.MustNew()
-	rec, err := store.Append(ctx, pool, testEntry(t, accountID))
+	rec, err := appendEntry(t, ctx, pool, store, testEntry(t, accountID))
 	if err != nil {
 		t.Fatalf("appending a record: %v", err)
 	}
@@ -131,7 +139,7 @@ func TestTheListIsBoundedAndNewestFirst(t *testing.T) {
 	for i := range 5 {
 		entry := testEntry(t, accountID)
 		entry.OccurredAt = base.Add(time.Duration(i/2) * time.Hour)
-		if _, err := store.Append(ctx, pool, entry); err != nil {
+		if _, err := appendEntry(t, ctx, pool, store, entry); err != nil {
 			t.Fatalf("appending record %d: %v", i, err)
 		}
 	}
@@ -220,7 +228,7 @@ func TestTheListIsBoundedAndNewestFirst(t *testing.T) {
 
 		arrival := testEntry(t, accountID)
 		arrival.OccurredAt = base.Add(48 * time.Hour)
-		arrived, err := store.Append(ctx, pool, arrival)
+		arrived, err := appendEntry(t, ctx, pool, store, arrival)
 		if err != nil {
 			t.Fatalf("appending the concurrent row: %v", err)
 		}
@@ -258,14 +266,17 @@ func TestTheListIsScopedToOneAccount(t *testing.T) {
 
 	mine, theirs := id.MustNew(), id.MustNew()
 	for range 3 {
-		if _, err := store.Append(ctx, pool, testEntry(t, mine)); err != nil {
+		if _, err := appendEntry(t, ctx, pool, store, testEntry(t, mine)); err != nil {
 			t.Fatalf("appending: %v", err)
 		}
-		if _, err := store.Append(ctx, pool, testEntry(t, theirs)); err != nil {
+		if _, err := appendEntry(t, ctx, pool, store, testEntry(t, theirs)); err != nil {
 			t.Fatalf("appending: %v", err)
 		}
 	}
 
+	if err := dbtest.BeginAccount(ctx, pool, mine.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", mine, err)
+	}
 	got, err := store.List(ctx, pool, mine, Page{Limit: MaxAuditLogLimit})
 	if err != nil {
 		t.Fatalf("listing: %v", err)
@@ -285,7 +296,7 @@ func TestARecordRoundTrips(t *testing.T) {
 	ctx := t.Context()
 
 	entry := testEntry(t, id.MustNew())
-	want, err := store.Append(ctx, pool, entry)
+	want, err := appendEntry(t, ctx, pool, store, entry)
 	if err != nil {
 		t.Fatalf("appending: %v", err)
 	}
@@ -336,7 +347,7 @@ func TestTheStoreRefusesAnEntryItCannotWrite(t *testing.T) {
 			entry := testEntry(t, id.MustNew())
 			tt.mutate(&entry)
 
-			_, err := store.Append(ctx, pool, entry)
+			_, err := appendEntry(t, ctx, pool, store, entry)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("the entry was accepted")
@@ -380,6 +391,9 @@ func TestTheServiceIsUsableOverARealPool(t *testing.T) {
 	accountID := id.MustNew()
 	actor := Actor{UserID: id.MustNew(), KeyID: id.MustNew(), TraceID: "trace-e2e"}
 
+	if err := dbtest.BeginAccount(ctx, pool, accountID.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", accountID, err)
+	}
 	revoked, err := svc.RevokeInvitation(ctx, RevokeInvitationInput{
 		AccountID:    accountID,
 		InvitationID: id.MustNew(),
