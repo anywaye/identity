@@ -1,3 +1,10 @@
+//go:build ci_env
+
+// This test boots the real binary with the compose manifest's environment,
+// which points at the compose network's nats and otel-collector hosts. Those
+// names only resolve inside the platform compose stack, so the test is part of
+// the CI-only environment tier (bin/ci-invariant), not the local behaviour
+// gate. It is compiled, not silently skipped, when that tier runs.
 package main
 
 import (
