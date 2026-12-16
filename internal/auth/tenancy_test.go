@@ -282,10 +282,12 @@ func TestIntegrationRegisterRollsBackTenancy(t *testing.T) {
 	}
 
 	var accountsLeft, events int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM accounts`).Scan(&accountsLeft); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM accounts a
+		JOIN account_users au ON au.account_id = a.id
+		JOIN users u ON u.id = au.user_id WHERE u.email = $1`, email).Scan(&accountsLeft); err != nil {
 		t.Fatalf("counting accounts: %v", err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM outbox_events`).Scan(&events); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM outbox_events WHERE payload::text LIKE '%' || $1 || '%'`, email).Scan(&events); err != nil {
 		t.Fatalf("counting events: %v", err)
 	}
 	if accountsLeft != 0 || events != 0 {

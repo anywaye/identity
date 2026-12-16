@@ -480,7 +480,8 @@ func TestEndToEndExpiredSessionIs401(t *testing.T) {
 
 func TestEndToEndWriteFailureIs500AndLeaksNothing(t *testing.T) {
 	logs := &recordingHandler{}
-	pool, owner := dbtest.SchemaWithOwner(t)
+	app, owner := dbtest.Package(t)
+	pool := dbtest.Pin(t, app)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
 	svc := auth.NewService(

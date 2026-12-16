@@ -15,7 +15,7 @@ func seedAccessToken(t *testing.T, f integrationFixture, subject id.UUID, label 
 	t.Helper()
 	ctx := context.Background()
 
-	if err := dbtest.BeginUserSession(ctx, f.pool, subject.String()); err != nil {
+	if err := dbtest.BeginUser(ctx, f.pool, subject.String()); err != nil {
 		t.Fatalf("beginning user %s: %v", subject, err)
 	}
 	var accountID id.UUID
@@ -26,7 +26,7 @@ func seedAccessToken(t *testing.T, f integrationFixture, subject id.UUID, label 
 		t.Fatalf("finding %s's account: %v", label, err)
 	}
 
-	if err := dbtest.BeginAccountSession(ctx, f.pool, accountID.String()); err != nil {
+	if err := dbtest.BeginAccount(ctx, f.pool, accountID.String()); err != nil {
 		t.Fatalf("beginning account %s: %v", accountID, err)
 	}
 	client, err := oidc.NewStore(f.pool).CreateClient(ctx, f.pool, oidc.CreateClientParams{

@@ -33,7 +33,8 @@ type integrationFixture struct {
 func newDisabledIntegrationFixture(t *testing.T) integrationFixture {
 	t.Helper()
 
-	pool, owner := dbtest.SchemaWithOwner(t)
+	app, owner := dbtest.Package(t)
+	pool := dbtest.Pin(t, app)
 	clk := clock.NewFake(start)
 
 	svc := NewService(
@@ -462,7 +463,14 @@ func refuseTableWrites(t *testing.T, pool dbtest.DBPool, table, op string) {
 	t.Helper()
 	ctx := context.Background()
 
-	fn := table + "_refuses_" + op
+	// A unique name and a cleanup are mandatory now that every test in the
+	// package shares one cloned database: a leaked trigger would make the
+	// next test's Login fail for a reason this test injected.
+	fn := table + "_refuses_" + op + "_" + strings.ToLower(id.MustNew().String()[:8])
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DROP TRIGGER IF EXISTS `+fn+` ON `+table)
+		_, _ = pool.Exec(context.Background(), `DROP FUNCTION IF EXISTS `+fn+`()`)
+	})
 	_, err := pool.Exec(ctx, `
 		CREATE FUNCTION `+fn+`() RETURNS trigger AS $$
 		BEGIN

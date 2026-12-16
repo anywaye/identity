@@ -8,15 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/agents"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 )
 
 type claimWorld struct {
 	handler http.Handler
-	pool    *pgxpool.Pool
+	pool    dbtest.DBPool
 }
 
 func newClaimWorld(t *testing.T) *claimWorld {

@@ -11,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/accounts"
 	"github.com/anywaye/identity/internal/apikeys"
 	"github.com/anywaye/identity/internal/oidc"
@@ -24,8 +22,8 @@ import (
 
 type apiKeyServer struct {
 	handler http.Handler
-	pool    *pgxpool.Pool
-	owner   *pgxpool.Pool
+	pool    dbtest.DBPool
+	owner   dbtest.DBPool
 	clk     *clock.Fake
 	keys    *apikeys.Service
 	logs    *recordingHandler
@@ -43,7 +41,8 @@ type apiKeyServer struct {
 func newAPIKeyServer(t *testing.T) *apiKeyServer {
 	t.Helper()
 
-	pool, owner := dbtest.SchemaWithOwner(t)
+	app, owner := dbtest.Package(t)
+	pool := dbtest.Pin(t, app)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 	tenancy := realTenancy(pool, clk)
 	authSvc := authServiceFor(pool, clk)
@@ -110,7 +109,7 @@ func newAPIKeyServer(t *testing.T) *apiKeyServer {
 	// The fixture holds real connection pools on a private clone. Set the
 	// account identity at session scope so account-scoped writes through the
 	// handler satisfy the real RLS policies.
-	if err := dbtest.BeginAccountSession(t.Context(), pool, s.account.String()); err != nil {
+	if err := dbtest.BeginAccount(t.Context(), pool, s.account.String()); err != nil {
 		t.Fatalf("beginning account %s: %v", s.account, err)
 	}
 

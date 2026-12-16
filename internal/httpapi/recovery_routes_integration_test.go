@@ -583,7 +583,8 @@ func TestAResetEndsTheAccessTokensIssuedBeforeIt(t *testing.T) {
 }
 
 func TestNoRecoveryTokenReachesTheLogs(t *testing.T) {
-	pool, owner := dbtest.SchemaWithOwner(t)
+	app, owner := dbtest.Package(t)
+	pool := dbtest.Pin(t, app)
 	clk := clock.NewFake(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
 	mailer := &captureMailer{}
 	logs := &recordingHandler{}

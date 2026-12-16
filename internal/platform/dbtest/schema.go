@@ -234,36 +234,26 @@ func (p *txPool) Close() {
 	})
 }
 
-// BeginAccountSession is the session-scoped twin for fixtures that use the
-// private database clone with real connection pools (SchemaWithOwner). A
-// transaction-local setting would vanish at the end of each autocommitted
-// statement there; a session setting on that test's dedicated clone lasts for
-// the fixture's life. The clone is dropped at test end, so it cannot leak.
-func BeginAccountSession(ctx context.Context, q db.Querier, account string) error {
-	_, err := q.Exec(ctx, `select set_config('anywaye.account_id', $1, false)`, account)
-	return err
-}
-
-// BeginUserSession sets the user identity at session scope for fixtures on
-// the private clone. account_users' membership policy admits a user reading
-// rows about themselves without an account context.
-func BeginUserSession(ctx context.Context, q db.Querier, user string) error {
-	_, err := q.Exec(ctx, `select set_config('anywaye.user_id', $1, false)`, user)
-	return err
-}
-
 // BeginAccount sets the account identity on the transaction's connection.
 // Business-logic tests that write account-scoped rows directly (rather than
 // going through the HTTP middleware, which sets it for them) must call this
 // after they know the account id. The GUC is SET LOCAL, so it dies with the
 // per-test rollback.
 func BeginAccount(ctx context.Context, q db.Querier, account string) error {
+	if isPinned(q) {
+		_, err := q.Exec(ctx, `select set_config('anywaye.account_id', $1, false)`, account)
+		return err
+	}
 	_, err := q.Exec(ctx, `select anywaye.begin_account($1::uuid)`, account)
 	return err
 }
 
 // BeginUser sets the user identity the membership policies read.
 func BeginUser(ctx context.Context, q db.Querier, user string) error {
+	if isPinned(q) {
+		_, err := q.Exec(ctx, `select set_config('anywaye.user_id', $1, false)`, user)
+		return err
+	}
 	_, err := q.Exec(ctx, `select anywaye.begin_user($1::uuid)`, user)
 	return err
 }

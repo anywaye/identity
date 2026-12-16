@@ -308,11 +308,21 @@ func TestIntegrationRegisterIsAtomicWhenTheEventIsRejected(t *testing.T) {
 	if _, err := userStore.ByEmail(ctx, pool, email); !errors.Is(err, users.ErrNotFound) {
 		t.Errorf("the user survived a failed event write: %v — registration is not atomic", err)
 	}
-	if n := countEvents(t, pool); n != 0 {
-		t.Errorf("outbox_events has %d rows, want 0", n)
+	var eventsForEmail int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM outbox_events WHERE payload::text LIKE '%' || $1 || '%'`, email).Scan(&eventsForEmail); err != nil {
+		t.Fatalf("counting this registration's events: %v", err)
 	}
-	if n := countRows(t, pool, "accounts"); n != 0 {
-		t.Errorf("accounts has %d rows after a failed registration, want 0", n)
+	if eventsForEmail != 0 {
+		t.Errorf("outbox_events has %d rows for %s, want 0", eventsForEmail, email)
+	}
+	var accountsForEmail int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM accounts a
+		JOIN account_users au ON au.account_id = a.id
+		JOIN users u ON u.id = au.user_id WHERE u.email = $1`, email).Scan(&accountsForEmail); err != nil {
+		t.Fatalf("counting this registration's accounts: %v", err)
+	}
+	if accountsForEmail != 0 {
+		t.Errorf("accounts has %d rows for %s after a failed registration, want 0", accountsForEmail, email)
 	}
 }
 

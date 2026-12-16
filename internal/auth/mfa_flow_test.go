@@ -362,7 +362,8 @@ func TestAServiceWithNoSecondFactorDependencyRefusesToLogIn(t *testing.T) {
 		t.Errorf("a login with no second-factor dependency = %v, want ErrNoSecondFactor", err)
 	}
 	var n int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sessions`).Scan(&n); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sessions s
+		JOIN users u ON u.id = s.user_id WHERE u.email = $1`, email).Scan(&n); err != nil {
 		t.Fatalf("counting sessions: %v", err)
 	}
 	if n != 0 {

@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/mfa"
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/dbtest"
@@ -18,8 +16,8 @@ import (
 
 type mfaServer struct {
 	handler     http.Handler
-	pool        *pgxpool.Pool
-	owner       *pgxpool.Pool
+	pool        dbtest.DBPool
+	owner       dbtest.DBPool
 	clock       *clock.Fake
 	second      *mfa.Service
 	token       string
@@ -34,7 +32,8 @@ type mfaServer struct {
 func newMFAServer(t *testing.T) *mfaServer {
 	t.Helper()
 
-	pool, owner := dbtest.SchemaWithOwner(t)
+	app, owner := dbtest.Package(t)
+	pool := dbtest.Pin(t, app)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 	second := testMFAService(pool, clk)
 	svc := authServiceFor(pool, clk)
