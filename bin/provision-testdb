@@ -171,4 +171,68 @@ log "applying migrations to $dbname"
 log "granting $app_role to $owner"
 "$psql_bin" "$admin_dsn" -X -q -w --set ON_ERROR_STOP=1 -c "GRANT $app_role TO $owner"
 
-log "provisioned $dbname (owner $owner, app role $app_role)"
+# ---------------------------------------------------------------------
+# THE TEMPLATE DATABASE. One migrated database, rebuilt on every provision,
+# that per-package test databases are cloned from with a SINGLE
+# `CREATE DATABASE ... TEMPLATE` statement. The old dbtest.Schema path built
+# 63 DDL statements plus 2 GRANTs per test with LIKE ... INCLUDING ALL, which
+# does NOT copy RLS policies, triggers or grants — a clone that looked intact
+# and proved the boundary against a table with no policy on it. A database
+# clone copies the real catalog: policies, FORCE RLS, triggers, functions,
+# enum types, constraints, indexes and the app role's grants all come along.
+#
+# Built by applying the SAME migrations to a fresh database (not by cloning
+# $dbname): the gate's DSN can be the live dev database, which has other
+# sessions attached, and CREATE DATABASE ... TEMPLATE refuses a source with
+# live connections. A fresh migrated database is also guaranteed to hold no
+# test data. Refreshed on every provision, so a migration bump cannot leave a
+# stale template behind.
+template_db="${owner}_template"
+[[ "$template_db" =~ ^[a-z_][a-z0-9_]*$ ]] || fail "derived template name '$template_db' is not a safe SQL identifier"
+
+log "refreshing template database $template_db"
+"$psql_bin" "$admin_dsn" -X -q -w --set ON_ERROR_STOP=1 \
+  -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = '$template_db'" >/dev/null
+"$psql_bin" "$admin_dsn" -X -q -w --set ON_ERROR_STOP=1 \
+  -c "DROP DATABASE IF EXISTS $template_db"
+"$psql_bin" "$admin_dsn" -X -q -w --set ON_ERROR_STOP=1 \
+  -c "CREATE DATABASE $template_db OWNER $owner"
+
+template_dsn="${dsn_base%/*}/$template_db$dsn_params"
+"$goose_bin" -dir "$ROOT/migrations" postgres "$template_dsn" up
+
+log "verifying the template carries the RLS and grant contract"
+"$psql_bin" "$template_dsn" -X -q -w -v ON_ERROR_STOP=1 <<SQL || fail "the template database does not carry the migrated RLS/grant contract"
+do \$body\$
+declare t text;
+begin
+  foreach t in array array['oidc_clients','account_users','api_keys','account_audit_log']
+  loop
+    if not exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
+                   where n.nspname = 'public' and c.relname = t and c.relrowsecurity and c.relforcerowsecurity) then
+      raise exception 'public.% is not enabled and FORCED for row level security in the template', t;
+    end if;
+    if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = t) then
+      raise exception 'public.% has no policies in the template; a LIKE clone would prove nothing', t;
+    end if;
+    if not has_table_privilege('$app_role', 'public.' || t, 'SELECT') then
+      raise exception '$app_role has no SELECT on public.% in the template', t;
+    end if;
+  end loop;
+end
+\$body\$;
+SQL
+
+# Per-package fixture databases are named ${owner}_pkg_<package>_<pid> and
+# dropped by their own process. This sweep removes leftovers from a gate that
+# was killed before its cleanups ran; a clone from the template takes one
+# statement, so a stale database is only debris, never a correctness risk.
+log "clearing stale per-package test databases"
+for stale in $("$psql_bin" "$admin_dsn" -X -q -w -tAc \
+  "select datname from pg_database where datname like '${owner}_pkg_%'"); do
+  "$psql_bin" "$admin_dsn" -X -q -w --set ON_ERROR_STOP=1 \
+    -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = '$stale'" >/dev/null
+  "$psql_bin" "$admin_dsn" -X -q -w --set ON_ERROR_STOP=1 -c "DROP DATABASE IF EXISTS \"$stale\""
+done
+
+log "provisioned $dbname (owner $owner, app role $app_role), template $template_db"
