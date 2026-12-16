@@ -229,184 +229,67 @@ func Reset(t *testing.T) {
 // fixture and then asserted through the owner would prove nothing about the
 // boundary, which is the entire reason Pool is the app role at all. The split is
 // the same one production makes: the owner migrates, the app role serves.
+// SchemaWithOwner is the companion fixture for the handful of tests that
+// need TWO connections to see the same committed rows - the owner does DDL or
+// trigger surgery on one while the app asserts through another. A single
+// rolled-back transaction cannot give that, so these tests get a private
+// DATABASE cloned from the migrated template. The clone is one CREATE
+// DATABASE statement, not the old 63-DDL LIKE schema: policies, FORCE RLS,
+// triggers, functions, enum types, constraints, indexes and grants are all
+// carried by the template and verified by template_clone_test.go.
 func SchemaWithOwner(t *testing.T) (app, owner *pgxpool.Pool) {
 	t.Helper()
 
 	base := dsn(t)
-
 	var noise [6]byte
 	if _, err := rand.Read(noise[:]); err != nil {
-		t.Fatalf("generating a schema name: %v", err)
+		t.Fatalf("generating a clone name: %v", err)
 	}
-	schema := "test_" + hex.EncodeToString(noise[:])
+	name := ownerFromDSN(base) + packageMarker + "owner_" + hex.EncodeToString(noise[:])
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), cloneTimeout)
 	defer cancel()
 
-	admin, err := db.Open(ctx, base, db.DefaultOptions())
+	admin, err := pgxpool.New(ctx, base)
 	if err != nil {
-		t.Fatalf("opening an admin pool against %s: %v", EnvVar, err)
+		t.Fatalf("opening the owner connection: %v", err)
 	}
-	t.Cleanup(admin.Close)
-	if err := admin.Ping(ctx); err != nil {
-		t.Fatalf("%s is set but not reachable (%v). Is the server up, and are the migrations applied?", EnvVar, err)
-	}
+	t.Cleanup(func() { admin.Close() })
 
-	stmts := []string{
-		`CREATE SCHEMA ` + schema,
-		`CREATE TABLE ` + schema + `.users (LIKE public.users INCLUDING ALL)`,
-		`CREATE TABLE ` + schema + `.sessions (LIKE public.sessions INCLUDING ALL)`,
-		`CREATE TABLE ` + schema + `.outbox_events (LIKE public.outbox_events INCLUDING ALL)`,
-		`CREATE TABLE ` + schema + `.connected_accounts (LIKE public.connected_accounts INCLUDING ALL)`,
-		`CREATE TABLE ` + schema + `.accounts (LIKE public.accounts INCLUDING ALL)`,
-		`CREATE TABLE ` + schema + `.account_users (LIKE public.account_users INCLUDING ALL)`,
-		`CREATE TABLE ` + schema + `.account_invitations (LIKE public.account_invitations INCLUDING ALL)`,
-		`CREATE TYPE ` + schema + `.account_role AS ENUM ('owner', 'admin', 'member')`,
-		`CREATE TYPE ` + schema + `.account_invitation_role AS ENUM ('admin', 'member')`,
-		`ALTER TABLE ` + schema + `.sessions ADD CONSTRAINT sessions_user_id_fkey
-			FOREIGN KEY (user_id) REFERENCES ` + schema + `.users (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.connected_accounts ADD CONSTRAINT connected_accounts_user_id_fkey
-			FOREIGN KEY (user_id) REFERENCES ` + schema + `.users (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.account_users ADD CONSTRAINT account_users_account_id_fkey
-			FOREIGN KEY (account_id) REFERENCES ` + schema + `.accounts (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.account_users ADD CONSTRAINT account_users_user_id_fkey
-			FOREIGN KEY (user_id) REFERENCES ` + schema + `.users (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.account_invitations ADD CONSTRAINT account_invitations_account_id_fkey
-			FOREIGN KEY (account_id) REFERENCES ` + schema + `.accounts (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.account_invitations ADD CONSTRAINT account_invitations_invited_by_fkey
-			FOREIGN KEY (invited_by) REFERENCES ` + schema + `.users (id) ON DELETE SET NULL`,
-		`ALTER TABLE ` + schema + `.account_users ALTER COLUMN role TYPE ` + schema + `.account_role
-			USING role::text::` + schema + `.account_role`,
-		`ALTER TABLE ` + schema + `.account_invitations ALTER COLUMN role TYPE ` + schema + `.account_invitation_role
-			USING role::text::` + schema + `.account_invitation_role`,
-		`CREATE TABLE ` + schema + `.service_principals (LIKE public.service_principals INCLUDING ALL)`,
-		`ALTER TABLE ` + schema + `.service_principals ADD CONSTRAINT service_principals_account_id_fkey
-			FOREIGN KEY (account_id) REFERENCES ` + schema + `.accounts (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.service_principals ADD CONSTRAINT service_principals_created_by_fkey
-			FOREIGN KEY (created_by) REFERENCES ` + schema + `.users (id) ON DELETE RESTRICT`,
-		`ALTER TABLE ` + schema + `.service_principals ADD CONSTRAINT service_principals_revoked_by_fkey
-			FOREIGN KEY (revoked_by) REFERENCES ` + schema + `.users (id) ON DELETE RESTRICT`,
-		`CREATE TABLE ` + schema + `.oidc_clients (LIKE public.oidc_clients INCLUDING ALL)`,
-		`CREATE TABLE ` + schema + `.oidc_auth_requests (LIKE public.oidc_auth_requests INCLUDING ALL)`,
-		`CREATE TABLE ` + schema + `.oidc_access_tokens (LIKE public.oidc_access_tokens INCLUDING ALL)`,
-		`ALTER TABLE ` + schema + `.oidc_clients ADD CONSTRAINT oidc_clients_account_id_fkey
-			FOREIGN KEY (account_id) REFERENCES ` + schema + `.accounts (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.oidc_clients ADD CONSTRAINT oidc_clients_created_by_fkey
-			FOREIGN KEY (created_by) REFERENCES ` + schema + `.users (id) ON DELETE SET NULL`,
-		`ALTER TABLE ` + schema + `.oidc_clients ADD CONSTRAINT oidc_clients_revoked_by_fkey
-			FOREIGN KEY (revoked_by) REFERENCES ` + schema + `.users (id) ON DELETE SET NULL`,
-		`ALTER TABLE ` + schema + `.oidc_auth_requests ADD CONSTRAINT oidc_auth_requests_client_row_id_fkey
-			FOREIGN KEY (client_row_id) REFERENCES ` + schema + `.oidc_clients (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.oidc_auth_requests ADD CONSTRAINT oidc_auth_requests_subject_fkey
-			FOREIGN KEY (subject) REFERENCES ` + schema + `.users (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.oidc_access_tokens ADD CONSTRAINT oidc_access_tokens_client_row_id_fkey
-			FOREIGN KEY (client_row_id) REFERENCES ` + schema + `.oidc_clients (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.oidc_access_tokens ADD CONSTRAINT oidc_access_tokens_subject_fkey
-			FOREIGN KEY (subject) REFERENCES ` + schema + `.users (id) ON DELETE CASCADE`,
-		`CREATE TABLE ` + schema + `.oidc_refresh_tokens (LIKE public.oidc_refresh_tokens INCLUDING ALL)`,
-		`ALTER TABLE ` + schema + `.oidc_refresh_tokens ADD CONSTRAINT oidc_refresh_tokens_replaced_by_fkey
-			FOREIGN KEY (replaced_by) REFERENCES ` + schema + `.oidc_refresh_tokens (id) ON DELETE SET NULL`,
-		`ALTER TABLE ` + schema + `.oidc_refresh_tokens ADD CONSTRAINT oidc_refresh_tokens_client_row_id_fkey
-			FOREIGN KEY (client_row_id) REFERENCES ` + schema + `.oidc_clients (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.oidc_refresh_tokens ADD CONSTRAINT oidc_refresh_tokens_subject_fkey
-			FOREIGN KEY (subject) REFERENCES ` + schema + `.users (id) ON DELETE CASCADE`,
-		`CREATE TABLE ` + schema + `.mfa_credentials (LIKE public.mfa_credentials INCLUDING ALL)`,
-		`CREATE TABLE ` + schema + `.mfa_recovery_codes (LIKE public.mfa_recovery_codes INCLUDING ALL)`,
-		`CREATE TABLE ` + schema + `.mfa_used_totp_steps (LIKE public.mfa_used_totp_steps INCLUDING ALL)`,
-		`CREATE TABLE ` + schema + `.mfa_challenges (LIKE public.mfa_challenges INCLUDING ALL)`,
-		`ALTER TABLE ` + schema + `.mfa_credentials ADD CONSTRAINT mfa_credentials_user_id_fkey
-			FOREIGN KEY (user_id) REFERENCES ` + schema + `.users (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.mfa_recovery_codes ADD CONSTRAINT mfa_recovery_codes_credential_id_fkey
-			FOREIGN KEY (credential_id) REFERENCES ` + schema + `.mfa_credentials (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.mfa_used_totp_steps ADD CONSTRAINT mfa_used_totp_steps_credential_id_fkey
-			FOREIGN KEY (credential_id) REFERENCES ` + schema + `.mfa_credentials (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.mfa_challenges ADD CONSTRAINT mfa_challenges_user_id_fkey
-			FOREIGN KEY (user_id) REFERENCES ` + schema + `.users (id) ON DELETE CASCADE`,
-		`CREATE TABLE ` + schema + `.api_keys (LIKE public.api_keys INCLUDING ALL)`,
-		`ALTER TABLE ` + schema + `.api_keys ADD CONSTRAINT api_keys_user_id_fkey
-			FOREIGN KEY (user_id) REFERENCES ` + schema + `.users (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.api_keys ADD CONSTRAINT api_keys_account_id_fkey
-			FOREIGN KEY (account_id) REFERENCES ` + schema + `.accounts (id) ON DELETE CASCADE`,
-		`ALTER TABLE ` + schema + `.api_keys ADD CONSTRAINT api_keys_revoked_by_fkey
-			FOREIGN KEY (revoked_by) REFERENCES ` + schema + `.users (id) ON DELETE RESTRICT`,
-		`CREATE TABLE ` + schema + `.account_audit_log (LIKE public.account_audit_log INCLUDING ALL)`,
-		`CREATE FUNCTION ` + schema + `.account_audit_log_is_append_only() RETURNS trigger AS $$
-			BEGIN
-				RAISE EXCEPTION 'account_audit_log is append-only; % is not permitted', TG_OP
-					USING ERRCODE = 'restrict_violation';
-			END;
-		$$ LANGUAGE plpgsql`,
-		`CREATE TRIGGER account_audit_log_append_only
-			BEFORE UPDATE OR DELETE ON ` + schema + `.account_audit_log
-			FOR EACH ROW EXECUTE FUNCTION ` + schema + `.account_audit_log_is_append_only()`,
-		`CREATE TABLE ` + schema + `.recovery_tokens (LIKE public.recovery_tokens INCLUDING ALL)`,
-		`ALTER TABLE ` + schema + `.recovery_tokens ADD CONSTRAINT recovery_tokens_user_id_fkey
-			FOREIGN KEY (user_id) REFERENCES ` + schema + `.users (id) ON DELETE CASCADE`,
-		`CREATE TABLE ` + schema + `.user_audit_log (LIKE public.user_audit_log INCLUDING ALL)`,
-		`CREATE FUNCTION ` + schema + `.user_audit_log_is_append_only() RETURNS trigger AS $$
-			BEGIN
-				RAISE EXCEPTION 'user_audit_log is append-only; % is not permitted', TG_OP
-					USING ERRCODE = 'restrict_violation';
-			END;
-		$$ LANGUAGE plpgsql`,
-		`CREATE TRIGGER user_audit_log_append_only
-			BEFORE UPDATE OR DELETE ON ` + schema + `.user_audit_log
-			FOR EACH ROW EXECUTE FUNCTION ` + schema + `.user_audit_log_is_append_only()`,
-		`CREATE TABLE ` + schema + `.agents (LIKE public.agents INCLUDING ALL)`,
-		`ALTER TABLE ` + schema + `.agents ADD CONSTRAINT agents_claimed_by_account_id_fkey
-			FOREIGN KEY (claimed_by_account_id) REFERENCES ` + schema + `.accounts (id) ON DELETE CASCADE`,
-		`CREATE TABLE ` + schema + `.agent_tokens (LIKE public.agent_tokens INCLUDING ALL)`,
-		`ALTER TABLE ` + schema + `.agent_tokens ADD CONSTRAINT agent_tokens_agent_id_fkey
-			FOREIGN KEY (agent_id) REFERENCES ` + schema + `.agents (id) ON DELETE CASCADE`,
-		`CREATE TABLE ` + schema + `.agent_events (LIKE public.agent_events INCLUDING ALL)`,
-		`CREATE FUNCTION ` + schema + `.agent_events_is_append_only() RETURNS trigger AS $$
-			BEGIN
-				RAISE EXCEPTION 'agent_events is append-only; % is not permitted', TG_OP
-					USING ERRCODE = 'restrict_violation';
-			END;
-		$$ LANGUAGE plpgsql`,
-		`CREATE TRIGGER agent_events_append_only
-			BEFORE UPDATE OR DELETE ON ` + schema + `.agent_events
-			FOR EACH ROW EXECUTE FUNCTION ` + schema + `.agent_events_is_append_only()`,
+	if _, err := admin.Exec(ctx, `CREATE DATABASE `+name+` TEMPLATE `+ownerFromDSN(base)+templateSuffix+
+		` OWNER `+ownerFromDSN(base)); err != nil {
+		t.Fatalf("cloning the template for this test: %v", err)
 	}
-	for _, stmt := range stmts {
-		if _, err := admin.Exec(ctx, stmt); err != nil {
-			t.Fatalf("preparing the %s schema: %v\n%s", schema, err, stmt)
-		}
-	}
-
-	for _, grant := range []string{
-		`GRANT USAGE ON SCHEMA ` + schema + ` TO ` + appRoleName(t),
-		`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ` + schema + ` TO ` + appRoleName(t),
-	} {
-		if _, err := admin.Exec(ctx, grant); err != nil {
-			t.Fatalf("granting the app role access to the %s schema: %v\n%s", schema, err, grant)
-		}
-	}
-
 	t.Cleanup(func() {
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 20*time.Second)
+		dropCtx, dropCancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer dropCancel()
-		if _, err := admin.Exec(dropCtx, `DROP SCHEMA IF EXISTS `+schema+` CASCADE`); err != nil {
-			t.Logf("dropping the %s schema: %v", schema, err)
+		if _, err := admin.Exec(dropCtx, `DROP DATABASE IF EXISTS `+name); err != nil {
+			t.Logf("dropping the test clone %s: %v", name, err)
 		}
 	})
 
-	pool, err := db.Open(ctx, withSearchPath(AppDSN(t), schema), db.DefaultOptions())
+	appDSN, err := withDatabase(base, name, appRoleSuffix)
 	if err != nil {
-		t.Fatalf("opening a pool scoped to %s: %v", schema, err)
+		t.Fatalf("building the app DSN: %v", err)
 	}
-	t.Cleanup(pool.Close)
-
-	assertAppRole(t, pool)
-
-	ownerPool, err := db.Open(ctx, withSearchPath(base, schema), db.DefaultOptions())
+	ownerDSN, err := withDatabase(base, name, "")
 	if err != nil {
-		t.Fatalf("opening an owner pool scoped to %s: %v", schema, err)
+		t.Fatalf("building the owner DSN: %v", err)
 	}
-	t.Cleanup(ownerPool.Close)
+	opts := db.Options{MaxConns: 4, MinConns: 0, MaxConnIdleTime: time.Minute, MaxConnLifetime: time.Hour, ConnectTimeout: 10 * time.Second}
+	appPool, err := db.Open(ctx, appDSN, opts)
+	if err != nil {
+		t.Fatalf("opening the app pool on the test clone: %v", err)
+	}
+	ownerPool, err := db.Open(ctx, ownerDSN, opts)
+	if err != nil {
+		appPool.Close()
+		t.Fatalf("opening the owner pool on the test clone: %v", err)
+	}
+	t.Cleanup(func() { appPool.Close(); ownerPool.Close() })
 
-	return pool, ownerPool
+	assertAppRole(t, appPool)
+	return appPool, ownerPool
 }
 
 func appRoleName(t *testing.T) string {
@@ -427,17 +310,4 @@ func dsn(t *testing.T) string {
 		t.Skipf("%s is not set; skipping the integration test", EnvVar)
 	}
 	return value
-}
-
-func withSearchPath(dsnValue, schema string) string {
-	parsed, err := url.Parse(dsnValue)
-	if err != nil {
-		panic("dbtest: parsing " + EnvVar + ": " + err.Error())
-	}
-
-	query := parsed.Query()
-	query.Set("search_path", schema)
-	parsed.RawQuery = query.Encode()
-
-	return parsed.String()
 }

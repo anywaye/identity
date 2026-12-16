@@ -107,6 +107,12 @@ func newAPIKeyServer(t *testing.T) *apiKeyServer {
 	if s.account, err = id.Parse(listed[0].ID); err != nil {
 		t.Fatalf("parsing the account id: %v", err)
 	}
+	// The fixture holds real connection pools on a private clone. Set the
+	// account identity at session scope so account-scoped writes through the
+	// handler satisfy the real RLS policies.
+	if err := dbtest.BeginAccountSession(t.Context(), pool, s.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", s.account, err)
+	}
 
 	second, err := tenancy.Create(context.Background(), accounts.CreateInput{
 		Name: "Second account", Owner: s.user.ID,
@@ -570,7 +576,7 @@ func TestNoCredentialReachesTheLogs(t *testing.T) {
 
 	s.bearer(t, http.MethodGet, "/v1/accounts/"+s.account.String(), secret, "")
 
-	if _, err := s.owner.Exec(context.Background(), `DROP TABLE api_keys`); err != nil {
+	if _, err := s.owner.Exec(context.Background(), `DROP TABLE api_keys CASCADE`); err != nil {
 		t.Fatalf("dropping api_keys: %v", err)
 	}
 	rec := apiKeyGet(t, s.handler, apiKeyPath(s.account), s.session)

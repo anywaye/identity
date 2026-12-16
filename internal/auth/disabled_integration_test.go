@@ -396,7 +396,7 @@ func TestTheRowADisableWroteCannotBeEditedOrDeleted(t *testing.T) {
 		t.Fatalf("reading the written row's id: %v", err)
 	}
 
-	if _, err := f.pool.Exec(ctx,
+	if _, err := f.owner.Exec(ctx,
 		`UPDATE user_audit_log SET action = 'user.enabled' WHERE id = $1`, recID); err == nil {
 		t.Error("an UPDATE to the record SUCCEEDED: the trail is editable by whoever can reach the " +
 			"database, which includes the operator whose action is in it")
@@ -404,7 +404,7 @@ func TestTheRowADisableWroteCannotBeEditedOrDeleted(t *testing.T) {
 		t.Errorf("the UPDATE failed for a reason that is not the append-only rule: %v", err)
 	}
 
-	if _, err := f.pool.Exec(ctx, `DELETE FROM user_audit_log WHERE id = $1`, recID); err == nil {
+	if _, err := f.owner.Exec(ctx, `DELETE FROM user_audit_log WHERE id = $1`, recID); err == nil {
 		t.Error("a DELETE from the record SUCCEEDED: an emptied trail is indistinguishable from " +
 			"one where nothing suspicious happened")
 	} else if !strings.Contains(err.Error(), "append-only") {

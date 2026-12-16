@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/platform/db"
 )
@@ -235,15 +234,22 @@ func (p *txPool) Close() {
 	})
 }
 
-// SchemaLegacy is the temporary compatibility shim for packages not yet
-// converted to the package DB. It keeps their original per-test LIKE schema
-// (63 DDL statements, two GRANTs, DROP SCHEMA CASCADE) so an unconverted
-// package stays green. Each converted package replaces its calls with Schema,
-// which uses the once-cloned package DB and per-test rollback.
-func SchemaLegacy(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	pool, _ := SchemaWithOwner(t)
-	return pool
+// BeginAccountSession is the session-scoped twin for fixtures that use the
+// private database clone with real connection pools (SchemaWithOwner). A
+// transaction-local setting would vanish at the end of each autocommitted
+// statement there; a session setting on that test's dedicated clone lasts for
+// the fixture's life. The clone is dropped at test end, so it cannot leak.
+func BeginAccountSession(ctx context.Context, q db.Querier, account string) error {
+	_, err := q.Exec(ctx, `select set_config('anywaye.account_id', $1, false)`, account)
+	return err
+}
+
+// BeginUserSession sets the user identity at session scope for fixtures on
+// the private clone. account_users' membership policy admits a user reading
+// rows about themselves without an account context.
+func BeginUserSession(ctx context.Context, q db.Querier, user string) error {
+	_, err := q.Exec(ctx, `select set_config('anywaye.user_id', $1, false)`, user)
+	return err
 }
 
 // BeginAccount sets the account identity on the transaction's connection.

@@ -575,6 +575,9 @@ func seedPendingInvitation(t *testing.T, pool db.Pool) (id.UUID, id.UUID) {
 		 VALUES ($1, $2, 'digest', now(), now())`, userID, "rollback-"+userID.String()[:8]+"@example.com"); err != nil {
 		t.Fatalf("seeding a user: %v", err)
 	}
+	if err := dbtest.BeginAccountSession(ctx, pool, accountID.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", accountID, err)
+	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO account_users (account_id, user_id, role, created_at, updated_at)
 		VALUES ($1, $2, 'owner', now(), now())`, accountID, userID); err != nil {

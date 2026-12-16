@@ -93,6 +93,9 @@ func newServiceFixture(t *testing.T) *serviceFixture {
 	}
 	f.elsewhere = elsewhere.Account.ID
 
+	if err := dbtest.BeginAccountSession(ctx, f.pool, f.account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.account, err)
+	}
 	if _, err := accounts.NewStore(f.pool).AddMember(ctx, f.pool, accounts.Membership{
 		AccountID: f.account, UserID: f.member, Role: accounts.RoleMember,
 	}); err != nil {
@@ -480,12 +483,18 @@ func TestOneLiveNamePerAccount(t *testing.T) {
 		t.Errorf("a second live token of the same name = %v, want ErrNameTaken", err)
 	}
 
+	if err := dbtest.BeginAccountSession(ctx, f.pool, f.elsewhere.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", f.elsewhere, err)
+	}
 	if _, err := f.svc.Mint(ctx, MintInput{
 		AccountID: f.elsewhere, Name: "ci-deploy", Scopes: []string{ScopeAccountsRead}, MintedBy: f.member,
 	}); err != nil {
 		t.Fatalf("a different account could not use the same name: %v", err)
 	}
 
+	if err := dbtest.BeginAccountSession(ctx, f.pool, f.account.String()); err != nil {
+		t.Fatalf("restoring account %s: %v", f.account, err)
+	}
 	if _, err := f.svc.Revoke(ctx, RevokeInput{
 		AccountID: f.account, KeyID: first.Key.ID, RevokedBy: f.owner, Reason: "rotated",
 	}); err != nil {
