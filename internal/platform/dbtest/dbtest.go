@@ -214,39 +214,6 @@ func Reset(t *testing.T) {
 	}
 }
 
-// Schema returns a pool whose search_path is a private schema containing a fresh
-// copy of the three tables. Nothing any other test does can be seen by, or
-// interfere with, a test using this pool.
-//
-// It exists for the tests that need an *empty* database rather than a private
-// corner of a shared one — the outbox claim tests, which assert on which rows a
-// SELECT returns, cannot do that while a backlog from another package is in the
-// table. A unique email gives isolation for row *identity*; it cannot give
-// isolation for a query's result set.
-//
-// The tables are cloned with LIKE ... INCLUDING ALL, which copies columns,
-// defaults, CHECK constraints and indexes from whatever the migrations currently
-// define — so a schema change is picked up with no edit here. Two things LIKE does
-// not copy, both declared explicitly below: foreign keys (they would point at the
-// original tables) and enum types (Postgres has no LIKE for a type). Re-read the
-// migrations when adding a table, a constraint or an enum value; this list has to
-// stay in step with them.
-//
-// 00009 added three more tables and no new enum type, so the two CREATE TYPE
-// statements below are still the whole list. 00010 added four more and no enum
-// either, and 00011 added api_keys, which is a text[] and two timestamps. A
-// registration's grant types and scopes are text arrays validated in Go, because
-// those closed sets are a code fact — adding a scope must not be a migration. An
-// api key's scopes are validated in Go for exactly the same reason. 00012 added
-// account_audit_log, whose `action` column is the same kind of closed set and is
-// validated in Go for the same reason.
-func Schema(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-
-	pool, _ := SchemaWithOwner(t)
-	return pool
-}
-
 // SchemaWithOwner is Schema plus a second pool on the SAME private schema, logged
 // in as the owner.
 //

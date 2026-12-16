@@ -7,14 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/users"
 )
 
-func newAccountUser(t *testing.T, pool *pgxpool.Pool) id.UUID {
+func newAccountUser(t *testing.T, pool dbtest.DBPool) id.UUID {
 	t.Helper()
 
 	u, err := users.NewStore(pool).Create(context.Background(), pool, users.CreateParams{
