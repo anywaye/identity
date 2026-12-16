@@ -1,3 +1,5 @@
+//go:build ci_invariant
+
 package chart
 
 // The chart's content test: the facts the chart is built on, read off

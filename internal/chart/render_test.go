@@ -1,3 +1,5 @@
+//go:build ci_invariant
+
 package chart
 
 // The render proof: the image line the Deployment renders under a digest,

@@ -25,3 +25,14 @@ func uuidOf(s string) openapiTypes.UUID {
 }
 
 func ptr[T any](value T) *T { return &value }
+
+// sortStrings is a tiny insertion sort shared by the behaviour tests and the
+// CI-only document-drift checks. It lives in an untagged helper file so
+// compiling either tier on its own still resolves it.
+func sortStrings(values []string) {
+	for i := 1; i < len(values); i++ {
+		for j := i; j > 0 && values[j] < values[j-1]; j-- {
+			values[j], values[j-1] = values[j-1], values[j]
+		}
+	}
+}

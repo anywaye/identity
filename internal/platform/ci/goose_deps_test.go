@@ -1,3 +1,5 @@
+//go:build ci_invariant
+
 package ci
 
 import (

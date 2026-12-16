@@ -1,3 +1,5 @@
+//go:build ci_invariant
+
 package chart
 
 // The provision-boax Job's render proof. `chart_test.go` reads the chart as
