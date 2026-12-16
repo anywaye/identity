@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go"
 
@@ -118,7 +117,7 @@ type rowState struct {
 	published *time.Time
 }
 
-func rowStateOf(t *testing.T, pool *pgxpool.Pool, eventID id.UUID) rowState {
+func rowStateOf(t *testing.T, pool dbtest.DBPool, eventID id.UUID) rowState {
 	t.Helper()
 
 	var state rowState
@@ -137,7 +136,7 @@ func TestNATSPublisherPublishesTheEnvelopeOnTheSubjectOfTheType(t *testing.T) {
 	addStream(t, nc, "identity.>")
 	msgs := subscribe(t, nc, EventUserCreated)
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -176,7 +175,7 @@ func TestNATSPublisherPublishesTheEnvelopeOnTheSubjectOfTheType(t *testing.T) {
 	}
 }
 
-func assertFailedPublishLeftTheRowClaimable(ctx context.Context, t *testing.T, pool *pgxpool.Pool, store *Store, e Envelope) {
+func assertFailedPublishLeftTheRowClaimable(ctx context.Context, t *testing.T, pool dbtest.DBPool, store *Store, e Envelope) {
 	t.Helper()
 
 	state := rowStateOf(t, pool, e.ID)
@@ -213,7 +212,7 @@ func TestNATSPublisherFailureLeavesTheRowClaimable(t *testing.T) {
 	nc := startNATS(t)
 	msgs := subscribe(t, nc, EventUserCreated)
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -254,7 +253,7 @@ func TestNATSPublisherRefusalLeavesTheRowClaimable(t *testing.T) {
 
 	nc := startNATS(t)
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -288,7 +287,7 @@ func TestNATSPublisherADuplicateCarriesTheSameEnvelopeID(t *testing.T) {
 	addStream(t, nc, "identity.>")
 	msgs := subscribe(t, nc, EventUserCreated)
 
-	pool := dbtest.SchemaLegacy(t)
+	pool := dbtest.Schema(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
