@@ -1,3 +1,5 @@
+//go:build ci_invariant
+
 package client
 
 import (
@@ -205,14 +207,6 @@ func TestTheGeneratedProblemEnumIsUsedRatherThanAString(t *testing.T) {
 				"means every response carrying it falls to *UnknownProblemError — which "+
 				"works, but loses the specific type a caller may branch on.",
 				string(code))
-		}
-	}
-}
-
-func sortStrings(values []string) {
-	for i := 1; i < len(values); i++ {
-		for j := i; j > 0 && values[j] < values[j-1]; j-- {
-			values[j], values[j-1] = values[j-1], values[j]
 		}
 	}
 }

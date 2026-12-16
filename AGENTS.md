@@ -3,6 +3,29 @@
 Conventions for `identity`, the anywaye security boundary. Read this before
 changing anything; the house rules apply on top of it — SSH remotes for the repositories anywaye owns, and tests first: write the test, watch it fail, then implement.
 
+Test entrypoint: `bin/test` has four modes — default (fast, no DB), `--all` (full behaviour gate), `--verify` (invariant/race on this compute), `--help`; see `bin/test --help` for the authoritative text.
+
+## Where a new test goes
+
+Pick the tier by what the test proves: a build tag, never a `t.Skip` or an excuse to leave a check unrun.
+- **Behaviour** (contract proved through service, store, HTTP or CLI): a normal
+  `_test.go`, no build tag. If the test or package opens a Postgres pool or links
+  dbtest, confirm it is in gate.yml's `#   db-tier:` declaration — `bin/test`
+  refuses when a pool-opening package is missing. `bin/test` is the fast loop;
+  `bin/test --all` is required before claiming done.
+- **Source-shape / framework / declaration invariant** (chart render, generated
+  client vs document, gate.yml/db-tier declarations, linter exclusions, source
+  wiring checks): start with `//go:build ci_invariant`; it runs in `bin/test --verify`.
+- **Compose-host boot** (real binary against `nats://nats:4222` or `otel-collector`):
+  start with `//go:build ci_env`; also runs in `bin/test --verify`.
+
+Test each behaviour once at the layer that proves it; do not duplicate the same
+assertion across layers. Keep complementary tests only when each proves a different
+contract (tenancy RLS policy vs oidc storage path). Report a missing environment
+as a blocker, never a skip tag or a "someone else runs it" excuse.
+Run order: `bin/test` after edits, `bin/test --all` before done, `bin/test --verify`
+before final handoff when the compose services are available.
+
 ## What this repository is
 
 `module github.com/anywaye/identity`, Go >= 1.25, one static binary. It owns auth,

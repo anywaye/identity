@@ -1,8 +1,13 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-# Empty on purpose: secret.yaml is SOPS-encrypted, so kustomize cannot read it as
-# a resource — its apiVersion is ENC[...] and the build dies on "Object Kind is
-# missing". The ksops generator below is the only thing that touches that file.
-resources: []
+# secret.yaml is SOPS-encrypted, so kustomize cannot read it as a plain
+# resource — its apiVersion is ENC[...] and the build dies on "Object Kind is
+# missing". The ksops generator below is the only thing that touches that
+# file. The three ESO manifests are plain and have no generator; they are
+# synced by the identity-secrets Application (path: deploy) alongside it.
+resources:
+  - infisical-diagnostics-auth.yaml
+  - secretstore.yaml
+  - externalsecret.yaml
 generators:
   - ksops-generator.yaml

@@ -1,3 +1,5 @@
+//go:build ci_invariant
+
 package client
 
 // THE LINT EXCLUSION IS ONE FILE, AND THIS IS THE TEST THAT KEEPS IT THAT WAY.

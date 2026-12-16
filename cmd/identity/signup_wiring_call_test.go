@@ -1,3 +1,5 @@
+//go:build ci_invariant
+
 package main
 
 import (
@@ -29,11 +31,9 @@ func TestNewAppWiresTheSignupTimestampSurface(t *testing.T) {
 			"is actually deployed.")
 	}
 
-	if !appendsToOpts.MatchString(text) {
-		t.Fatal("main.go builds no options slice at all (`opts = append(opts,` is absent), so the " +
-			"wiring this file is looking for cannot be in a list that is never extended.")
-	}
-
+	// That main.go extends an options slice is asserted once, in the social
+	// wiring check. Restating it here would be a second copy of one framework
+	// fact; this test only owns the signup-specific calls.
 	if !signupNewCall.MatchString(text) {
 		t.Error("main.go never calls signup.New. Whatever is handed to WithSignup is then a " +
 			"literal, and a deployment's SIGNUP_SIGNING_KEY would sign nothing — the mint " +
