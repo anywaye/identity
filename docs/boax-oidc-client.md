@@ -27,8 +27,11 @@ client id. BOAX chooses between them with the `audience` form field:
 
 Everything else about audience handling is delegated to identity's existing
 `Storage.ClientCredentialsTokenRequest`: an audience outside the registered set
-is refused, a scope outside `tunnels:write` is refused, and a `boax-session`
-request without a valid `sandbox_id` is refused. This document does not add a
+is refused, a scope outside what THIS principal was registered for is refused,
+and a `boax-session` request without a valid `sandbox_id` is refused.
+The BOAX principal is pinned to `tunnels:write`; identity's other machine
+identity use is the read-only `diagnostics:read` scope on the `harness`
+audience (see README, "Diagnostics grants"). This document does not add a
 second check.
 
 ## Issuer and JWKS

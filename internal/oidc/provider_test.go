@@ -185,7 +185,7 @@ func TestDiscoveryClaimsAreClaimsThisServiceAsserts(t *testing.T) {
 	for _, claim := range doc.ClaimsSupported {
 		advertised[claim] = true
 	}
-	for _, want := range []string{"sub", ScopeEmail, ClaimEmailVerified, "name", ClaimAccounts, "nonce", "iss", "aud", "exp", "iat", "jti", "kind", "account_id"} {
+	for _, want := range []string{"sub", ScopeEmail, ClaimEmailVerified, "name", ClaimAccounts, "nonce", "iss", "aud", "exp", "iat", "jti", "kind", "account_id", "reason", "trace_id"} {
 		if !advertised[want] {
 			t.Errorf("claims_supported does not advertise %q", want)
 		}

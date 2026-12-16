@@ -4289,10 +4289,14 @@ type ClientInterface interface {
 	// CreateServicePrincipalWithBody Create a service principal
 	//
 	// Creates an account-owned machine identity and returns its client_secret
-	// once. Only a digest of the secret is stored. The only scope is
-	// tunnels:write; the allowed audiences are boax (machine tunnels) and
-	// boax-session (per-sandbox session tunnels). A boax-session token
-	// request must also carry sandbox_id, which is signed into the token.
+	// once. Only a digest of the secret is stored. The scope and audience are
+	// closed sets: tunnels:write with boax (machine tunnels) or boax-session
+	// (per-sandbox session tunnels), or the read-only diagnostics:read with
+	// the harness audience for agent-run production investigations. A
+	// boax-session token request must also carry sandbox_id, which is signed
+	// into the token. A diagnostics token carries the principal as sub (no
+	// user is impersonated), account_id, reason and trace_id, and every mint
+	// is appended to the audit log with those fields.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4302,10 +4306,14 @@ type ClientInterface interface {
 	// CreateServicePrincipal Create a service principal
 	//
 	// Creates an account-owned machine identity and returns its client_secret
-	// once. Only a digest of the secret is stored. The only scope is
-	// tunnels:write; the allowed audiences are boax (machine tunnels) and
-	// boax-session (per-sandbox session tunnels). A boax-session token
-	// request must also carry sandbox_id, which is signed into the token.
+	// once. Only a digest of the secret is stored. The scope and audience are
+	// closed sets: tunnels:write with boax (machine tunnels) or boax-session
+	// (per-sandbox session tunnels), or the read-only diagnostics:read with
+	// the harness audience for agent-run production investigations. A
+	// boax-session token request must also carry sandbox_id, which is signed
+	// into the token. A diagnostics token carries the principal as sub (no
+	// user is impersonated), account_id, reason and trace_id, and every mint
+	// is appended to the audit log with those fields.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -8323,10 +8331,14 @@ func (c *Client) ListServicePrincipals(ctx context.Context, accountID AccountID,
 // CreateServicePrincipalWithBody Create a service principal
 //
 // Creates an account-owned machine identity and returns its client_secret
-// once. Only a digest of the secret is stored. The only scope is
-// tunnels:write; the allowed audiences are boax (machine tunnels) and
-// boax-session (per-sandbox session tunnels). A boax-session token
-// request must also carry sandbox_id, which is signed into the token.
+// once. Only a digest of the secret is stored. The scope and audience are
+// closed sets: tunnels:write with boax (machine tunnels) or boax-session
+// (per-sandbox session tunnels), or the read-only diagnostics:read with
+// the harness audience for agent-run production investigations. A
+// boax-session token request must also carry sandbox_id, which is signed
+// into the token. A diagnostics token carries the principal as sub (no
+// user is impersonated), account_id, reason and trace_id, and every mint
+// is appended to the audit log with those fields.
 //
 // Takes any type of body and a specified content type.
 //
@@ -8346,10 +8358,14 @@ func (c *Client) CreateServicePrincipalWithBody(ctx context.Context, accountID A
 // CreateServicePrincipal Create a service principal
 //
 // Creates an account-owned machine identity and returns its client_secret
-// once. Only a digest of the secret is stored. The only scope is
-// tunnels:write; the allowed audiences are boax (machine tunnels) and
-// boax-session (per-sandbox session tunnels). A boax-session token
-// request must also carry sandbox_id, which is signed into the token.
+// once. Only a digest of the secret is stored. The scope and audience are
+// closed sets: tunnels:write with boax (machine tunnels) or boax-session
+// (per-sandbox session tunnels), or the read-only diagnostics:read with
+// the harness audience for agent-run production investigations. A
+// boax-session token request must also carry sandbox_id, which is signed
+// into the token. A diagnostics token carries the principal as sub (no
+// user is impersonated), account_id, reason and trace_id, and every mint
+// is appended to the audit log with those fields.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -16014,10 +16030,14 @@ type ClientWithResponsesInterface interface {
 	// CreateServicePrincipalWithBodyWithResponse Create a service principal
 	//
 	// Creates an account-owned machine identity and returns its client_secret
-	// once. Only a digest of the secret is stored. The only scope is
-	// tunnels:write; the allowed audiences are boax (machine tunnels) and
-	// boax-session (per-sandbox session tunnels). A boax-session token
-	// request must also carry sandbox_id, which is signed into the token.
+	// once. Only a digest of the secret is stored. The scope and audience are
+	// closed sets: tunnels:write with boax (machine tunnels) or boax-session
+	// (per-sandbox session tunnels), or the read-only diagnostics:read with
+	// the harness audience for agent-run production investigations. A
+	// boax-session token request must also carry sandbox_id, which is signed
+	// into the token. A diagnostics token carries the principal as sub (no
+	// user is impersonated), account_id, reason and trace_id, and every mint
+	// is appended to the audit log with those fields.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16027,10 +16047,14 @@ type ClientWithResponsesInterface interface {
 	// CreateServicePrincipalWithResponse Create a service principal
 	//
 	// Creates an account-owned machine identity and returns its client_secret
-	// once. Only a digest of the secret is stored. The only scope is
-	// tunnels:write; the allowed audiences are boax (machine tunnels) and
-	// boax-session (per-sandbox session tunnels). A boax-session token
-	// request must also carry sandbox_id, which is signed into the token.
+	// once. Only a digest of the secret is stored. The scope and audience are
+	// closed sets: tunnels:write with boax (machine tunnels) or boax-session
+	// (per-sandbox session tunnels), or the read-only diagnostics:read with
+	// the harness audience for agent-run production investigations. A
+	// boax-session token request must also carry sandbox_id, which is signed
+	// into the token. A diagnostics token carries the principal as sub (no
+	// user is impersonated), account_id, reason and trace_id, and every mint
+	// is appended to the audit log with those fields.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -28651,10 +28675,14 @@ func (c *ClientWithResponses) ListServicePrincipalsWithResponse(ctx context.Cont
 // CreateServicePrincipalWithBodyWithResponse Create a service principal
 //
 // Creates an account-owned machine identity and returns its client_secret
-// once. Only a digest of the secret is stored. The only scope is
-// tunnels:write; the allowed audiences are boax (machine tunnels) and
-// boax-session (per-sandbox session tunnels). A boax-session token
-// request must also carry sandbox_id, which is signed into the token.
+// once. Only a digest of the secret is stored. The scope and audience are
+// closed sets: tunnels:write with boax (machine tunnels) or boax-session
+// (per-sandbox session tunnels), or the read-only diagnostics:read with
+// the harness audience for agent-run production investigations. A
+// boax-session token request must also carry sandbox_id, which is signed
+// into the token. A diagnostics token carries the principal as sub (no
+// user is impersonated), account_id, reason and trace_id, and every mint
+// is appended to the audit log with those fields.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -28670,10 +28698,14 @@ func (c *ClientWithResponses) CreateServicePrincipalWithBodyWithResponse(ctx con
 // CreateServicePrincipalWithResponse Create a service principal
 //
 // Creates an account-owned machine identity and returns its client_secret
-// once. Only a digest of the secret is stored. The only scope is
-// tunnels:write; the allowed audiences are boax (machine tunnels) and
-// boax-session (per-sandbox session tunnels). A boax-session token
-// request must also carry sandbox_id, which is signed into the token.
+// once. Only a digest of the secret is stored. The scope and audience are
+// closed sets: tunnels:write with boax (machine tunnels) or boax-session
+// (per-sandbox session tunnels), or the read-only diagnostics:read with
+// the harness audience for agent-run production investigations. A
+// boax-session token request must also carry sandbox_id, which is signed
+// into the token. A diagnostics token carries the principal as sub (no
+// user is impersonated), account_id, reason and trace_id, and every mint
+// is appended to the audit log with those fields.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

@@ -257,6 +257,11 @@ func TestDiagnosticsTokenIsReadOnly(t *testing.T) {
 	if _, err := f.storage.ClientCredentialsTokenRequest(ctx, readOnly.Principal.ClientID, []string{ScopeTunnelsWrite}); err == nil {
 		t.Fatal("a read-only principal minted the tunnel write scope")
 	}
+	for _, unknown := range []string{"diagnostics:write", "totally:unknown"} {
+		if _, err := f.storage.ClientCredentialsTokenRequest(ctx, readOnly.Principal.ClientID, []string{unknown}); err == nil {
+			t.Errorf("an unknown scope %q was accepted at the mint gate", unknown)
+		}
+	}
 
 	// The read scope cannot share a credential with a write scope.
 	_, err := f.service.Create(f.ctx, CreateServicePrincipalInput{

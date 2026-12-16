@@ -130,6 +130,26 @@ the secret is injected from a Kubernetes Secret or ExternalSecret and is never
 committed. The exact claim handling, the secret name/key and the mapping BOAX
 uses to read the same value are in [docs/boax-oidc-client.md](docs/boax-oidc-client.md).
 
+## Diagnostics grants
+
+An agent investigating a production incident uses a **service principal**, the
+same `client_credentials` identity BOAX uses, registered with scope
+`diagnostics:read` and audience `harness`. There is no second auth mechanism and
+no impersonation: the token's `sub` is the principal's own row id, never a user
+being borrowed for the duration of a run. The scope is **read-only and
+account-bound** — `account_id` is signed into the token, a principal cannot hold
+`diagnostics:read` together with the tunnel write scope, and there is no
+`diagnostics:write` in the vocabulary. A token that was not configured for the
+scope cannot mint it.
+
+The caller supplies a `reason` form field and the `X-Trace-Id` header (`trace_id`
+everywhere else in the fleet); both are bounded, carried into the signed token,
+and written to the `identity.service_principal.token_minted` outbox event
+beside the actor, account, scope and audience. That event is the audit trail:
+a downstream verifier sees why a run read what it read, and an operator can
+join it to the same trace id in the logs. No credential or digest is ever in
+that record.
+
 ## Licence
 
 **Business Source Licence 1.1** — [LICENSE](LICENSE). Free to run, free to

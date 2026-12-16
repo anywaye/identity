@@ -41,6 +41,7 @@ exposes:
     - identity.service_principal.created
     - identity.service_principal.revoked
     - identity.service_principal.rotated
+    - identity.service_principal.token_minted
     - identity.mfa.enabled
     - identity.mfa.disabled
     - identity.api_key.created

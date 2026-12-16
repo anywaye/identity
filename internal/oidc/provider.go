@@ -205,6 +205,9 @@ func supportedClaims() []string {
 		"scope",
 		"kind",
 		"account_id",
+		// Machine diagnostics tokens assert both of these on every mint.
+		"reason",
+		"trace_id",
 		ScopeEmail,
 		ClaimEmailVerified,
 		"name",

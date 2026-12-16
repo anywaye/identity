@@ -53,6 +53,17 @@ All notable changes to identity are recorded here. The format follows
   registration routes send no CORS headers. The library's own permissive CORS
   headers are stripped at the delegation boundary.
 
+### Added (auditable diagnostics scope)
+
+**Service principals may now be registered for the read-only `diagnostics:read`
+scope on the `harness` audience.** It is account-bound and carries no user
+impersonation: `sub` is the principal's own row id. A `client_credentials`
+request may carry a `reason` form field and the `X-Trace-Id` header; both are
+bounded and signed into the token as `reason` and `trace_id`. Every machine
+mint now appends an `identity.service_principal.token_minted` outbox event
+carrying the actor, account, scope, audience, reason and trace id. The scope is
+refused on a principal that also holds the tunnel write scope.
+
 ### Added (machine tunnel lifetime and outbox webhook)
 
 - A `client_credentials` request may now carry `ttl_seconds`; the issued

@@ -5065,10 +5065,14 @@ paths:
       summary: Create a service principal
       description: |
         Creates an account-owned machine identity and returns its client_secret
-        once. Only a digest of the secret is stored. The only scope is
-        tunnels:write; the allowed audiences are boax (machine tunnels) and
-        boax-session (per-sandbox session tunnels). A boax-session token
-        request must also carry sandbox_id, which is signed into the token.
+        once. Only a digest of the secret is stored. The scope and audience are
+        closed sets: tunnels:write with boax (machine tunnels) or boax-session
+        (per-sandbox session tunnels), or the read-only diagnostics:read with
+        the harness audience for agent-run production investigations. A
+        boax-session token request must also carry sandbox_id, which is signed
+        into the token. A diagnostics token carries the principal as sub (no
+        user is impersonated), account_id, reason and trace_id, and every mint
+        is appended to the audit log with those fields.
       security:
         - sessionCookie: []
         - bearerToken: []
