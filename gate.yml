@@ -92,10 +92,10 @@
 #   created a 63-DDL LIKE schema and concurrent GRANTs blew the 20s/60s
 #   deadlines. Converted packages clone ONE database per test binary and use
 #   per-test rollback. Measured on this machine: DB tier at -p 1 795s, -p 2
-#   453s, -p 4 373s and 359s (two runs), all exit 0. The three packages still
-#   on the legacy shim (internal/apikeys, internal/oidc, internal/httpapi) are
-#   the only per-test DDL left; their call sites are listed in the branch's
-#   final report.
+#   453s, -p 4 373s and 359s (two runs), all exit 0. internal/apikeys has since
+#   been converted too; the only packages still on the legacy shim are
+#   internal/oidc and internal/httpapi, whose fixtures need privileged or
+#   cross-connection setup that the real catalog does not grant the app role.
 #
 #   The one budget that DID move is internal/tenancy's
 #   proof context: 60s -> 3m, measured against isolation.sql at 2.63s (24/24
