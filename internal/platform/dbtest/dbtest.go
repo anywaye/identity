@@ -21,9 +21,10 @@ import (
 // IT IS THE OWNER, and that is a decision with two credentials behind it rather
 // than one. `docker-compose.yml` logs the running service in as `identity_app`;
 // the role here is the OWNER, because a test has to do two things at once and no
-// single role can do both. It applies migrations, creates the private schemas in
-// Schema, truncates in Reset, and seeds fixture rows the application is then
-// supposed to be unable to see — none of which the application role may do at
+// single role can do both. It applies migrations, clones the package database
+// from identity_template, truncates in Reset, and seeds fixture rows the
+// application is then supposed to be unable to see — none of which the
+// application role may do at
 // all. Meanwhile the pool UNDER TEST is the app role, so a query in a test is
 // answered under the same policies and the same grants production answers it
 // under. One DSN, two roles, and the split is the only arrangement in which both

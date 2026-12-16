@@ -21,7 +21,7 @@ import (
 // PackageFixture is the once-per-test-binary database every test in one
 // package shares. It is cloned from the migrated identity_template with ONE
 // CREATE DATABASE statement, so the 63 DDL statements, two GRANTs and DROP
-// SCHEMA CASCADE the old per-test clone path used to run are gone.
+// SCHEMA CASCADE the old per-test LIKE-schema clone path used to run are gone.
 //
 // The clone is a DATABASE, not a LIKE-cloned schema: policies, FORCE RLS,
 // triggers, functions, enum types, constraints, indexes and the app role's
