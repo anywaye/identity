@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/outbox"
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
@@ -23,7 +21,7 @@ import (
 type harness struct {
 	t            *testing.T
 	svc          *Service
-	pool         *pgxpool.Pool
+	pool         dbtest.DBPool
 	clk          *clock.Fake
 	mailer       *recordingMailer
 	access       *recordingAccessRevoker
@@ -102,7 +100,7 @@ func (s *stubSecondFactor) Enabled(context.Context, db.Querier, id.UUID) (bool, 
 func newHarness(t *testing.T, schema bool) *harness {
 	t.Helper()
 
-	pool := dbtest.Pool(t)
+	var pool dbtest.DBPool = dbtest.Pool(t)
 	if schema {
 		pool = dbtest.Schema(t)
 	}
