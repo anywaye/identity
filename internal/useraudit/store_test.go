@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
 )
@@ -20,7 +18,7 @@ func TestTheDatabaseTierActuallyRan(t *testing.T) {
 	}
 }
 
-func newTestStore(t *testing.T) (*Store, *pgxpool.Pool) {
+func newTestStore(t *testing.T) (*Store, dbtest.DBPool) {
 	t.Helper()
 
 	pool := dbtest.Schema(t)
@@ -37,7 +35,7 @@ func testEntry(t *testing.T) Entry {
 	}
 }
 
-func tableExists(t *testing.T, pool *pgxpool.Pool) {
+func tableExists(t *testing.T, pool dbtest.DBPool) {
 	t.Helper()
 
 	var name string
@@ -54,7 +52,10 @@ func tableExists(t *testing.T, pool *pgxpool.Pool) {
 }
 
 func TestTheRecordCannotBeUpdated(t *testing.T) {
-	store, pool := newTestStore(t)
+	// This one needs two connections to see the same committed row, so it
+	// uses the package pools rather than the rolled-back per-test pool.
+	pool, owner := dbtest.Package(t)
+	store := NewStore(pool)
 	tableExists(t, pool)
 	ctx := t.Context()
 
@@ -62,8 +63,15 @@ func TestTheRecordCannotBeUpdated(t *testing.T) {
 	if err != nil {
 		t.Fatalf("appending a record: %v", err)
 	}
+	t.Cleanup(func() {
+		_, _ = owner.Exec(context.Background(), `DELETE FROM user_audit_log WHERE id = $1`, rec.ID)
+	})
 
-	_, err = pool.Exec(ctx,
+	// The app role has no UPDATE grant on the trail at all, so it could never
+	// reach the trigger. The claim is about a repair script or psql session —
+	// i.e. a writer WITH table privileges — so the refusal must be tested as
+	// the owner, and the row read back as the app role.
+	_, err = owner.Exec(ctx,
 		`UPDATE user_audit_log SET action = 'user.enabled' WHERE id = $1`, rec.ID)
 	if err == nil {
 		t.Fatal("an UPDATE to the trail SUCCEEDED. The record is editable, and it is editable by " +
@@ -86,7 +94,8 @@ func TestTheRecordCannotBeUpdated(t *testing.T) {
 }
 
 func TestTheRecordCannotBeDeleted(t *testing.T) {
-	store, pool := newTestStore(t)
+	pool, owner := dbtest.Package(t)
+	store := NewStore(pool)
 	tableExists(t, pool)
 	ctx := t.Context()
 
@@ -94,8 +103,11 @@ func TestTheRecordCannotBeDeleted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("appending a record: %v", err)
 	}
+	t.Cleanup(func() {
+		_, _ = owner.Exec(context.Background(), `DELETE FROM user_audit_log WHERE id = $1`, rec.ID)
+	})
 
-	if _, err := pool.Exec(ctx, `DELETE FROM user_audit_log WHERE id = $1`, rec.ID); err == nil {
+	if _, err := owner.Exec(ctx, `DELETE FROM user_audit_log WHERE id = $1`, rec.ID); err == nil {
 		t.Fatal("a DELETE from the trail SUCCEEDED")
 	} else if !strings.Contains(err.Error(), "append-only") {
 		t.Errorf("the DELETE failed for a reason that is not the append-only rule: %v", err)
@@ -208,6 +220,10 @@ func TestTheActorUserAndTraceAreRequired(t *testing.T) {
 	tableExists(t, pool)
 	ctx := t.Context()
 
+	// The package database is shared by every test in this binary, so the
+	// count is scoped to the rows these three attempts would have written
+	// rather than to the whole trail. A leaked row is still caught.
+	marker := id.MustNew()
 	tests := []struct {
 		name  string
 		actor Actor
@@ -219,6 +235,7 @@ func TestTheActorUserAndTraceAreRequired(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			e := testEntry(t)
+			e.UserID = marker
 			e.Actor = tt.actor
 			if _, err := store.Append(ctx, pool, e); err == nil {
 				t.Error("Append accepted an actor that names nobody or carries no trace, so the row would " +
@@ -228,7 +245,7 @@ func TestTheActorUserAndTraceAreRequired(t *testing.T) {
 	}
 
 	var count int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM user_audit_log`).Scan(&count); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM user_audit_log where user_id = $1`, marker).Scan(&count); err != nil {
 		t.Fatalf("counting the table: %v", err)
 	}
 	if count != 0 {
