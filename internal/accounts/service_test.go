@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/outbox"
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
@@ -26,7 +24,7 @@ type harness struct {
 	clock   *clock.Fake
 	q       db.Querier
 
-	pool *pgxpool.Pool
+	pool dbtest.DBPool
 }
 
 func newHarness(t *testing.T) *harness {
@@ -887,6 +885,9 @@ func TestProvision(t *testing.T) {
 			return err
 		}
 		account = created
+		if err := dbtest.BeginAccount(ctx, tx, created.ID.String()); err != nil {
+			return err
+		}
 
 		m, err := h.svc.AddOwner(ctx, tx, created.ID, userID)
 		if err != nil {
@@ -924,6 +925,9 @@ func TestTwoPeopleWithTheSameLocalPartBothRegister(t *testing.T) {
 		if err := runner.Do(t.Context(), func(ctx context.Context, tx db.Querier) error {
 			created, err := h.svc.Provision(ctx, tx, uid, email)
 			if err != nil {
+				return err
+			}
+			if err := dbtest.BeginAccount(ctx, tx, created.ID.String()); err != nil {
 				return err
 			}
 			_, err = h.svc.AddOwner(ctx, tx, created.ID, uid)

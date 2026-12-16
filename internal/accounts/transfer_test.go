@@ -132,6 +132,9 @@ func TestAPersonalAccountCannotTransfer(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		if err := dbtest.BeginAccount(ctx, tx, created.ID.String()); err != nil {
+			return err
+		}
 		if _, err := h.svc.AddOwner(ctx, tx, created.ID, user); err != nil {
 			return err
 		}

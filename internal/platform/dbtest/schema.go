@@ -128,6 +128,22 @@ func (p *txPool) Close() {
 	})
 }
 
+// BeginAccount sets the account identity on the transaction's connection.
+// Business-logic tests that write account-scoped rows directly (rather than
+// going through the HTTP middleware, which sets it for them) must call this
+// after they know the account id. The GUC is SET LOCAL, so it dies with the
+// per-test rollback.
+func BeginAccount(ctx context.Context, q db.Querier, account string) error {
+	_, err := q.Exec(ctx, `select anywaye.begin_account($1::uuid)`, account)
+	return err
+}
+
+// BeginUser sets the user identity the membership policies read.
+func BeginUser(ctx context.Context, q db.Querier, user string) error {
+	_, err := q.Exec(ctx, `select anywaye.begin_user($1::uuid)`, user)
+	return err
+}
+
 // Schema returns a transaction-scoped Pool on this package's cloned database.
 // No DDL, no GRANT and no DROP SCHEMA per test: the once-cloned package DB
 // carries the migrated catalog, and the rollback erases the test's rows.

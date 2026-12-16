@@ -38,6 +38,12 @@ func insertAccount(t *testing.T, q db.Querier, name string) Account {
 	if err != nil {
 		t.Fatalf("creating %q: %v", name, err)
 	}
+	// The real catalog enforces account_users/account_invitations policies;
+	// a direct store test has no HTTP middleware to set the account, so set
+	// it here on the same transaction the assertions use.
+	if err := dbtest.BeginAccount(t.Context(), q, account.ID.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", account.ID, err)
+	}
 	return account
 }
 
@@ -249,15 +255,23 @@ func TestListForUser(t *testing.T) {
 	alpha := insertAccount(t, q, "Alpha")
 	foreign := insertAccount(t, q, "Not Mine")
 
-	for _, a := range []Account{personal, beta, alpha} {
-		if _, err := store.AddMember(t.Context(), q, Membership{AccountID: a.ID, UserID: mine, Role: RoleMember}); err != nil {
+	for _, a := range []Account{personal, beta, alpha, foreign} {
+		role := RoleMember
+		user := mine
+		if a.ID == foreign.ID {
+			role, user = RoleOwner, theirs
+		}
+		if err := dbtest.BeginAccount(t.Context(), q, a.ID.String()); err != nil {
+			t.Fatalf("beginning account %s: %v", a.ID, err)
+		}
+		if _, err := store.AddMember(t.Context(), q, Membership{AccountID: a.ID, UserID: user, Role: role}); err != nil {
 			t.Fatalf("AddMember: %v", err)
 		}
 	}
-	if _, err := store.AddMember(t.Context(), q, Membership{AccountID: foreign.ID, UserID: theirs, Role: RoleOwner}); err != nil {
-		t.Fatalf("AddMember: %v", err)
-	}
 
+	if err := dbtest.BeginUser(t.Context(), q, mine.String()); err != nil {
+		t.Fatalf("beginning user %s: %v", mine, err)
+	}
 	got, err := store.ListForUser(t.Context(), q, mine)
 	if err != nil {
 		t.Fatalf("ListForUser: %v", err)
