@@ -44,14 +44,6 @@ func (p *pinnedPool) Close() {
 	p.conn.Release()
 }
 
-// Pinned returns an app-role pool on a dedicated connection from the package
-// clone, plus the owner pool for setup/DDL assertions. The connection is
-// released at test cleanup with its identity GUCs reset.
-func Pinned(t *testing.T) (app, owner *pgxpool.Pool) {
-	t.Helper()
-	return Package(t)
-}
-
 // Pin acquires the dedicated connection. Callers register its Close on
 // t.Cleanup before doing any work.
 func Pin(t *testing.T, app *pgxpool.Pool) DBPool {

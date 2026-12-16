@@ -96,10 +96,10 @@
 #   been converted too, and internal/oidc and internal/httpapi now use a
 #   per-request transaction on the package clone. admin and apikeys' owner
 #   cross-connection tests now use the package app pool with scoped, cleaned
-#   up failure injection (unique trigger / privilege REVOKE). Seven remaining
-#   cross-connection tests keep SchemaWithOwner, which is ONE CREATE DATABASE
-#   ... TEMPLATE clone from identity_template rather than a 63-DDL LIKE
-#   schema. The LIKE clone path and SchemaLegacy are gone. Migration
+#   up failure injection (scoped trigger / transaction-local search_path).
+#   Every test now uses the single per-package database clone; the per-test
+#   clone path, SchemaLegacy, SchemaWithOwner and the session-scoped GUC
+#   helpers are gone. Migration
 #   00044 grants identity_app the oidc_refresh_tokens/applications DML that
 #   00035/00036 omitted.
 #
