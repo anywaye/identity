@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenancy"
 )
 
 // ErrAccountNotMember is the refusal at both token-issuing gates. The
@@ -47,11 +49,32 @@ func AuthorizationAccountID(ctx context.Context) *id.UUID {
 // token minted from the old fact would outlive the revocation for its whole
 // lifetime. The profile reader is the same one userinfo uses, so "member of
 // account X" has one definition in this service.
+//
+// The read runs inside a transaction that calls tenancy.BeginUser first, for
+// the same reason ClientCredentials resolves a presented digest in a credential
+// transaction: account_users is FORCE-RLS'd on the members policy
+// `user_id = anywaye.current_user_id()`, and begin_user is transaction-local.
+// A bare pool has already forgotten the identity by the next statement, so a
+// read on s.read would see zero memberships — including the subject's own — and
+// turn the owner of the requested account into a non-member. Both token-issuing
+// gates, AuthRequestByCode and TokenRequestByRefreshToken, go through here, so
+// one transaction boundary fixes both.
 func (s *Storage) requireMembership(ctx context.Context, subject id.UUID, accountID *id.UUID) error {
 	if accountID == nil || accountID.IsZero() {
 		return nil
 	}
-	profile, err := s.profiles.Profile(ctx, s.read.Queryer(), subject)
+	var profile Profile
+	err := s.store.TxRunner().Do(ctx, func(ctx context.Context, q db.Querier) error {
+		if err := tenancy.BeginUser(ctx, q, subject); err != nil {
+			return err
+		}
+		found, err := s.profiles.Profile(ctx, q, subject)
+		if err != nil {
+			return err
+		}
+		profile = found
+		return nil
+	})
 	if err != nil {
 		return err
 	}
