@@ -1,0 +1,113 @@
+#!/bin/sh
+# A stable, thin entrypoint to the test commands this repository already has.
+# bin/test dispatches; it defines no framework and changes no gate semantics.
+set -eu
+
+usage() {
+  cat <<'EOF'
+usage: bin/test [MODE]
+
+A stable entrypoint for agents. It dispatches to identity's existing commands;
+it is not a test framework and does not change what any gate proves.
+
+MODES
+
+  bin/test                  Fast inner loop.
+      exec bin/prime --fast
+      Non-DB packages only (the complement of gate.yml's db tier). No database,
+      no provisioning, no migrations, and none of the invariant/race tiers.
+      Run after edits.
+
+  bin/test --all            Full behaviour gate.
+      exec bin/prime
+      Every behaviour test: non-DB packages at -p 4, DB packages at -p 1.
+      Excludes the invariant/race tiers described under --verify below.
+      Required environment:
+        TEST_DATABASE_URL        DSN of the test Postgres (a local host).
+        TEST_DATABASE_ADMIN_URL  superuser DSN used to provision roles and the
+                                 database; falls back to the DSN's own user or
+                                 the cluster superuser when it can create roles.
+      Migrations must already be applied as a deploy step above the suite.
+      If PGOPTIONS is unset this wrapper exports
+        PGOPTIONS='-c statement_timeout=0'
+      because kit's cluster sets a 15s role-level statement_timeout on the
+      identity roles and one proof spans several catalog reads; without this a
+      correct but slow query is killed mid-proof. It changes no assertion: every
+      verdict still comes from the same statements and the same rows. A
+      PGOPTIONS you set yourself is left untouched.
+
+  bin/test --verify [flags...]
+                            Comprehensive invariant + race pass.
+      exec bin/verify -race <flags...>
+      Runs HERE, on this same compute. Flags after --verify are passed through
+      (for example -coverprofile=...). It compiles the invariant/source-shape
+      checks and the environment-tagged tests under -race. It requires the
+      compose-network services those tests boot against: nats and otel-collector.
+      If those services are absent here, report that as an environment blocker;
+      do not treat this mode as belonging to some other host. It is not, on its
+      own, a local "done" claim.
+
+  bin/test --help           Print this text to stdout and exit 0.
+
+An unknown argument prints this text to stderr and exits 2.
+
+EXIT CODES
+
+  0        the delegated command passed.
+  nonzero  the delegated command failed; this wrapper adds no new failure path.
+  2        an argument bin/test itself did not recognise.
+
+AGENT RULE
+
+  bin/test            after edits: fast, hermetic, no database.
+  bin/test --all      before claiming done: the full behaviour gate with the DB.
+  bin/test --verify   the comprehensive invariant/race pass before final
+                      handoff, when the compose services are available here.
+EOF
+}
+
+case "${1-}" in
+  "")
+    if [ "$#" -gt 0 ]; then
+      printf 'bin/test: unexpected argument\n' >&2
+      usage >&2
+      exit 2
+    fi
+    exec bin/prime --fast
+    ;;
+  --all)
+    if [ "$#" -gt 1 ]; then
+      printf 'bin/test: --all takes no arguments\n' >&2
+      usage >&2
+      exit 2
+    fi
+    if [ -z "${PGOPTIONS:-}" ]; then
+      # kit's cluster sets a 15s role-level statement_timeout on the identity
+      # roles. One proof (see internal/tenancy/tenancy_test.go) spans several
+      # catalog reads, each of which can consume that budget, so a correct query
+      # is killed mid-proof. Disabling the cap for this session buys wall-clock
+      # headroom only: no assertion, retry or verdict changes. Respect an
+      # operator-supplied PGOPTIONS instead of overwriting it.
+      PGOPTIONS='-c statement_timeout=0'
+      export PGOPTIONS
+    fi
+    exec bin/prime
+    ;;
+  --verify)
+    shift
+    exec bin/verify -race "$@"
+    ;;
+  --help)
+    if [ "$#" -gt 1 ]; then
+      printf 'bin/test: --help takes no arguments\n' >&2
+      usage >&2
+      exit 2
+    fi
+    usage
+    ;;
+  *)
+    printf 'bin/test: unknown argument %s\n' "$1" >&2
+    usage >&2
+    exit 2
+    ;;
+esac

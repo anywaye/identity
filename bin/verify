@@ -1,21 +1,22 @@
 #!/bin/sh
-# The CI-only half of the gate. It compiles in the two tiers that the local
-# behaviour gate deliberately leaves out:
+# The verification tier of the gate. It runs here, on the same compute as the
+# behaviour gate. It compiles in the two tiers that the behaviour gate
+# deliberately leaves out:
 #
 #   ci_invariant  source-shape and framework checks (generated code matches its
 #                 document, linter exclusions, gate declarations, chart/source
 #                 agreement, the backup-config secret contract). They prove the
 #                 repository is internally coherent, not that a request is
-#                 served correctly, so they run once on CI rather than on every
-#                 local edit.
+#                 served correctly, so they run as a separate pass rather than
+#                 on every edit.
 #   ci_env        tests that boot the real binary against the compose network's
 #                 nats and otel-collector hosts. They are compiled here, never
 #                 silently skipped locally.
 #
-# Extra test flags are passed through, so CI's race/coverage invocation is
-#     bin/ci-invariant -race -coverprofile=... 
-# which runs the SAME checks the developer gate does not, under the same
-# stricter flags CI applies to the behaviour half.
+# Extra test flags are passed through, so the race/coverage invocation is
+#     bin/verify -race -coverprofile=...
+# which runs the SAME checks the behaviour gate does not, under the same
+# stricter flags applied to the behaviour half.
 set -eu
 
 exec go test -count=1 -tags=ci_invariant,ci_env "$@" ./...

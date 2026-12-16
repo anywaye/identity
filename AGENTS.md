@@ -3,6 +3,8 @@
 Conventions for `identity`, the anywaye security boundary. Read this before
 changing anything; the house rules apply on top of it — SSH remotes for the repositories anywaye owns, and tests first: write the test, watch it fail, then implement.
 
+Test entrypoint: `bin/test` has four modes — default (fast, no DB), `--all` (full behaviour gate), `--verify` (invariant/race on this compute), `--help`; see `bin/test --help` for the authoritative text.
+
 ## What this repository is
 
 `module github.com/anywaye/identity`, Go >= 1.25, one static binary. It owns auth,

@@ -93,7 +93,7 @@ if [ -n "${TEST_DATABASE_URL:-}" ]; then
   bin/provision-testdb "$TEST_DATABASE_URL"
 fi
 
-printf 'BEHAVIOUR: %s non-DB packages at -p 4, %s DB packages at -p 1. Static invariants and environment-bound tests run only in bin/ci-invariant.\n' \
+printf 'BEHAVIOUR: %s non-DB packages at -p 4, %s DB packages at -p 1. Static invariants and environment-bound tests run only in bin/verify.\n' \
   "$(printf '%s\n' "$fast_list" | grep -c .)" \
   "$(printf '%s\n' "$db_list" | grep -c .)"
 

@@ -97,7 +97,9 @@ here. That boundary is deliberate; see `tenancy.yml` and `account_scope.yml`.
 ### What still gates it
 
 `gate.yml` measures this, and is worth reading before trusting a local green.
-Two commands exist and they prove different things:
+`bin/test --help` is the agent-facing entrypoint: it dispatches to the commands
+below and states when to run each. Two commands exist and they prove different
+things:
 
 - `bin/prime` is the developer BEHAVIOUR gate. It runs every behaviour test:
   non-DB packages at `-p 4`, DB packages at `-p 1`. The DB tier is serialized
@@ -105,14 +107,14 @@ Two commands exist and they prove different things:
   four packages creating private schemas at once made them fire, while each
   package passes alone. It does not compile in the framework/source-shape
   checks or the compose-network boot tests; those are not behaviour.
-- `bin/ci-invariant` is the CI-only half. It compiles in two Go build tags:
-  `ci_invariant` (generated client matches its document, linter exclusions,
-  gate declarations, chart/source agreement, the backup-config secret
-  contract) and `ci_env` (booting the real binary with the compose manifest's
-  `nats`/`otel-collector` hosts). They run once in CI, under the same `-race`
-  and coverage flags as the behaviour half. They are tagged rather than
-  `t.Skip`ped: a skipped test would leave a SKIP line CI rejects and would
-  claim to have run without running.
+- `bin/verify` is the verification tier, run here on the same compute. It
+  compiles in two Go build tags: `ci_invariant` (generated client matches its
+  document, linter exclusions, gate declarations, chart/source agreement, the
+  backup-config secret contract) and `ci_env` (booting the real binary with the
+  compose manifest's `nats`/`otel-collector` hosts). They run as a separate
+  pass here, under the same `-race` and coverage flags as the behaviour half.
+  They are tagged rather than `t.Skip`ped: a skipped test would leave a SKIP
+  line CI rejects and would claim to have run without running.
 
 CI adds `-race`, `goose up`, `go vet`, `gofmt`, a coverage floor, and five cold
 boots of the real binary above both commands. CI once could not apply the
@@ -385,8 +387,9 @@ bin/prime          # go mod download && go build && behaviour tests (DB at -p 1)
 bin/prime --fast   # inner loop: non-DB packages only
 ```
 
-The source-shape and compose-boot tests are not in either command. CI runs them
-once with `bin/ci-invariant -race`; see `gate.yml` for what each half proves.
+The source-shape and compose-boot tests are not in either command. The
+verification tier runs them with `bin/verify -race`; see `gate.yml` for what
+each half proves.
 
 With the database:
 

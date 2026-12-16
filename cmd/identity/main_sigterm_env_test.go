@@ -4,8 +4,8 @@
 // OTEL settings the child's default telemetry endpoint is the compose network's
 // otel-collector host, so the 5s flush budget overlaps this test's 5s exit
 // deadline and the child exits at the boundary. That is a property of the
-// environment, not of the drain, so it belongs to the CI-only environment tier
-// (bin/ci-invariant), where that host resolves. It is compiled there, not
+// environment, not of the drain, so it belongs to the verification environment
+// tier (bin/verify), where that host resolves. It is compiled there, not
 // silently skipped.
 package main
 

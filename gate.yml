@@ -19,7 +19,7 @@
 #               tests that boot against the compose network's hosts.
 #
 #   CI:         ci/ci.yml, the `gate` job. It runs bin/prime UNMODIFIED, then
-#               `bin/ci-invariant`, the CI-only half that compiles in the two
+#               `bin/verify`, the verification tier that compiles in the two
 #               tiers the developer gate leaves out (below), under the same
 #               stricter flags CI applies to the behaviour half: -race and a
 #               coverage profile. Plus `goose up` above both, `go vet ./...`,
@@ -57,8 +57,8 @@
 # THE TWO TIERS THE DEVELOPER GATE DOES NOT RUN. Both are Go build tags, not
 # t.Skip calls: a test that is tagged out is not compiled into the local test
 # binary at all, so there is no SKIP line for CI's no-skip rule to reject and
-# no silent claim that it ran. `bin/ci-invariant` compiles them in and runs
-# them once, on available compute with the compose network present.
+# no silent claim that it ran. `bin/verify` compiles them in and runs
+# them here, on this same compute with the compose network present.
 #
 #   ci_invariant — source-shape and framework checks. They prove the tree is
 #     internally coherent (generated client matches its document, linter
@@ -282,9 +282,10 @@ external:
 
 ci:
   workflow: ci/pipeline.sh
+  # Verification runs here, on this same compute; the `ci:` key is the gate schema.
   # The developer gate proves BEHAVIOUR. The second entrypoint proves the
   # framework/source-shape invariants and the compose-boot path that the
   # developer gate deliberately does not compile. Both are required: dropping
-  # bin/ci-invariant from CI would leave the generated-code, linter, gate and
+  # bin/verify would leave the generated-code, linter, gate and
   # environment checks unrun by anything.
-  invokes: [bin/prime, bin/ci-invariant]
+  invokes: [bin/prime, bin/verify]

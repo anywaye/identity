@@ -1,3 +1,5 @@
+//go:build ci_invariant
+
 package chart
 
 // The provision-diagnostics Job's render proof. It mirrors the BOAX Job's
