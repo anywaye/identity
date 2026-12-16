@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
@@ -22,7 +20,7 @@ func TestTheDatabaseTierActuallyRan(t *testing.T) {
 	}
 }
 
-func newTestStore(t *testing.T) (*Store, *pgxpool.Pool) {
+func newTestStore(t *testing.T) (*Store, dbtest.DBPool) {
 	t.Helper()
 
 	pool := dbtest.Schema(t)

@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
@@ -18,7 +16,7 @@ import (
 var testInstant = time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
 
 type fixture struct {
-	pool    *pgxpool.Pool
+	pool    dbtest.DBPool
 	clk     *clock.Fake
 	store   *Store
 	account id.UUID

@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
@@ -20,7 +18,7 @@ import (
 var serviceInstant = time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
 
 type serviceFixture struct {
-	pool    *pgxpool.Pool
+	pool    dbtest.DBPool
 	clk     *clock.Fake
 	svc     *Service
 	account id.UUID
