@@ -33,7 +33,7 @@ func newIntegrationService(t *testing.T) (*Service, *pgxpool.Pool, *clock.Fake) 
 func newIntegrationServiceWithMFA(t *testing.T) (*Service, *pgxpool.Pool, *clock.Fake, *mfa.Service) {
 	t.Helper()
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	clk := clock.NewFake(start)
 	second := realSecondFactor(t, pool, clk)
 
@@ -270,7 +270,7 @@ func TestIntegrationLockIsVisibleToAnotherServiceInstance(t *testing.T) {
 }
 
 func TestIntegrationRegisterIsAtomicWhenTheEventIsRejected(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	ctx := context.Background()
 	email := dbtest.UniqueEmail(t)
 

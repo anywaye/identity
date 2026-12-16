@@ -166,7 +166,7 @@ type diagnosticsFixture struct {
 
 func newDiagnosticsFixture(t *testing.T) diagnosticsFixture {
 	t.Helper()
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	ctx := t.Context()
 	q := db.Direct{Pool: pool}
 	clk := clock.NewFake(storeTestNow)

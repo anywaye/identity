@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/anywaye/identity/internal/platform/db"
 )
@@ -126,6 +127,17 @@ func (p *txPool) Close() {
 		_ = p.tx.Rollback(context.Background())
 		p.release()
 	})
+}
+
+// SchemaLegacy is the temporary compatibility shim for packages not yet
+// converted to the package DB. It keeps their original per-test LIKE schema
+// (63 DDL statements, two GRANTs, DROP SCHEMA CASCADE) so an unconverted
+// package stays green. Each converted package replaces its calls with Schema,
+// which uses the once-cloned package DB and per-test rollback.
+func SchemaLegacy(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool, _ := SchemaWithOwner(t)
+	return pool
 }
 
 // BeginAccount sets the account identity on the transaction's connection.

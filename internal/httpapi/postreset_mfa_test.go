@@ -33,7 +33,7 @@ type postresetMFAFixture struct {
 func newPostresetMFAFixture(t *testing.T) *postresetMFAFixture {
 	t.Helper()
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	clk := clock.NewFake(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
 	second := testMFAService(pool, clk)
 	mailer := &captureMailer{}

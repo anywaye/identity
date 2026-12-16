@@ -727,7 +727,7 @@ type auditFixture struct {
 func newAuditFixture(t *testing.T, opts ...Option) *auditFixture {
 	t.Helper()
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	clk := clock.NewFake(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
 	mailer := &captureMailer{}
 	access := &captureAccessRevoker{revoked: map[string]time.Time{}}

@@ -39,7 +39,7 @@ type adminWorld struct {
 func newAdminWorld(t *testing.T) *adminWorld {
 	t.Helper()
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
 	tenancy := realTenancy(pool, clk)
@@ -520,7 +520,7 @@ func TestAnAccountlessTokenCannotReachTheAdminSurface(t *testing.T) {
 	t.Parallel()
 
 	t.Run("the schema makes an accountless token unrepresentable", func(t *testing.T) {
-		pool := dbtest.Schema(t)
+		pool := dbtest.SchemaLegacy(t)
 		ctx := t.Context()
 
 		userID, accountID := id.MustNew(), id.MustNew()
@@ -592,7 +592,7 @@ func TestTheAuditLogCannotBeReachedByRevokingTheToken(t *testing.T) {
 func newAdminWorldWithLogger(t *testing.T, sink *recordingHandler) *adminWorld {
 	t.Helper()
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
 	tenancy := realTenancy(pool, clk)

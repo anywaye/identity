@@ -258,7 +258,7 @@ func TestIntegrationRegisterProvisionsTenancyInTheSameTransaction(t *testing.T) 
 }
 
 func TestIntegrationRegisterRollsBackTenancy(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	ctx := context.Background()
 	email := dbtest.UniqueEmail(t)
 

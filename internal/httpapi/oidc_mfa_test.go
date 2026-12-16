@@ -38,7 +38,7 @@ type oidcMFAFixture struct {
 func newOIDCMFAFixture(t *testing.T, withMFA bool) *oidcMFAFixture {
 	t.Helper()
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
 	key := generateTestKey(t)

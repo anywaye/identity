@@ -29,7 +29,7 @@ type diagnosticsProvisionFixture struct {
 
 func newDiagnosticsProvisionFixture(t *testing.T) diagnosticsProvisionFixture {
 	t.Helper()
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	ctx := t.Context()
 	q := db.Direct{Pool: pool}
 	store := NewStore(pool)

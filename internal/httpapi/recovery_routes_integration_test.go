@@ -88,7 +88,7 @@ func (r *captureAccessRevoker) swept(userID id.UUID) bool {
 func newRecoveryServerFixture(t *testing.T) *recoveryServerFixture {
 	t.Helper()
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	clk := clock.NewFake(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
 	mailer := &captureMailer{}
 	access := &captureAccessRevoker{revoked: map[string]time.Time{}}

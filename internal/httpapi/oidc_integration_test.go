@@ -60,7 +60,7 @@ func (f *oidcFixture) signOut() {
 func newOIDCFixture(t *testing.T) *oidcFixture {
 	t.Helper()
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	key := generateTestKey(t)
 
 	clk := clock.System{}

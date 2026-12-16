@@ -27,7 +27,7 @@ func mustUserCreated(t *testing.T, email string) Envelope {
 }
 
 func TestStoreAppendAndReadBack(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -82,7 +82,7 @@ func TestStoreAppendAndReadBack(t *testing.T) {
 }
 
 func TestStoreAppendRejectsAnInvalidEnvelope(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 
 	tests := []struct {
@@ -107,7 +107,7 @@ func TestStoreAppendRejectsAnInvalidEnvelope(t *testing.T) {
 }
 
 func TestStoreAppendInsideATransactionRollsBackWithIt(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -138,7 +138,7 @@ func TestStoreAppendInsideATransactionRollsBackWithIt(t *testing.T) {
 }
 
 func TestStoreAppendIsIdempotent(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -161,7 +161,7 @@ func TestStoreAppendIsIdempotent(t *testing.T) {
 }
 
 func TestStoreClaimReturnsUnpublishedEventsInOrder(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -204,7 +204,7 @@ func TestStoreClaimReturnsUnpublishedEventsInOrder(t *testing.T) {
 }
 
 func TestStoreClaimRespectsTheLimit(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -226,7 +226,7 @@ func TestStoreClaimRespectsTheLimit(t *testing.T) {
 }
 
 func TestStoreClaimSkipsPublishedEvents(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -260,7 +260,7 @@ func TestStoreClaimSkipsPublishedEvents(t *testing.T) {
 }
 
 func TestStoreMarkFailedKeepsTheEventForRetry(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -318,7 +318,7 @@ func TestStoreMarkFailedKeepsTheEventForRetry(t *testing.T) {
 }
 
 func TestStoreClaimOnAnEmptyOutbox(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 
 	batch, err := store.Claim(context.Background(), 10)
@@ -333,7 +333,7 @@ func TestStoreClaimOnAnEmptyOutbox(t *testing.T) {
 }
 
 func TestStoreClaimRejectsANonPositiveLimit(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 
 	for _, limit := range []int{0, -1} {
@@ -344,7 +344,7 @@ func TestStoreClaimRejectsANonPositiveLimit(t *testing.T) {
 }
 
 func TestStoreBatchReleaseIsSafeToRepeat(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -366,7 +366,7 @@ func TestStoreBatchReleaseIsSafeToRepeat(t *testing.T) {
 }
 
 func TestStoreMarkPublishedRejectsAnUnknownID(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -385,7 +385,7 @@ func TestStoreMarkPublishedRejectsAnUnknownID(t *testing.T) {
 }
 
 func TestStoreClaimedEnvelopesSurviveTheRoundTrip(t *testing.T) {
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 

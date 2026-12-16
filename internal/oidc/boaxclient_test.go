@@ -31,7 +31,7 @@ type boaxFixture struct {
 
 func newBoaxFixture(t *testing.T) boaxFixture {
 	t.Helper()
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	ctx := t.Context()
 	q := db.Direct{Pool: pool}
 	store := NewStore(pool)

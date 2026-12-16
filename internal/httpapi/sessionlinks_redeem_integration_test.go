@@ -39,7 +39,7 @@ type redeemFixture struct {
 func newRedeemFixture(t *testing.T) *redeemFixture {
 	t.Helper()
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	clk := clock.NewFake(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC))
 	secondFactor := testMFAService(pool, clk)
 	mailer := &captureMailer{}

@@ -16,7 +16,7 @@ import (
 func newSessionWorldDB(t *testing.T) (http.Handler, *clock.Fake) {
 	t.Helper()
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
 	return New(nil,

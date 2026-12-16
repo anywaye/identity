@@ -137,7 +137,7 @@ func TestNATSPublisherPublishesTheEnvelopeOnTheSubjectOfTheType(t *testing.T) {
 	addStream(t, nc, "identity.>")
 	msgs := subscribe(t, nc, EventUserCreated)
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -213,7 +213,7 @@ func TestNATSPublisherFailureLeavesTheRowClaimable(t *testing.T) {
 	nc := startNATS(t)
 	msgs := subscribe(t, nc, EventUserCreated)
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -254,7 +254,7 @@ func TestNATSPublisherRefusalLeavesTheRowClaimable(t *testing.T) {
 
 	nc := startNATS(t)
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 
@@ -288,7 +288,7 @@ func TestNATSPublisherADuplicateCarriesTheSameEnvelopeID(t *testing.T) {
 	addStream(t, nc, "identity.>")
 	msgs := subscribe(t, nc, EventUserCreated)
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 

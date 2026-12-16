@@ -263,7 +263,7 @@ type matrixFixture struct {
 func newMatrixFixture(t *testing.T) *matrixFixture {
 	t.Helper()
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
 	tenancy := realTenancy(pool, clk)

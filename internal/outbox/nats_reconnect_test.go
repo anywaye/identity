@@ -174,7 +174,7 @@ func TestNATSPublisherRecoversAfterExtendedOutage(t *testing.T) {
 
 	waitForStatus(t, nc, nats.CONNECTED, 2*time.Second)
 
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	store := NewStore(pool)
 	ctx := context.Background()
 	e1 := mustUserCreated(t, dbtest.UniqueEmail(t))

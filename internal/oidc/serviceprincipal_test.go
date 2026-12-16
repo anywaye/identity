@@ -25,7 +25,7 @@ type servicePrincipalFixture struct {
 
 func newServicePrincipalFixture(t *testing.T) servicePrincipalFixture {
 	t.Helper()
-	pool := dbtest.Schema(t)
+	pool := dbtest.SchemaLegacy(t)
 	ctx := t.Context()
 	q := db.Direct{Pool: pool}
 	clk := clock.NewFake(storeTestNow)
