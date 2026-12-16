@@ -15,9 +15,11 @@ spec:
     # chart's own defaults, so only the production decisions are repeated
     # here; ingress.host, ingress.className and the clusterIssuer come
     # from chart/values.yaml. Do not let a chart regeneration drop this
-    # block: without ingress.enabled the Ingress is not rendered, and
-    # without the env block the service loses its GlitchTip DSN and OTLP
-    # endpoint.
+    # block: without ingress.enabled the Ingress is not rendered, without
+    # the env block the service loses its GlitchTip DSN and OTLP endpoint,
+    # and without the two provisioning blocks neither one-shot principal is
+    # ever created in production. Both blocks are opt-ins; chart defaults
+    # ship them off.
     helm:
       values: |
         ingress:
@@ -34,6 +36,22 @@ spec:
           accountID: "d0ad6c19-8257-4fdb-be39-138df1d7b57c"
           createdBy: "96e70497-ae54-4ebb-a403-f4517e1fba54"
           clientSecretSecretName: boax-identity-client
+          clientSecretKey: client-secret
+        # The one-shot diagnostics service-principal provisioning Job. The
+        # chart's provisionDiagnostics block is off by default; production
+        # opts in here. The two UUIDs are identifiers, not secrets — they
+        # name the owning account (borecollins) and the user recorded as
+        # creator (borecollins@gmail.com). The credential is NOT a
+        # placeholder and is never committed: ESO materialises
+        # diagnostics-identity-client / client-secret from Infisical
+        # (project ops, environment prod, path /, key client_secret) using
+        # the plain manifests in deploy/ that the identity-secrets
+        # Application syncs. Infisical is the single source of truth.
+        provisionDiagnostics:
+          enabled: true
+          accountID: "d0ad6c19-8257-4fdb-be39-138df1d7b57c"
+          createdBy: "96e70497-ae54-4ebb-a403-f4517e1fba54"
+          clientSecretSecretName: diagnostics-identity-client
           clientSecretKey: client-secret
         env:
           AGENT_CLAIM_UI_URL: "https://anywaye.com"

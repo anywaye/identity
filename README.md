@@ -182,7 +182,7 @@ It reads four variables from the environment:
 | Variable | Kind | Meaning |
 |---|---|---|
 | `DATABASE_URL` | existing | the database to provision |
-| `DIAGNOSTICS_CLIENT_SECRET` | **secret** | the client secret injected from a Secret; never committed or logged |
+| `DIAGNOSTICS_CLIENT_SECRET` | **secret** | materialised by ESO from Infisical (ops/prod/, key `client_secret`); never committed or logged |
 | `DIAGNOSTICS_CLIENT_ACCOUNT_ID` | UUID | the account that owns the principal |
 | `DIAGNOSTICS_CLIENT_CREATED_BY` | UUID | the user id recorded as creator |
 
@@ -203,6 +203,17 @@ An absent `DIAGNOSTICS_CLIENT_SECRET` is a supported disabled state: the command
 prints one line saying provisioning is disabled and exits 0 without touching the
 database. It never creates a row from an empty digest. The command's success line
 carries only the outcome, client id, row id and account id — never the secret.
+
+In production the Job is opt-in through `provisionDiagnostics` in
+`deploy/gitops/argocd-application.yaml`; the chart ships it off. There is no
+placeholder to replace and no hand-created Secret: the External Secrets
+Operator materialises `diagnostics-identity-client` / `client-secret` from
+Infisical project `ops`, environment `prod`, path `/`, key `client_secret`.
+The three plain manifests (`infisical-diagnostics-auth.yaml`,
+`secretstore.yaml`, `externalsecret.yaml`) live in `deploy/` and are synced
+by the `identity-secrets` Argo Application. The only literal they carry is
+the non-secret ESO reader Machine Identity ID; **Infisical is the single
+source of truth for the client secret**, and no credential value is in Git.
 
 Ops consumes the credential with HTTP Basic auth (`diagnostics` / the injected
 secret) at `POST <issuer>/oidc/token`, form

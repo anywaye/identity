@@ -5,9 +5,9 @@ package chart
 // The provision-diagnostics Job's render proof. It mirrors the BOAX Job's
 // tests and holds the same contract: a gated PreSync hook after migrate, the
 // one-shot command, the credential read from a Secret by reference, and the
-// two UUIDs as plain values. There is deliberately NO "production opts in"
-// test here — this packet does not authorize a production write, so the chart
-// ships the Job off and the deployment Application is untouched.
+// two UUIDs as plain values. The chart ships the Job off; production opts in
+// through deploy/gitops/argocd-application.yaml, and the last test here holds
+// that seam by rendering the production values.
 
 import (
 	"strings"
@@ -158,6 +158,62 @@ func TestProvisionDiagnosticsJobRefusesEnabledWithoutUUIDs(t *testing.T) {
 				t.Errorf("the refusal does not name %q: %v", tc.wantField, err)
 			}
 		})
+	}
+}
+
+// TestTheProductionApplicationOptsDiagnosticsIn closes the seam between a
+// chart that CAN render the Job and the manifest that actually enables it.
+// The chart's own defaults are off on purpose; without this block in the
+// production Application no principal is ever provisioned in prod. The
+// Secret named here is materialised by ESO from Infisical (ops/prod/), never
+// committed — the two UUIDs and the Secret name/key are identifiers.
+func TestTheProductionApplicationOptsDiagnosticsIn(t *testing.T) {
+	production := applicationHelmValues(t)
+	pd := mustChildMap(t, production, "provisionDiagnostics")
+
+	// The two one-shot Jobs and the error-reporting DSN coexist in one
+	// values block: adding this opt-in must not drop what was already there.
+	if got := mustChild(t, mustChildMap(t, production, "provisionBoax"), "enabled"); got != "true" {
+		t.Errorf("production provisionBoax.enabled = %q, want true — the BOAX opt-in must survive the diagnostics one", got)
+	}
+	if _, err := child(mustChildMap(t, production, "env"), "IDENTITY_ERROR_REPORTING_DSN"); err != nil {
+		t.Errorf("production env lost IDENTITY_ERROR_REPORTING_DSN: %v", err)
+	}
+
+	if got := mustChild(t, pd, "enabled"); got != "true" {
+		t.Errorf("production provisionDiagnostics.enabled is %q, want %q — without the opt-in the chart renders no Job and the diagnostics principal is never provisioned", got, "true")
+	}
+	if got := mustChild(t, pd, "accountID"); got != "d0ad6c19-8257-4fdb-be39-138df1d7b57c" {
+		t.Errorf("production provisionDiagnostics.accountID is %q — the borecollins account owns the principal", got)
+	}
+	if got := mustChild(t, pd, "createdBy"); got != "96e70497-ae54-4ebb-a403-f4517e1fba54" {
+		t.Errorf("production provisionDiagnostics.createdBy is %q — the borecollins@gmail.com user is recorded as creator", got)
+	}
+	if got := mustChild(t, pd, "clientSecretSecretName"); got != "diagnostics-identity-client" {
+		t.Errorf("production provisionDiagnostics.clientSecretSecretName is %q, want %q — ESO materialises this Secret from Infisical", got, "diagnostics-identity-client")
+	}
+	if got := mustChild(t, pd, "clientSecretKey"); got != "client-secret" {
+		t.Errorf("production provisionDiagnostics.clientSecretKey is %q, want %q", got, "client-secret")
+	}
+
+	// Apply the production values on top of the chart's defaults and render.
+	values := mustParse(t, chartRoot(t), "values.yaml")
+	values["provisionDiagnostics"] = pd
+	out, err := render(t, provisionDiagnosticsTemplate, values)
+	if err != nil {
+		t.Fatalf("the production values must render a Job: %v", err)
+	}
+	for _, want := range []string{
+		"argocd.argoproj.io/hook: PreSync",
+		`command: ["/app/service", "provision-diagnostics"]`,
+		`value: "d0ad6c19-8257-4fdb-be39-138df1d7b57c"`,
+		`value: "96e70497-ae54-4ebb-a403-f4517e1fba54"`,
+		"name: diagnostics-identity-client",
+		"key: client-secret",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the production render does not carry %q:\n%s", want, out)
+		}
 	}
 }
 

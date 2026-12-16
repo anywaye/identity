@@ -1,0 +1,18 @@
+# Non-sensitive Infisical Machine Identity ID for the ESO Kubernetes Auth
+# provider. An ID is an identifier, not a credential; it is the only literal
+# value in these plain manifests. The client secret itself exists only in
+# Infisical (project ops, environment prod, path /) and is materialised by
+# externalsecret.yaml — never committed, never a placeholder to be filled in.
+#
+# This reader (eso-anywaye) is provisioned out of band with Kubernetes Auth
+# for the external-secrets namespace/ServiceAccount and Viewer on ops. A
+# REPLACE_WITH placeholder here would silently stop the diagnostics Secret
+# from ever appearing, leaving the provisioning Job with no credential.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: infisical-diagnostics-auth
+  namespace: identity
+type: Opaque
+stringData:
+  identityId: ec6fe071-f660-40fc-992b-3e40b9ae5a50
