@@ -93,9 +93,13 @@
 #   deadlines. Converted packages clone ONE database per test binary and use
 #   per-test rollback. Measured on this machine: DB tier at -p 1 795s, -p 2
 #   453s, -p 4 373s and 359s (two runs), all exit 0. internal/apikeys has since
-#   been converted too; the only packages still on the legacy shim are
-#   internal/oidc and internal/httpapi, whose fixtures need privileged or
-#   cross-connection setup that the real catalog does not grant the app role.
+#   been converted too, and internal/oidc and internal/httpapi now use a
+#   per-request transaction on the package clone. Nine cross-connection tests
+#   keep SchemaWithOwner, which is now ONE CREATE DATABASE ... TEMPLATE clone
+#   from identity_template rather than a 63-DDL LIKE schema. The LIKE clone
+#   path and SchemaLegacy are gone from internal/platform/dbtest. Migration
+#   00044 grants identity_app the oidc_refresh_tokens/applications DML that
+#   00035/00036 omitted.
 #
 #   The one budget that DID move is internal/tenancy's
 #   proof context: 60s -> 3m, measured against isolation.sql at 2.63s (24/24

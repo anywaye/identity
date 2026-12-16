@@ -56,8 +56,10 @@ go build ./...
 # The DB tier now runs at -p 4. It used to need -p 1 because 19 packages each
 # created a private 63-DDL LIKE schema per test, and four GRANTs racing on the
 # same cluster blew the 20s/60s deadlines. Converted packages now clone ONE
-# database per test binary and isolate each test with a rollback; the three
-# packages still on the legacy shim are the only per-test DDL left. Measured on
+# database per test binary and isolate each test with a rollback. HTTPAPI
+# gives each request its own transaction so RLS identity cannot leak between
+# requests; nine cross-connection tests clone one database from the template.
+# The LIKE-schema path is gone. Measured on
 # this machine (TEST_DATABASE_URL on localhost:15500, PGOPTIONS statement
 # timeout disabled): -p 1 795s, -p 2 453s, -p 4 373s and 359s on two runs, all
 # green. No sleep, retry, raised deadline or weakened assertion bought that.
