@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/outbox"
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
@@ -23,7 +21,7 @@ const testIssuer = "anywaye identity"
 
 type harness struct {
 	t      *testing.T
-	pool   *pgxpool.Pool
+	pool   dbtest.DBPool
 	clk    *clock.Fake
 	store  *Store
 	svc    *Service

@@ -11,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
@@ -22,7 +20,7 @@ import (
 
 var issuedAt = time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
 
-func newTestUser(t *testing.T, pool *pgxpool.Pool) users.User {
+func newTestUser(t *testing.T, pool dbtest.DBPool) users.User {
 	t.Helper()
 	u, err := users.NewStore(pool).Create(context.Background(), pool, users.CreateParams{
 		Email:          dbtest.UniqueEmail(t),
@@ -34,7 +32,7 @@ func newTestUser(t *testing.T, pool *pgxpool.Pool) users.User {
 	return u
 }
 
-func newCredential(t *testing.T, pool *pgxpool.Pool, user users.User) Credential {
+func newCredential(t *testing.T, pool dbtest.DBPool, user users.User) Credential {
 	t.Helper()
 	ctx := context.Background()
 	expires := issuedAt.Add(EnrollmentTTL)
@@ -55,7 +53,7 @@ func newCredential(t *testing.T, pool *pgxpool.Pool, user users.User) Credential
 	return row
 }
 
-func confirm(t *testing.T, pool *pgxpool.Pool, row Credential) Credential {
+func confirm(t *testing.T, pool dbtest.DBPool, row Credential) Credential {
 	t.Helper()
 	confirmed, won, err := NewStore(pool).ConfirmCredential(context.Background(), pool, row.ID, issuedAt)
 	if err != nil {
