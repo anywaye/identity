@@ -15,7 +15,11 @@ metadata:
     app.kubernetes.io/managed-by: caf
   annotations:
     argocd.argoproj.io/hook: PreSync
-    argocd.argoproj.io/hook-delete-policy: HookSucceeded
+    # Delete any previous hook Job with this name before creating this one. A
+    # failed migrate Job is immutable: a retry's patch fails on its
+    # controller-uid selector and the normal writer path cannot delete it, so
+    # it would block every later sync. HookSucceeded still cleans up a success.
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
 spec:
   backoffLimit: 1
   template:
