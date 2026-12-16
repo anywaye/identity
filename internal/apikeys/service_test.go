@@ -68,7 +68,8 @@ func newServiceFixture(t *testing.T) *serviceFixture {
 	t.Helper()
 
 	ctx := context.Background()
-	pool, ownerPool := dbtest.SchemaWithOwner(t)
+	pool := dbtest.Schema(t)
+	_, ownerPool := dbtest.Package(t)
 	clk := clock.NewFake(testInstant)
 	tenancy := realTenancy(pool, clk)
 
@@ -93,7 +94,7 @@ func newServiceFixture(t *testing.T) *serviceFixture {
 	}
 	f.elsewhere = elsewhere.Account.ID
 
-	if err := dbtest.BeginAccountSession(ctx, f.pool, f.account.String()); err != nil {
+	if err := dbtest.BeginAccount(ctx, f.pool, f.account.String()); err != nil {
 		t.Fatalf("beginning account %s: %v", f.account, err)
 	}
 	if _, err := accounts.NewStore(f.pool).AddMember(ctx, f.pool, accounts.Membership{
@@ -162,10 +163,16 @@ func (f *serviceFixture) outboxRows(t *testing.T) []outbox.Envelope {
 
 func (f *serviceFixture) breakTheOutbox(t *testing.T) {
 	t.Helper()
+	// Revoke the app role's INSERT instead of adding a table constraint: a
+	// catalog privilege change does not block on the test's transaction, and
+	// it is restored at cleanup so no later test on this package DB sees it.
 	if _, err := f.ownerPool.Exec(context.Background(),
-		`ALTER TABLE outbox_events ADD CONSTRAINT reject_everything CHECK (false) NOT VALID`); err != nil {
+		`REVOKE INSERT ON outbox_events FROM identity_app`); err != nil {
 		t.Fatalf("disabling the outbox: %v", err)
 	}
+	t.Cleanup(func() {
+		_, _ = f.ownerPool.Exec(context.Background(), `GRANT SELECT, INSERT, UPDATE, DELETE ON outbox_events TO identity_app`)
+	})
 }
 
 func TestMintReturnsTheSecretExactlyOnce(t *testing.T) {
@@ -483,7 +490,7 @@ func TestOneLiveNamePerAccount(t *testing.T) {
 		t.Errorf("a second live token of the same name = %v, want ErrNameTaken", err)
 	}
 
-	if err := dbtest.BeginAccountSession(ctx, f.pool, f.elsewhere.String()); err != nil {
+	if err := dbtest.BeginAccount(ctx, f.pool, f.elsewhere.String()); err != nil {
 		t.Fatalf("beginning account %s: %v", f.elsewhere, err)
 	}
 	if _, err := f.svc.Mint(ctx, MintInput{
@@ -492,7 +499,7 @@ func TestOneLiveNamePerAccount(t *testing.T) {
 		t.Fatalf("a different account could not use the same name: %v", err)
 	}
 
-	if err := dbtest.BeginAccountSession(ctx, f.pool, f.account.String()); err != nil {
+	if err := dbtest.BeginAccount(ctx, f.pool, f.account.String()); err != nil {
 		t.Fatalf("restoring account %s: %v", f.account, err)
 	}
 	if _, err := f.svc.Revoke(ctx, RevokeInput{
@@ -596,9 +603,18 @@ func TestRevokeAnnouncesTheEvent(t *testing.T) {
 	if len(events) != 2 {
 		t.Fatalf("mint then revoke produced %d events, want 2", len(events))
 	}
-	revoked := events[1]
+	// created_at comes from a fake clock, so two events share the same
+	// timestamp and their row order is not a protocol fact. Find the
+	// revocation by its type rather than assuming it is second.
+	var revoked outbox.Envelope
+	for _, e := range events {
+		if e.Type == outbox.EventAPIKeyRevoked {
+			revoked = e
+			break
+		}
+	}
 	if revoked.Type != outbox.EventAPIKeyRevoked {
-		t.Errorf("the second event is %q, want %q", revoked.Type, outbox.EventAPIKeyRevoked)
+		t.Errorf("the events carry no %q: %+v", outbox.EventAPIKeyRevoked, events)
 	}
 	if revoked.Subject != issued.Key.ID.String() {
 		t.Errorf("subject = %q, want %q", revoked.Subject, issued.Key.ID)
