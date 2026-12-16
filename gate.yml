@@ -94,10 +94,12 @@
 #   per-test rollback. Measured on this machine: DB tier at -p 1 795s, -p 2
 #   453s, -p 4 373s and 359s (two runs), all exit 0. internal/apikeys has since
 #   been converted too, and internal/oidc and internal/httpapi now use a
-#   per-request transaction on the package clone. Nine cross-connection tests
-#   keep SchemaWithOwner, which is now ONE CREATE DATABASE ... TEMPLATE clone
-#   from identity_template rather than a 63-DDL LIKE schema. The LIKE clone
-#   path and SchemaLegacy are gone from internal/platform/dbtest. Migration
+#   per-request transaction on the package clone. admin and apikeys' owner
+#   cross-connection tests now use the package app pool with scoped, cleaned
+#   up failure injection (unique trigger / privilege REVOKE). Seven remaining
+#   cross-connection tests keep SchemaWithOwner, which is ONE CREATE DATABASE
+#   ... TEMPLATE clone from identity_template rather than a 63-DDL LIKE
+#   schema. The LIKE clone path and SchemaLegacy are gone. Migration
 #   00044 grants identity_app the oidc_refresh_tokens/applications DML that
 #   00035/00036 omitted.
 #
