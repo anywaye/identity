@@ -148,6 +148,7 @@
 #   db-tier: github.com/anywaye/identity/internal/outbox
 #   db-tier: github.com/anywaye/identity/internal/recovery
 #   db-tier: github.com/anywaye/identity/internal/sessions
+#   db-tier: github.com/anywaye/identity/internal/tenancy
 #   db-tier: github.com/anywaye/identity/internal/useraudit
 #   db-tier: github.com/anywaye/identity/internal/users
 #
