@@ -127,6 +127,14 @@ func tokenRequestContext(next http.HandlerFunc) http.HandlerFunc {
 				ctx = oidc.WithTokenTTL(ctx, seconds)
 			}
 		}
+		if reason := values.Get("reason"); reason != "" {
+			ctx = oidc.WithTokenReason(ctx, reason)
+		}
+		// trace_id is the end-to-end correlation id and travels in X-Trace-Id,
+		// not under a second name in the form body.
+		if traceID := r.Header.Get("X-Trace-Id"); traceID != "" {
+			ctx = oidc.WithTokenTraceID(ctx, traceID)
+		}
 		if _, secret, ok := r.BasicAuth(); ok && secret != "" {
 			ctx = oidc.WithTokenDigest(ctx, oidc.SecretDigest(secret))
 		}

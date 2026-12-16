@@ -10,6 +10,8 @@ const (
 	EventServicePrincipalCreated = "identity.service_principal.created"
 	EventServicePrincipalRevoked = "identity.service_principal.revoked"
 	EventServicePrincipalRotated = "identity.service_principal.rotated"
+
+	EventServicePrincipalTokenMinted = "identity.service_principal.token_minted"
 )
 
 // NewServicePrincipalCreated announces a new non-human identity. The secret is
@@ -55,5 +57,34 @@ func NewServicePrincipalRotated(now time.Time, rowID, accountID id.UUID, clientI
 		ClientID:  clientID,
 		AccountID: accountID.String(),
 		RotatedBy: rotatedBy.String(),
+	})
+}
+
+// NewServicePrincipalTokenMinted is the audit record for a machine grant.
+//
+// Its subject is the principal's own row id — the actor that may be revoked —
+// and the payload carries the account, the exact scope and audience granted,
+// and the reason and trace_id the caller supplied. No credential or digest is
+// here: an event reaches every subscriber, and a bearer value does not belong
+// in a log.
+func NewServicePrincipalTokenMinted(
+	now time.Time, rowID, accountID id.UUID, clientID, scope, audience, reason, traceID string,
+) (Envelope, error) {
+	return newSubjectEvent(now, EventServicePrincipalTokenMinted, rowID.String(), struct {
+		ClientID  string `json:"client_id"`
+		AccountID string `json:"account_id"`
+		ActorID   string `json:"actor_id"`
+		Scope     string `json:"scope"`
+		Audience  string `json:"audience"`
+		Reason    string `json:"reason,omitempty"`
+		TraceID   string `json:"trace_id,omitempty"`
+	}{
+		ClientID:  clientID,
+		AccountID: accountID.String(),
+		ActorID:   rowID.String(),
+		Scope:     scope,
+		Audience:  audience,
+		Reason:    reason,
+		TraceID:   traceID,
 	})
 }

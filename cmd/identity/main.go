@@ -782,8 +782,8 @@ func buildOIDC(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, event
 	}
 
 	store := oidc.NewStore(pool)
-	storage := oidc.NewStorage(store, oidc.NewProfileReader(), oauth.NewStore(pool),
-		key, clock.System{}, db.Direct{Pool: pool}, oidc.PathLogin)
+	storage := oidc.NewStorageWithEvents(store, oidc.NewProfileReader(), oauth.NewStore(pool),
+		key, clock.System{}, db.Direct{Pool: pool}, oidc.PathLogin, events)
 
 	provider, err := oidc.NewProvider(oidc.Config{
 		Issuer:        cfg.OIDCIssuer,

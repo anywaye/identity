@@ -22,6 +22,11 @@ const AudienceBoax = "boax"
 // token additionally carries the sandbox id it was minted for.
 const AudienceBoaxSession = "boax-session"
 
+// AudienceHarness is the resource a diagnostics service principal authenticates
+// to. It is the audience downstream investigation tooling verifies, with the
+// account bound into the token by account_id.
+const AudienceHarness = "harness"
+
 const (
 	servicePrincipalDefaultTTL = 90 * 24 * time.Hour
 	servicePrincipalMinTTL     = time.Hour
@@ -89,16 +94,23 @@ func (s *ServicePrincipalService) Create(ctx context.Context, in CreateServicePr
 		return CreatedServicePrincipal{}, fieldErr("scopes", CodeRequired)
 	}
 	for _, scope := range scopes {
-		if scope != ScopeTunnelsWrite {
+		if scope != ScopeTunnelsWrite && scope != ScopeDiagnosticsRead {
 			return CreatedServicePrincipal{}, fieldErr("scopes", CodeUnsupported)
 		}
+	}
+	// A diagnostics credential is read-only, so a principal holding the write
+	// scope as well would mint a token whose scope string advertises a write
+	// beside the read. Refuse the combination here rather than rely on a
+	// downstream verifier to notice the read-only scope was not the whole story.
+	if slices.Contains(scopes, ScopeDiagnosticsRead) && slices.Contains(scopes, ScopeTunnelsWrite) {
+		return CreatedServicePrincipal{}, fieldErr("scopes", CodeUnsupported)
 	}
 	audiences := slices.Clone(in.Audiences)
 	if len(audiences) == 0 {
 		return CreatedServicePrincipal{}, fieldErr("audiences", CodeRequired)
 	}
 	for _, audience := range audiences {
-		if audience != AudienceBoax && audience != AudienceBoaxSession {
+		if audience != AudienceBoax && audience != AudienceBoaxSession && audience != AudienceHarness {
 			return CreatedServicePrincipal{}, fieldErr("audiences", CodeUnsupported)
 		}
 	}

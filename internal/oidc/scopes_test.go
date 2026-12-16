@@ -8,7 +8,7 @@ import (
 func TestSupportedScopesAreExactlyTheDeclaredSet(t *testing.T) {
 	t.Parallel()
 
-	want := []string{"openid", "email", "profile", "accounts", "publish", "tunnels:write"}
+	want := []string{"openid", "email", "profile", "accounts", "publish", "tunnels:write", "diagnostics:read"}
 
 	if !slices.Equal(SupportedScopes, want) {
 		t.Fatalf("SupportedScopes = %v, want %v", SupportedScopes, want)

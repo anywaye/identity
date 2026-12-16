@@ -12,6 +12,7 @@ import (
 	"github.com/zitadel/oidc/v3/pkg/op"
 
 	"github.com/anywaye/identity/internal/oauth"
+	"github.com/anywaye/identity/internal/outbox"
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
@@ -29,6 +30,10 @@ type Storage struct {
 	clk       clock.Clock
 	read      db.QuerierSource
 	loginBase string
+	// events is the audit appender for machine grants. It is nil only for a
+	// caller that cannot write to the outbox (a claim-only test), and that
+	// caller cannot mint a diagnostics token in production.
+	events EventAppender
 }
 
 // GitHubIDReader answers "which GitHub account has this user linked", for the
@@ -73,7 +78,15 @@ var (
 // a package-level global for the reason `profiles` is: a test drives it with a
 // fake, and a global would make two tests in one package share a claim set.
 func NewStorage(store *Store, profiles ProfileReader, githubIDs GitHubIDReader, key *SigningKey, clk clock.Clock, read db.QuerierSource, loginBase string) *Storage {
-	return &Storage{store: store, profiles: profiles, githubIDs: githubIDs, key: key, clk: clk, read: read, loginBase: loginBase}
+	return NewStorageWithEvents(store, profiles, githubIDs, key, clk, read, loginBase, nil)
+}
+
+// NewStorageWithEvents is the production constructor: the outbox appender is
+// what makes a machine mint auditable. It is a separate constructor so a caller
+// with no database (the claim and discovery tests) can keep using NewStorage
+// without a fake appender.
+func NewStorageWithEvents(store *Store, profiles ProfileReader, githubIDs GitHubIDReader, key *SigningKey, clk clock.Clock, read db.QuerierSource, loginBase string, events EventAppender) *Storage {
+	return &Storage{store: store, profiles: profiles, githubIDs: githubIDs, key: key, clk: clk, read: read, loginBase: loginBase, events: events}
 }
 
 // GetClientByClientID returns a registration, or an error the library turns into
@@ -462,7 +475,20 @@ func (s *Storage) CreateAccessToken(ctx context.Context, request op.TokenRequest
 		if ttl <= 0 {
 			ttl = AccessTokenTTL
 		}
-		return id.MustNew().String(), s.clk.Now().Add(ttl), nil
+		now := s.clk.Now()
+		if s.events != nil {
+			event, err := outbox.NewServicePrincipalTokenMinted(
+				now, machine.principal.ID, machine.principal.AccountID, machine.principal.ClientID,
+				spaceDelimited(machine.scopes), machine.audience, machine.reason, machine.traceID,
+			)
+			if err != nil {
+				return "", time.Time{}, fmt.Errorf("building the machine token audit event: %w", err)
+			}
+			if err := s.events.Append(ctx, s.read.Queryer(), event); err != nil {
+				return "", time.Time{}, fmt.Errorf("auditing the machine token mint: %w", err)
+			}
+		}
+		return id.MustNew().String(), now.Add(ttl), nil
 	}
 	subject, err := subjectOf(request)
 	if err != nil {

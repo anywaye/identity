@@ -56,6 +56,64 @@ func TokenTTL(ctx context.Context) int {
 	return seconds
 }
 
+// reasonContextKey carries the operator's reason for a grant. zitadel's
+// ClientCredentialsRequest has no such field, and the context the library hands
+// to both grant methods is the only place a caller can attach one without
+// inventing a parallel credential path.
+type reasonContextKey struct{}
+
+func WithTokenReason(ctx context.Context, reason string) context.Context {
+	return context.WithValue(ctx, reasonContextKey{}, reason)
+}
+
+func TokenReason(ctx context.Context) string {
+	reason, _ := ctx.Value(reasonContextKey{}).(string)
+	return reason
+}
+
+// traceIDContextKey carries the end-to-end correlation id: what the fleet calls
+// trace_id in problem documents and reads from X-Trace-Id on the wire. It is
+// deliberately not called request_id — that name is taken by an existing
+// per-service field and reusing it would corrupt the join this value exists for.
+type traceIDContextKey struct{}
+
+func WithTokenTraceID(ctx context.Context, traceID string) context.Context {
+	return context.WithValue(ctx, traceIDContextKey{}, traceID)
+}
+
+func TokenTraceID(ctx context.Context) string {
+	traceID, _ := ctx.Value(traceIDContextKey{}).(string)
+	return traceID
+}
+
+const (
+	maxTokenReasonLength  = 256
+	maxTokenTraceIDLength = 128
+)
+
+// validateTokenMetadata bounds the two fields that travel from a request into
+// a signed token and an audit event. Both are caller-supplied text, both reach
+// logs, so an unbounded value is a log-injection and storage-amplification
+// vector rather than a convenience.
+func validateTokenMetadata(reason, traceID string) error {
+	if len(reason) > maxTokenReasonLength || hasControlRunes(reason) {
+		return oidc.ErrInvalidRequest().WithDescription("reason is too long or contains control characters")
+	}
+	if len(traceID) > maxTokenTraceIDLength || hasControlRunes(traceID) {
+		return oidc.ErrInvalidRequest().WithDescription("trace_id is too long or contains control characters")
+	}
+	return nil
+}
+
+func hasControlRunes(s string) bool {
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return true
+		}
+	}
+	return false
+}
+
 // sandboxIDPattern is the same bounded, printable shape the rest of the fleet
 // signs into a token: it reaches logs and a verifier parses it on every request.
 var sandboxIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
@@ -69,6 +127,8 @@ type servicePrincipalRequest struct {
 	scopes    []string
 	sandboxID string
 	ttl       time.Duration
+	reason    string
+	traceID   string
 }
 
 func (r servicePrincipalRequest) GetSubject() string    { return r.principal.ID.String() }
@@ -182,7 +242,14 @@ func (s *Storage) ClientCredentialsTokenRequest(ctx context.Context, clientID st
 	if ttl > time.Hour {
 		ttl = time.Hour
 	}
-	return servicePrincipalRequest{principal: principal, audience: audience, scopes: granted, sandboxID: sandboxID, ttl: ttl}, nil
+	reason, traceID := TokenReason(ctx), TokenTraceID(ctx)
+	if err := validateTokenMetadata(reason, traceID); err != nil {
+		return nil, err
+	}
+	return servicePrincipalRequest{
+		principal: principal, audience: audience, scopes: granted,
+		sandboxID: sandboxID, ttl: ttl, reason: reason, traceID: traceID,
+	}, nil
 }
 
 // GetPrivateClaimsFromRequest adds machine claims without disturbing human
@@ -197,6 +264,12 @@ func (s *Storage) GetPrivateClaimsFromRequest(ctx context.Context, request op.To
 		}
 		if machine.sandboxID != "" {
 			claims["sandbox_id"] = machine.sandboxID
+		}
+		if machine.reason != "" {
+			claims["reason"] = machine.reason
+		}
+		if machine.traceID != "" {
+			claims["trace_id"] = machine.traceID
 		}
 		return claims, nil
 	}
