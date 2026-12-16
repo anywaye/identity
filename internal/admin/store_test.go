@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
@@ -425,33 +426,53 @@ func TestTheServiceIsUsableOverARealPool(t *testing.T) {
 }
 
 func TestAFailedAuditWriteRollsBackARealMutation(t *testing.T) {
-	pool, owner := dbtest.SchemaWithOwner(t)
+	app, owner := dbtest.Package(t)
 	ctx := t.Context()
 
+	// Owner DDL first, with a unique name and a cleanup: no test transaction
+	// is open yet, so the DDL cannot block on one, and the object cannot
+	// leak into the next test on this package database.
+	suffix := strings.ToLower(hex.EncodeToString([]byte(t.Name()))[:8])
+	fn := "audit_injected_" + suffix
+	trigger := "audit_injected_insert_" + suffix
 	if _, err := owner.Exec(ctx, `
-		CREATE FUNCTION account_audit_log_injected_failure() RETURNS trigger AS $$
+		CREATE FUNCTION `+fn+`() RETURNS trigger AS $$
 		BEGIN
 			RAISE EXCEPTION 'injected audit write failure';
 		END;
 		$$ LANGUAGE plpgsql`); err != nil {
 		t.Fatalf("installing the failing trigger function: %v", err)
 	}
+	t.Cleanup(func() {
+		_, _ = owner.Exec(context.Background(), `DROP TRIGGER IF EXISTS `+trigger+` ON account_audit_log`)
+		_, _ = owner.Exec(context.Background(), `DROP FUNCTION IF EXISTS `+fn+`()`)
+	})
 	if _, err := owner.Exec(ctx, `
-		CREATE TRIGGER account_audit_log_injected_insert_failure
+		CREATE TRIGGER `+trigger+`
 		BEFORE INSERT ON account_audit_log
-		FOR EACH ROW EXECUTE FUNCTION account_audit_log_injected_failure()`); err != nil {
+		FOR EACH ROW EXECUTE FUNCTION `+fn+`()`); err != nil {
 		t.Fatalf("installing the failing trigger: %v", err)
 	}
 
-	account, invitation := seedPendingInvitation(t, pool)
+	// Fixture setup commits before the DDL above would be a problem, and
+	// again before the service call so that no long transaction is held.
+	var account, invitation id.UUID
+	setup, finishSetup := dbtest.BeginRequest(app, 10*time.Second)
+	account, invitation = seedPendingInvitation(t, setup)
+	finishSetup(true)
 
+	svcPool, finishSvc := dbtest.BeginRequest(app, 10*time.Second)
+	defer finishSvc(false)
 	svc := NewService(
-		db.TxRunner{Pool: pool},
-		NewStore(pool),
+		db.TxRunner{Pool: svcPool},
+		NewStore(svcPool),
 		countingRevoker{},
-		db.Direct{Pool: pool},
+		db.Direct{Pool: svcPool},
 		clock.System{},
 	)
+	if err := dbtest.BeginAccount(ctx, svcPool, account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", account, err)
+	}
 
 	_, err := svc.RevokeInvitation(ctx, RevokeInvitationInput{
 		AccountID:    account,
@@ -466,8 +487,13 @@ func TestAFailedAuditWriteRollsBackARealMutation(t *testing.T) {
 		t.Errorf("error = %v, want the injected failure to reach the caller", err)
 	}
 
+	read, finishRead := dbtest.BeginRequest(app, 10*time.Second)
+	defer finishRead(false)
+	if err := dbtest.BeginAccount(ctx, read, account.String()); err != nil {
+		t.Fatalf("beginning account %s: %v", account, err)
+	}
 	var revokedAt *time.Time
-	if err := pool.QueryRow(ctx,
+	if err := read.QueryRow(ctx,
 		`SELECT revoked_at FROM account_invitations WHERE id = $1`, invitation).
 		Scan(&revokedAt); err != nil {
 		t.Fatalf("reading the invitation: %v", err)
@@ -478,7 +504,7 @@ func TestAFailedAuditWriteRollsBackARealMutation(t *testing.T) {
 	}
 
 	var records int
-	if err := pool.QueryRow(ctx,
+	if err := read.QueryRow(ctx,
 		`SELECT count(*) FROM account_audit_log WHERE account_id = $1`, account).
 		Scan(&records); err != nil {
 		t.Fatalf("counting audit records: %v", err)
@@ -575,7 +601,7 @@ func seedPendingInvitation(t *testing.T, pool db.Pool) (id.UUID, id.UUID) {
 		 VALUES ($1, $2, 'digest', now(), now())`, userID, "rollback-"+userID.String()[:8]+"@example.com"); err != nil {
 		t.Fatalf("seeding a user: %v", err)
 	}
-	if err := dbtest.BeginAccountSession(ctx, pool, accountID.String()); err != nil {
+	if err := dbtest.BeginAccount(ctx, pool, accountID.String()); err != nil {
 		t.Fatalf("beginning account %s: %v", accountID, err)
 	}
 	if _, err := pool.Exec(ctx, `
