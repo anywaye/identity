@@ -36,6 +36,46 @@ func NewState(provider string) (string, error) {
 	return provider + StateSeparator + base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
+// NewStateWithBase mints a state whose value also carries the redirect origin
+// the browser chose at the start of the flow.
+//
+// The base is APPENDED to the same 32 random bytes NewState uses, and the whole
+// payload is base64url-encoded, so the separator rule in splitState is
+// untouched and VerifyState keeps comparing the exact string it issued. The
+// random prefix keeps the whole value unguessable; the callback still checks
+// the recovered base against the allow-list, because a state is sent through a
+// browser and is not a bearer of authority on its own.
+func NewStateWithBase(provider, base string) (string, error) {
+	if provider == "" {
+		return "", fmt.Errorf("oauth state needs a provider, got %q", provider)
+	}
+
+	payload := make([]byte, stateBytes, stateBytes+len(base))
+	if _, err := io.ReadFull(rand.Reader, payload); err != nil {
+		return "", fmt.Errorf("reading random bytes for an oauth state: %w", err)
+	}
+	payload = append(payload, base...)
+
+	return provider + StateSeparator + base64.RawURLEncoding.EncodeToString(payload), nil
+}
+
+// BaseFromState reads back the redirect origin carried by NewStateWithBase.
+//
+// A state minted before this option existed has no suffix, and a malformed one
+// has no meaning: both answer false so the caller falls back to the configured
+// base or refuses, rather than treating attacker-controlled bytes as an origin.
+func BaseFromState(value string) (string, bool) {
+	_, token, ok := splitState(value)
+	if !ok {
+		return "", false
+	}
+	decoded, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil || len(decoded) <= stateBytes {
+		return "", false
+	}
+	return string(decoded[stateBytes:]), true
+}
+
 // VerifyState reports whether presented is the state this service put in the
 // cookie for provider.
 //

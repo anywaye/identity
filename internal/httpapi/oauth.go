@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -35,6 +36,7 @@ const (
 type Social interface {
 	Lookup(provider string) (oauth.Provider, error)
 	RedirectBase() string
+	AllowedRedirectBases() []string
 	Callback(ctx context.Context, in auth.SocialCallbackInput) (auth.LoginResult, error)
 }
 
@@ -74,7 +76,25 @@ func (o options) handleSocialStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state, err := oauth.NewState(provider.Name)
+	base := o.social.RedirectBase()
+	var state string
+	if requested, present := r.URL.Query()["redirect_base"]; present {
+		if len(requested) != 1 {
+			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
+				"redirect_base must name exactly one origin")
+			return
+		}
+		chosen, ok := resolveRedirectBase(requested[0], o.social.AllowedRedirectBases())
+		if !ok {
+			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
+				"redirect_base is not an origin this service may redirect to")
+			return
+		}
+		base = chosen
+		state, err = oauth.NewStateWithBase(provider.Name, base)
+	} else {
+		state, err = oauth.NewState(provider.Name)
+	}
 	if err != nil {
 		unexpected(w, r, o.logger, err)
 		return
@@ -82,7 +102,24 @@ func (o options) handleSocialStart(w http.ResponseWriter, r *http.Request) {
 
 	o.setOAuthStateCookie(w, state, o.linkingAs(r))
 
-	o.oauthRedirect(w, provider.AuthCodeURL(state, provider.RedirectURI(o.social.RedirectBase())))
+	o.oauthRedirect(w, provider.AuthCodeURL(state, provider.RedirectURI(base)))
+}
+
+// resolveRedirectBase matches a request's candidate against the configured
+// allow-list exactly. A single trailing slash is normalised away; any path,
+// query or other decoration is left to fail the comparison rather than being
+// stripped into a match, because the provider compares the whole URI.
+func resolveRedirectBase(candidate string, allowed []string) (string, bool) {
+	normalized := strings.TrimSuffix(candidate, "/")
+	if normalized == "" || strings.HasSuffix(normalized, "/") {
+		return "", false
+	}
+	for _, base := range allowed {
+		if normalized == base {
+			return base, true
+		}
+	}
+	return "", false
 }
 
 func (o options) linkingAs(r *http.Request) bool {
@@ -106,11 +143,24 @@ func (o options) handleSocialCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !oauth.VerifyState(provider.Name, readCookie(r, OAuthStateCookieName), r.URL.Query().Get("state")) {
+	sealedState := readCookie(r, OAuthStateCookieName)
+	if !oauth.VerifyState(provider.Name, sealedState, r.URL.Query().Get("state")) {
 		o.clearOAuthStateCookies(w)
 		problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
 			"this social sign-in did not start in this browser, so it cannot be finished here")
 		return
+	}
+
+	base := ""
+	if carried, ok := oauth.BaseFromState(sealedState); ok {
+		chosen, allowed := resolveRedirectBase(carried, o.social.AllowedRedirectBases())
+		if !allowed {
+			o.clearOAuthStateCookies(w)
+			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
+				"the origin this sign-in started on is no longer allowed")
+			return
+		}
+		base = chosen
 	}
 	o.clearOAuthStateCookies(w)
 
@@ -126,11 +176,12 @@ func (o options) handleSocialCallback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result, err := o.social.Callback(r.Context(), auth.SocialCallbackInput{
-		Provider:  provider.Name,
-		Code:      r.URL.Query().Get("code"),
-		LinkTo:    owner,
-		UserAgent: r.UserAgent(),
-		IP:        remoteIP(r),
+		Provider:     provider.Name,
+		Code:         r.URL.Query().Get("code"),
+		RedirectBase: base,
+		LinkTo:       owner,
+		UserAgent:    r.UserAgent(),
+		IP:           remoteIP(r),
 	})
 	if err != nil {
 		o.writeSocialError(w, r, err)

@@ -68,6 +68,12 @@ func (s *socialWiring) Lookup(provider string) (oauth.Provider, error) {
 // delivered wherever they asked.
 func (s *socialWiring) RedirectBase() string { return s.registry.RedirectBase() }
 
+// AllowedRedirectBases is the configured allow-list, not a request's Host or
+// a value read off the callback query. The start route checks the parameter
+// against it before minting a state, and the callback checks the state's copy
+// again before it reaches the exchange.
+func (s *socialWiring) AllowedRedirectBases() []string { return s.registry.AllowedRedirectBases() }
+
 // Callback finishes the round trip.
 //
 // The delegation is the point: the use case is where the account-takeover

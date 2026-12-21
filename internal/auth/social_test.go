@@ -54,7 +54,8 @@ func (r *fakeSocialRegistry) Lookup(name string) (oauth.Provider, error) {
 func (r *fakeSocialRegistry) RedirectBase() string { return r.base }
 
 type fakeExchanger struct {
-	calls []string
+	calls         []string
+	exchangeBases []string
 
 	exchangeErr error
 	identityErr error
@@ -63,8 +64,9 @@ type fakeExchanger struct {
 	identity oauth.Identity
 }
 
-func (c *fakeExchanger) Exchange(_ context.Context, _ oauth.Provider, _ string) (oauth.Tokens, error) {
+func (c *fakeExchanger) Exchange(_ context.Context, _ oauth.Provider, _ string, redirectBase string) (oauth.Tokens, error) {
 	c.calls = append(c.calls, "exchange")
+	c.exchangeBases = append(c.exchangeBases, redirectBase)
 	if c.exchangeErr != nil {
 		return oauth.Tokens{}, c.exchangeErr
 	}
@@ -221,6 +223,53 @@ func (f *socialFixture) callback(provider, code, uid, email string) (LoginResult
 		UserAgent: "test-agent",
 		IP:        socialIP(),
 	})
+}
+
+func TestTheCallbackPassesTheSelectedBaseToTheTokenExchange(t *testing.T) {
+	t.Parallel()
+
+	f := newSocialFixture(t, oauth.ProviderGoogle)
+	f.client.tokens = oauth.Tokens{AccessToken: "access-token"}
+	f.client.identity = oauth.Identity{ProviderUID: "provider-uid", Email: "person@example.test"}
+	_, err := f.svc.Callback(context.Background(), SocialCallbackInput{
+		Provider:     oauth.ProviderGoogle,
+		Code:         "the-code",
+		RedirectBase: "https://kawibot.com",
+		UserAgent:    "test-agent",
+		IP:           socialIP(),
+	})
+	if err != nil {
+		t.Fatalf("Callback: %v", err)
+	}
+
+	if len(f.client.exchangeBases) != 1 || f.client.exchangeBases[0] != "https://kawibot.com" {
+		t.Fatalf("the exchanger received bases %v, want exactly [https://kawibot.com]. The "+
+			"authorize step and the exchange must use the same origin or the provider refuses "+
+			"the code on a byte-exact redirect_uri comparison.", f.client.exchangeBases)
+	}
+}
+
+func TestTheCallbackWithoutASelectedBaseKeepsTheConfiguredExchange(t *testing.T) {
+	t.Parallel()
+
+	f := newSocialFixture(t, oauth.ProviderGoogle)
+	f.client.tokens = oauth.Tokens{AccessToken: "access-token"}
+	f.client.identity = oauth.Identity{ProviderUID: "provider-uid", Email: "person@example.test"}
+	_, err := f.svc.Callback(context.Background(), SocialCallbackInput{
+		Provider:  oauth.ProviderGoogle,
+		Code:      "the-code",
+		UserAgent: "test-agent",
+		IP:        socialIP(),
+	})
+	if err != nil {
+		t.Fatalf("Callback: %v", err)
+	}
+
+	if len(f.client.exchangeBases) != 1 || f.client.exchangeBases[0] != "" {
+		t.Fatalf("the exchanger received bases %v, want exactly [\"\"]. An empty override is "+
+			"the signal to use the configured base, which is what a flow started before this "+
+			"option existed carries.", f.client.exchangeBases)
+	}
 }
 
 func (f *socialFixture) signInWith(provider, code string, tokens oauth.Tokens, identity oauth.Identity) (LoginResult, error) {

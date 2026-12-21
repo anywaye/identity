@@ -137,6 +137,64 @@ func TestNewStateTakesNoArgumentsBeyondTheProvider(t *testing.T) {
 	}
 }
 
+func TestTheStateCarriesTheChosenRedirectBase(t *testing.T) {
+	t.Parallel()
+
+	sealed, err := NewStateWithBase("google", "https://kawibot.com")
+	if err != nil {
+		t.Fatalf("NewStateWithBase: %v", err)
+	}
+	if !VerifyState("google", sealed, sealed) {
+		t.Fatalf("VerifyState rejected the pair it issued: %q", sealed)
+	}
+
+	base, ok := BaseFromState(sealed)
+	if !ok || base != "https://kawibot.com" {
+		t.Errorf("BaseFromState(%q) = %q, %v, want %q, true. The callback reads its redirect "+
+			"base out of the cookie, never out of the query string.", sealed, base, ok, "https://kawibot.com")
+	}
+
+	for _, other := range []string{"https://kawibot.com/", "https://evil.com", "https://kawibot.com/x"} {
+		forged, err := NewStateWithBase("google", other)
+		if err != nil {
+			t.Fatalf("NewStateWithBase(%q): %v", other, err)
+		}
+		if VerifyState("google", sealed, forged) {
+			t.Errorf("VerifyState accepted a state whose base was changed from %q to %q", "https://kawibot.com", other)
+		}
+		if VerifyState("google", forged, sealed) {
+			t.Errorf("VerifyState accepted the original state against a cookie whose base was %q", other)
+		}
+	}
+}
+
+func TestBaseFromStateRefusesEverythingItDidNotMint(t *testing.T) {
+	t.Parallel()
+
+	bare, err := NewState("google")
+	if err != nil {
+		t.Fatalf("NewState: %v", err)
+	}
+
+	for name, value := range map[string]string{
+		"a state minted before bases were carried": bare,
+		"nothing":                       "",
+		"a provider prefix":             "google.",
+		"no separator":                  "no-separator-here",
+		"a state with two separators":   "google.x.y",
+		"a token that is not base64url": "google.not!base64",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			if base, ok := BaseFromState(value); ok || base != "" {
+				t.Errorf("BaseFromState(%q) = %q, %v, want empty and false. A value the service "+
+					"did not mint as a base-bearing state must not become a redirect_uri.", value, base, ok)
+			}
+		})
+	}
+}
+
 func TestProviderAuthCodeURLCarriesTheRequiredParameters(t *testing.T) {
 	t.Parallel()
 

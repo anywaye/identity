@@ -20,7 +20,7 @@ func (w wiringRegistry) RedirectBase() string                       { return w.r
 
 type wiringExchanger struct{}
 
-func (wiringExchanger) Exchange(context.Context, oauth.Provider, string) (oauth.Tokens, error) {
+func (wiringExchanger) Exchange(context.Context, oauth.Provider, string, string) (oauth.Tokens, error) {
 	return oauth.Tokens{}, oauth.ErrCodeRefused
 }
 func (wiringExchanger) Identity(context.Context, oauth.Provider, oauth.Tokens) (oauth.Identity, error) {
