@@ -40,6 +40,13 @@ const (
 
 	TypeEmailChangeNew = "email_change_new"
 
+	// TypeReceipt and TypePaymentFailed are billing mail courier declares in its
+	// NotificationType enum. Identity does not send either — `courierTypeFor` has no
+	// subject that maps to them — so they are declarations here only, keeping this
+	// client's vocabulary in step with courier's so the drift check stays honest.
+	TypeReceipt       = "receipt"
+	TypePaymentFailed = "payment_failed"
+
 	// TypeSocialLink is the email proof that a provider identity is being connected
 	// to an account that already exists. courier's notifier names the provider in
 	// both bodies and carries the confirmation link; it never asks for a password.
@@ -480,7 +487,8 @@ func validate(req MessageRequest) error {
 func IsType(t string) bool {
 	switch t {
 	case TypeWelcome, TypePasswordReset, TypeTeamInvitation,
-		TypeAccountSecurity, TypeEmailChangeCurrent, TypeEmailChangeNew, TypeSocialLink:
+		TypeAccountSecurity, TypeEmailChangeCurrent, TypeEmailChangeNew,
+		TypeReceipt, TypePaymentFailed, TypeSocialLink:
 		return true
 	default:
 		return false

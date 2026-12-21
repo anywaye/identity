@@ -6,6 +6,16 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed (courier vocabulary re-sync)
+
+- `courier.ref` is pinned to `6ff0cf4b…`, which adds NotificationTypes `receipt` and
+  `payment_failed` alongside `social_link`. `TypeReceipt` and `TypePaymentFailed` join
+  `internal/courier`'s closed vocabulary and `IsType`, so
+  `TestCouriersTypesAgreeWithCouriersDocument` holds against the new pin in both
+  directions. This is a declaration sync only: identity sends neither type, no
+  `courierTypeFor` subject, recovery purpose or link template is added, and no
+  chart/deploy config changes. Existing mail flows are untouched.
+
 ### Added (email-proof social account linking)
 
 - A signed-out social callback that finds an existing address with no connected
