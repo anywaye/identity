@@ -17,6 +17,17 @@ const StateSeparator = "."
 
 const stateBytes = 32
 
+// stateProjectMarker is the first payload byte after the random prefix of a
+// state minted by NewStateWithProject. A base-only state has no marker: its
+// suffix is a validated origin, which always begins with "http". So the marker
+// cannot collide with a base this service would ever issue, and a project state
+// can never be read back as a base-only one.
+const stateProjectMarker byte = 0x02
+
+// maxStateProjectBytes is what the one-byte project length in the payload can
+// express. Configuration validates the key further; this is the encoding limit.
+const maxStateProjectBytes = 255
+
 // NewState returns a CSRF state value bound to provider.
 //
 // It takes no clock and no store, deliberately: the expiry is the cookie's
@@ -73,7 +84,75 @@ func BaseFromState(value string) (string, bool) {
 	if err != nil || len(decoded) <= stateBytes {
 		return "", false
 	}
+	if decoded[stateBytes] == stateProjectMarker {
+		return "", false
+	}
 	return string(decoded[stateBytes:]), true
+}
+
+// NewStateWithProject mints a state that carries a project key and, optionally,
+// a redirect origin in the SAME sealed value. The base is empty when the start
+// request named a project but no redirect_base: the project is still checked at
+// the callback, but there is no chosen origin to re-validate.
+//
+// The payload is the same 32 random bytes as the other mints, followed by a
+// marker, a one-byte project length, the project and the base. VerifyState
+// keeps comparing the whole encoded token byte-for-byte, so changing either
+// field leaves a state the service did not issue.
+func NewStateWithProject(provider, project, base string) (string, error) {
+	if provider == "" {
+		return "", fmt.Errorf("oauth state needs a provider, got %q", provider)
+	}
+	if project == "" {
+		return "", fmt.Errorf("oauth state needs a project, got %q", project)
+	}
+	if len(project) > maxStateProjectBytes {
+		return "", fmt.Errorf("oauth state project is %d bytes, want at most %d", len(project), maxStateProjectBytes)
+	}
+
+	payload := make([]byte, stateBytes, stateBytes+2+len(project)+len(base))
+	if _, err := io.ReadFull(rand.Reader, payload); err != nil {
+		return "", fmt.Errorf("reading random bytes for an oauth state: %w", err)
+	}
+	payload = append(payload, stateProjectMarker, byte(len(project)))
+	payload = append(payload, project...)
+	payload = append(payload, base...)
+
+	return provider + StateSeparator + base64.RawURLEncoding.EncodeToString(payload), nil
+}
+
+// ProjectBaseFromState reads the project and the redirect origin carried by a
+// sealed state.
+//
+// Three older shapes stay readable so the no-project path is unchanged: a bare
+// NewState has neither, and a NewStateWithBase has a base and no project. A
+// malformed project-bearing payload returns ok=false rather than guesses at a
+// length: the callback refuses it instead of quietly falling back to the global
+// allow-list, which would be a different origin from the one the browser was
+// sent to.
+func ProjectBaseFromState(value string) (project, base string, ok bool) {
+	_, token, ok := splitState(value)
+	if !ok {
+		return "", "", false
+	}
+	decoded, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil {
+		return "", "", false
+	}
+	if len(decoded) <= stateBytes {
+		return "", "", true
+	}
+	if decoded[stateBytes] != stateProjectMarker {
+		return "", string(decoded[stateBytes:]), true
+	}
+	if len(decoded) < stateBytes+3 {
+		return "", "", false
+	}
+	length := int(decoded[stateBytes+1])
+	if length == 0 || len(decoded) < stateBytes+2+length {
+		return "", "", false
+	}
+	return string(decoded[stateBytes+2 : stateBytes+2+length]), string(decoded[stateBytes+2+length:]), true
 }
 
 // VerifyState reports whether presented is the state this service put in the
