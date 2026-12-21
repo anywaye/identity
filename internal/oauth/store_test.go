@@ -347,3 +347,128 @@ func TestStoreCreateEnforcesTheProviderUIDLength(t *testing.T) {
 		}
 	}
 }
+
+func TestStoreListForUserReturnsOnlyThatUsersLinks(t *testing.T) {
+	pool := dbtest.Schema(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+
+	first := newAccountUser(t, pool)
+	second := newAccountUser(t, pool)
+	third := newAccountUser(t, pool)
+
+	mine, err := store.Create(ctx, pool, NewAccount{
+		UserID: first, Provider: ProviderGoogle, ProviderUID: "mine-google",
+		AccessTokenCiphertext: "v1.abcdef",
+	})
+	if err != nil {
+		t.Fatalf("Create the first link: %v", err)
+	}
+	if _, err := store.Create(ctx, pool, NewAccount{
+		UserID: first, Provider: ProviderGitHub, ProviderUID: "mine-github",
+		AccessTokenCiphertext: "v1.abcdef",
+	}); err != nil {
+		t.Fatalf("Create the second link: %v", err)
+	}
+	if _, err := store.Create(ctx, pool, NewAccount{
+		UserID: second, Provider: ProviderGoogle, ProviderUID: "theirs-google",
+		AccessTokenCiphertext: "v1.abcdef",
+	}); err != nil {
+		t.Fatalf("Create somebody else's link: %v", err)
+	}
+
+	got, err := store.ListForUser(ctx, first)
+	if err != nil {
+		t.Fatalf("ListForUser: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("ListForUser returned %d rows, want 2 of mine", len(got))
+	}
+	for _, row := range got {
+		if row.UserID != first {
+			t.Errorf("ListForUser returned a row owned by %s, want only %s", row.UserID, first)
+		}
+		if row.ID.IsZero() || row.Provider == "" || row.CreatedAt.IsZero() {
+			t.Errorf("ListForUser returned an incomplete projection: %+v", row)
+		}
+		if row.ID == mine.ID && row.Provider != ProviderGoogle {
+			t.Errorf("ListForUser mislabelled the google link: %+v", row)
+		}
+	}
+
+	empty, err := store.ListForUser(ctx, third)
+	if err != nil {
+		t.Fatalf("ListForUser for a user with no links: %v", err)
+	}
+	if empty == nil {
+		t.Error("ListForUser returned nil for a user with no links, want a non-nil empty slice so a " +
+			"handler can render [] rather than null")
+	}
+	if len(empty) != 0 {
+		t.Errorf("ListForUser returned %d rows for a user with no links", len(empty))
+	}
+}
+
+func TestStoreDeleteForUserIsScopedByIdAndOwnerInOneStatement(t *testing.T) {
+	pool := dbtest.Schema(t)
+	store := NewStore(pool)
+	ctx := context.Background()
+
+	owner := newAccountUser(t, pool)
+	stranger := newAccountUser(t, pool)
+
+	mine, err := store.Create(ctx, pool, NewAccount{
+		UserID: owner, Provider: ProviderGoogle, ProviderUID: "mine-google",
+		AccessTokenCiphertext: "v1.abcdef",
+	})
+	if err != nil {
+		t.Fatalf("Create the owner's link: %v", err)
+	}
+	theirs, err := store.Create(ctx, pool, NewAccount{
+		UserID: stranger, Provider: ProviderGitHub, ProviderUID: "theirs-github",
+		AccessTokenCiphertext: "v1.abcdef",
+	})
+	if err != nil {
+		t.Fatalf("Create the stranger's link: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		id      id.UUID
+		userID  id.UUID
+		wantErr error
+	}{
+		{"the wrong owner", mine.ID, stranger, ErrNotFound},
+		{"somebody else's row by this owner", theirs.ID, owner, ErrNotFound},
+		{"an id nobody owns", id.MustNew(), owner, ErrNotFound},
+	} {
+		if err := store.DeleteForUser(ctx, tc.id, tc.userID); !errors.Is(err, tc.wantErr) {
+			t.Errorf("DeleteForUser (%s) = %v, want errors.Is(_, %v)", tc.name, err, tc.wantErr)
+		}
+	}
+
+	for _, probe := range []struct {
+		label    string
+		provider string
+		uid      string
+		wantErr  error
+	}{
+		{"the owner's row survived the wrong-owner attempts", ProviderGoogle, "mine-google", nil},
+		{"the stranger's row survived the wrong-owner attempt", ProviderGitHub, "theirs-github", nil},
+	} {
+		_, err := store.ByProviderUID(ctx, pool, probe.provider, probe.uid)
+		if probe.wantErr == nil && err != nil {
+			t.Errorf("%s: ByProviderUID = %v, want the row still present", probe.label, err)
+		}
+	}
+
+	if err := store.DeleteForUser(ctx, mine.ID, owner); err != nil {
+		t.Fatalf("DeleteForUser with both keys correct: %v", err)
+	}
+	if _, err := store.ByProviderUID(ctx, pool, ProviderGoogle, "mine-google"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("the owner's row survived a correctly scoped delete: %v", err)
+	}
+	if _, err := store.ByProviderUID(ctx, pool, ProviderGitHub, "theirs-github"); err != nil {
+		t.Errorf("deleting the owner's row also deleted the stranger's: %v", err)
+	}
+}

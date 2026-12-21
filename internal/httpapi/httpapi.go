@@ -45,6 +45,7 @@ type options struct {
 	recovery          Recovery
 	signup            Signup
 	social            Social
+	connectedAccounts ConnectedAccounts
 
 	agents       Agents
 	applications Applications

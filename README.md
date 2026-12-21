@@ -44,6 +44,8 @@ POST   /v1/email-verifications                    email verification
 POST   /v1/email-changes                          change address
 POST   /v1/auth/oauth/{provider}                  Google / GitHub sign-in
 GET    /v1/auth/oauth/{provider}/callback         provider callback
+GET    /v1/connected-accounts                      the caller's linked providers
+DELETE /v1/connected-accounts/{id}                 unlink one of them
 
 POST   /v1/accounts                               create an account (tenant)
 GET    /v1/accounts                               list them
@@ -512,6 +514,8 @@ service quietly listening on the wrong port.
 | `DELETE /v1/sessions/:sessionId` | `204` | Revoke **one** of the caller's own sessions. `404` for all four ways of not owning it — never existed, somebody else's, already revoked, and the nil uuid — with **one fixed sentence**, because a 403 against a 404 would let any signed-in caller probe whether a session id is live in this deployment at all. A malformed id is a `404` and not a `422` for the same reason. **Revoking the session you are using is allowed** and signs you out; the `204` sets no cookie, so use `DELETE /v1/session` to also clear the browser's. **Session only:** a scoped api key is `403`. |
 | `GET /v1/auth/oauth/:provider` | `302` | **Start a social sign-in.** Redirects the browser to the provider with a fresh `state` and sets `__Host-oauth-state`. **No credential, and none can be presented** — a browser holds nothing here but the cookie this route just set. `404` for a provider this deployment has no credentials for *and* for a name that does not exist, because telling them apart enumerates the configuration. A session cookie is read only to record an **intention**: if one resolves, the callback will *link* rather than sign in. Absent entirely when no provider is configured. |
 | `GET /v1/auth/oauth/:provider/callback` | `200 {token, expires_at}` | **Finish it.** **No credential here either** — the state cookie is the whole of what authenticates the round trip, and it is compared *before* the code is spent. Three shapes: `200 {token,…}` a sign-in; `202 {mfa_required,…}` an account with a second factor, so no session is minted and you finish at `POST /v1/session/mfa`; `200 {linked_provider}` the link path, which mints **nothing**. `400` for a state mismatch, a declined consent or a refused code; `409` when the provider's address already belongs to an account here — **it refuses the sign-in rather than signing into that account**; `502` when the provider is unreachable. |
+| `GET /v1/connected-accounts` | `200 {"connected_accounts":[{id, provider, created_at}]}` | The signed-in user's linked providers, newest first, `[]` and never `null`. Entry is **only** those three fields: no token, digest, provider uid, email or user id. The caller is resolved from the session, never named by the request. `401` with no credential; a scoped api key is `403`. |
+| `DELETE /v1/connected-accounts/:id` | `204` | Unlink one of the caller's providers, scoped by id and user id in one statement. A row that is not the caller's, a malformed id and one that never existed are all one `404`, so an id cannot be used to ask whose link it is. `401` with no credential; a scoped api key is `403`. |
 | `GET /v1/me` | `200 {"id","email"}` | The authenticated user. `display_name` is present only when set; `theme` is present only when the user has chosen one — an absent `theme` means the system theme. `401` with no usable credential. |
 | `PATCH /v1/me` | `200 {"id","email","display_name"?,"theme"?}` | Set or clear the caller's display name and theme. `{display_name}` — trimmed, max 64 chars, empty string clears. `{theme}` — `light` or `dark`; an omitted field clears it back to the system theme, the same omission rule `display_name` has (the reference's `theme.blank?` is an absence, not a value, so the empty string is refused). `422 validation_failed` on an over-length name or a theme outside the closed set. `401` with no usable credential. |
 | `DELETE /v1/me` | `204` | Delete the caller's own account: the user row, their personal account, their memberships, and every credential they hold. `409` naming each account when the caller solely owns a team account — nothing is deleted. `401` with no usable credential. Session-only; no scope authorises it. |
@@ -2258,7 +2262,7 @@ database, not a table list, so it covers all seventeen of identity's tables:
 `users`, `sessions`, `recovery_tokens`, `api_keys`, the four `mfa_*` tables,
 the three `oidc_*` tables, `accounts`, `account_users`,
 `account_invitations`, `account_audit_log`, `outbox_events` and
-`connected_accounts` (defined, unwritten — see "Not built yet"). A table added by
+`connected_accounts` (listed and unlinked through `GET`/`DELETE /v1/connected-accounts`). A table added by
 a later migration is covered without touching this config, which is the reason
 there is no table list here to fall out of date.
 

@@ -231,6 +231,27 @@ func (e ConfirmedEnrollmentMethod) Valid() bool {
 	}
 }
 
+// Defines values for ConnectedAccountProvider.
+const (
+	ConnectedAccountProviderApple  ConnectedAccountProvider = "apple"
+	ConnectedAccountProviderGithub ConnectedAccountProvider = "github"
+	ConnectedAccountProviderGoogle ConnectedAccountProvider = "google"
+)
+
+// Valid indicates whether the value is a known member of the ConnectedAccountProvider enum.
+func (e ConnectedAccountProvider) Valid() bool {
+	switch e {
+	case ConnectedAccountProviderApple:
+		return true
+	case ConnectedAccountProviderGithub:
+		return true
+	case ConnectedAccountProviderGoogle:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	HealthStatusOk          HealthStatus = "ok"
@@ -1272,6 +1293,34 @@ type ConfirmedEnrollmentEnabled bool
 
 // ConfirmedEnrollmentMethod defines model for ConfirmedEnrollment.Method.
 type ConfirmedEnrollmentMethod string
+
+// ConnectedAccount One linked provider, and the whole of what the management surface reveals
+// about it. `additionalProperties: false` is load-bearing: a later edit that
+// tries to add `provider_uid`, `email`, `token` or a digest has to change this
+// schema and be reviewed, rather than silently widening a response that
+// holds another service's credentials.
+type ConnectedAccount struct {
+	// CreatedAt RFC3339 UTC, the database's clock at the moment the link was made.
+	CreatedAt time.Time `json:"created_at"`
+
+	// ID The row id, and the value to name in `DELETE /v1/connected-accounts/{id}`.
+	// It is an opaque identifier, not a credential.
+	ID openapi_types.UUID `json:"id"`
+
+	// Provider The provider this link was completed with.
+	Provider ConnectedAccountProvider `json:"provider"`
+}
+
+// ConnectedAccountProvider The provider this link was completed with.
+type ConnectedAccountProvider string
+
+// ConnectedAccountList The object returned by `GET /v1/connected-accounts`. Named rather than a
+// bare array so a count or a cursor can be added later without a breaking
+// change; empty is `[]` and never `null`.
+type ConnectedAccountList struct {
+	// ConnectedAccounts The caller's links, newest first (`created_at DESC, id DESC`).
+	ConnectedAccounts []ConnectedAccount `json:"connected_accounts"`
+}
 
 // CreateAccountRequest One field, and the field it does **not** have is the point: no `owner`, no
 // `user_id`, no `slug`, no `personal`. The owner is whoever is signed in and
@@ -4795,6 +4844,50 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/auth/oauth/{provider}/callback (the `CompleteSocialLogin` operationId).
 	CompleteSocialLogin(ctx context.Context, provider CompleteSocialLoginParamsProvider, params *CompleteSocialLoginParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListConnectedAccounts List the signed-in user's connected social accounts
+	//
+	// The provider links this user has completed, so a web app can show which
+	// accounts are connected and offer to unlink one. The response is
+	// `{"connected_accounts":[...]}` and it is `[]` and never `null` when the
+	// user has none.
+	//
+	// **Only the caller's links.** The user id comes from the session or bearer
+	// session credential that resolved this request, never from the path or the
+	// query. There is no way to name another user here.
+	//
+	// **This response carries no credential and no provider identity.** An entry
+	// is exactly `id`, `provider` and `created_at`: no token, no digest, no
+	// provider uid, no email and no user id. The provider uid is the key the
+	// service uses internally and is deliberately not handed back to a client.
+	//
+	// **Session only.** A scoped api key is refused with `403`, on the same terms
+	// as `GET /v1/sessions`: a machine credential acts on an account, and a
+	// person's social links are not an account-scoped resource.
+	//
+	// Corresponds with GET /v1/connected-accounts (the `ListConnectedAccounts` operationId).
+	ListConnectedAccounts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteConnectedAccount Unlink one of the signed-in user's social accounts
+	//
+	// Removes one provider link and leaves every other link and every account
+	// membership untouched. This is a link, not a sign-in: the user keeps their
+	// local credential and can complete the provider flow again to reconnect.
+	//
+	// **THE OWNERSHIP CHECK IS THE ONE STATEMENT.** The delete is
+	// `WHERE id = :id AND user_id = :caller`, so "is this mine" and "delete it"
+	// are not two questions with an interval between them. A row that belongs
+	// to somebody else is the same `404` as a row that never existed — a `403`
+	// here would let any signed-in caller ask whether a given link id exists
+	// anywhere in this deployment. A **malformed** id is also a `404`, not a
+	// `422`, for the same reason: the path names a row, and "not an id this
+	// service issued" must look like "not yours".
+	//
+	// **Session only.** A scoped api key is refused with `403` before the id is
+	// parsed.
+	//
+	// Corresponds with DELETE /v1/connected-accounts/{id} (the `DeleteConnectedAccount` operationId).
+	DeleteConnectedAccount(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RequestEmailChangeWithBody Start a move to a new address
 	//
@@ -9088,6 +9181,70 @@ func (c *Client) CompleteSocialLogin(ctx context.Context, provider CompleteSocia
 	return c.Client.Do(req)
 }
 
+// ListConnectedAccounts List the signed-in user's connected social accounts
+//
+// The provider links this user has completed, so a web app can show which
+// accounts are connected and offer to unlink one. The response is
+// `{"connected_accounts":[...]}` and it is `[]` and never `null` when the
+// user has none.
+//
+// **Only the caller's links.** The user id comes from the session or bearer
+// session credential that resolved this request, never from the path or the
+// query. There is no way to name another user here.
+//
+// **This response carries no credential and no provider identity.** An entry
+// is exactly `id`, `provider` and `created_at`: no token, no digest, no
+// provider uid, no email and no user id. The provider uid is the key the
+// service uses internally and is deliberately not handed back to a client.
+//
+// **Session only.** A scoped api key is refused with `403`, on the same terms
+// as `GET /v1/sessions`: a machine credential acts on an account, and a
+// person's social links are not an account-scoped resource.
+//
+// Corresponds with GET /v1/connected-accounts (the `ListConnectedAccounts` operationId).
+func (c *Client) ListConnectedAccounts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListConnectedAccountsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteConnectedAccount Unlink one of the signed-in user's social accounts
+//
+// Removes one provider link and leaves every other link and every account
+// membership untouched. This is a link, not a sign-in: the user keeps their
+// local credential and can complete the provider flow again to reconnect.
+//
+// **THE OWNERSHIP CHECK IS THE ONE STATEMENT.** The delete is
+// `WHERE id = :id AND user_id = :caller`, so "is this mine" and "delete it"
+// are not two questions with an interval between them. A row that belongs
+// to somebody else is the same `404` as a row that never existed — a `403`
+// here would let any signed-in caller ask whether a given link id exists
+// anywhere in this deployment. A **malformed** id is also a `404`, not a
+// `422`, for the same reason: the path names a row, and "not an id this
+// service issued" must look like "not yours".
+//
+// **Session only.** A scoped api key is refused with `403` before the id is
+// parsed.
+//
+// Corresponds with DELETE /v1/connected-accounts/{id} (the `DeleteConnectedAccount` operationId).
+func (c *Client) DeleteConnectedAccount(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteConnectedAccountRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // RequestEmailChangeWithBody Start a move to a new address
 //
 // Records the intent and mails a link to the address the account has **now**.
@@ -13330,6 +13487,67 @@ func NewCompleteSocialLoginRequest(server string, provider CompleteSocialLoginPa
 	return req, nil
 }
 
+// NewListConnectedAccountsRequest constructs an http.Request for the ListConnectedAccounts method
+func NewListConnectedAccountsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/connected-accounts")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteConnectedAccountRequest constructs an http.Request for the DeleteConnectedAccount method
+func NewDeleteConnectedAccountRequest(server string, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/connected-accounts/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewRequestEmailChangeRequest calls the generic RequestEmailChange builder with application/json body
 func NewRequestEmailChangeRequest(server string, body RequestEmailChangeJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -16562,6 +16780,54 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/auth/oauth/{provider}/callback (the `CompleteSocialLogin` operationId).
 	CompleteSocialLoginWithResponse(ctx context.Context, provider CompleteSocialLoginParamsProvider, params *CompleteSocialLoginParams, reqEditors ...RequestEditorFn) (*CompleteSocialLoginResponse, error)
+
+	// ListConnectedAccountsWithResponse List the signed-in user's connected social accounts
+	//
+	// The provider links this user has completed, so a web app can show which
+	// accounts are connected and offer to unlink one. The response is
+	// `{"connected_accounts":[...]}` and it is `[]` and never `null` when the
+	// user has none.
+	//
+	// **Only the caller's links.** The user id comes from the session or bearer
+	// session credential that resolved this request, never from the path or the
+	// query. There is no way to name another user here.
+	//
+	// **This response carries no credential and no provider identity.** An entry
+	// is exactly `id`, `provider` and `created_at`: no token, no digest, no
+	// provider uid, no email and no user id. The provider uid is the key the
+	// service uses internally and is deliberately not handed back to a client.
+	//
+	// **Session only.** A scoped api key is refused with `403`, on the same terms
+	// as `GET /v1/sessions`: a machine credential acts on an account, and a
+	// person's social links are not an account-scoped resource.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/connected-accounts (the `ListConnectedAccounts` operationId).
+	ListConnectedAccountsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListConnectedAccountsResponse, error)
+
+	// DeleteConnectedAccountWithResponse Unlink one of the signed-in user's social accounts
+	//
+	// Removes one provider link and leaves every other link and every account
+	// membership untouched. This is a link, not a sign-in: the user keeps their
+	// local credential and can complete the provider flow again to reconnect.
+	//
+	// **THE OWNERSHIP CHECK IS THE ONE STATEMENT.** The delete is
+	// `WHERE id = :id AND user_id = :caller`, so "is this mine" and "delete it"
+	// are not two questions with an interval between them. A row that belongs
+	// to somebody else is the same `404` as a row that never existed — a `403`
+	// here would let any signed-in caller ask whether a given link id exists
+	// anywhere in this deployment. A **malformed** id is also a `404`, not a
+	// `422`, for the same reason: the path names a row, and "not an id this
+	// service issued" must look like "not yours".
+	//
+	// **Session only.** A scoped api key is refused with `403` before the id is
+	// parsed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/connected-accounts/{id} (the `DeleteConnectedAccount` operationId).
+	DeleteConnectedAccountWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteConnectedAccountResponse, error)
 
 	// RequestEmailChangeWithBodyWithResponse Start a move to a new address
 	//
@@ -23175,6 +23441,193 @@ func (r CompleteSocialLoginResponse) ContentType() string {
 	return ""
 }
 
+// ListConnectedAccountsResponse200Headers the declared response headers of an HTTP 200 response for ListConnectedAccounts
+type ListConnectedAccountsResponse200Headers struct {
+	XTraceID string
+}
+
+// ListConnectedAccountsResponse401Headers the declared response headers of an HTTP 401 response for ListConnectedAccounts
+type ListConnectedAccountsResponse401Headers struct {
+	XTraceID string
+}
+
+// ListConnectedAccountsResponse403Headers the declared response headers of an HTTP 403 response for ListConnectedAccounts
+type ListConnectedAccountsResponse403Headers struct {
+	XTraceID string
+}
+
+// ListConnectedAccountsResponse500Headers the declared response headers of an HTTP 500 response for ListConnectedAccounts
+type ListConnectedAccountsResponse500Headers struct {
+	XTraceID string
+}
+
+type ListConnectedAccountsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ConnectedAccountList
+	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationProblemJSON401 *Problem
+	// ApplicationProblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationProblemJSON403 *Problem
+	// ApplicationProblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationProblemJSON500 *InternalError
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListConnectedAccountsResponse200Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *ListConnectedAccountsResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *ListConnectedAccountsResponse403Headers
+	// Headers500 the parsed response headers for an HTTP 500 response
+	Headers500 *ListConnectedAccountsResponse500Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListConnectedAccountsResponse) GetJSON200() *ConnectedAccountList {
+	return r.JSON200
+}
+
+// GetApplicationProblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListConnectedAccountsResponse) GetApplicationProblemJSON401() *Problem {
+	return r.ApplicationProblemJSON401
+}
+
+// GetApplicationProblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListConnectedAccountsResponse) GetApplicationProblemJSON403() *Problem {
+	return r.ApplicationProblemJSON403
+}
+
+// GetApplicationProblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ListConnectedAccountsResponse) GetApplicationProblemJSON500() *InternalError {
+	return r.ApplicationProblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r ListConnectedAccountsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListConnectedAccountsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListConnectedAccountsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListConnectedAccountsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeleteConnectedAccountResponse204Headers the declared response headers of an HTTP 204 response for DeleteConnectedAccount
+type DeleteConnectedAccountResponse204Headers struct {
+	XTraceID string
+}
+
+// DeleteConnectedAccountResponse401Headers the declared response headers of an HTTP 401 response for DeleteConnectedAccount
+type DeleteConnectedAccountResponse401Headers struct {
+	XTraceID string
+}
+
+// DeleteConnectedAccountResponse403Headers the declared response headers of an HTTP 403 response for DeleteConnectedAccount
+type DeleteConnectedAccountResponse403Headers struct {
+	XTraceID string
+}
+
+// DeleteConnectedAccountResponse404Headers the declared response headers of an HTTP 404 response for DeleteConnectedAccount
+type DeleteConnectedAccountResponse404Headers struct {
+	XTraceID string
+}
+
+// DeleteConnectedAccountResponse500Headers the declared response headers of an HTTP 500 response for DeleteConnectedAccount
+type DeleteConnectedAccountResponse500Headers struct {
+	XTraceID string
+}
+
+type DeleteConnectedAccountResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationProblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationProblemJSON401 *Problem
+	// ApplicationProblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationProblemJSON403 *Problem
+	// ApplicationProblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationProblemJSON404 *Problem
+	// ApplicationProblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationProblemJSON500 *InternalError
+	// Headers204 the parsed response headers for an HTTP 204 response
+	Headers204 *DeleteConnectedAccountResponse204Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *DeleteConnectedAccountResponse401Headers
+	// Headers403 the parsed response headers for an HTTP 403 response
+	Headers403 *DeleteConnectedAccountResponse403Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *DeleteConnectedAccountResponse404Headers
+	// Headers500 the parsed response headers for an HTTP 500 response
+	Headers500 *DeleteConnectedAccountResponse500Headers
+}
+
+// GetApplicationProblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DeleteConnectedAccountResponse) GetApplicationProblemJSON401() *Problem {
+	return r.ApplicationProblemJSON401
+}
+
+// GetApplicationProblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeleteConnectedAccountResponse) GetApplicationProblemJSON403() *Problem {
+	return r.ApplicationProblemJSON403
+}
+
+// GetApplicationProblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteConnectedAccountResponse) GetApplicationProblemJSON404() *Problem {
+	return r.ApplicationProblemJSON404
+}
+
+// GetApplicationProblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r DeleteConnectedAccountResponse) GetApplicationProblemJSON500() *InternalError {
+	return r.ApplicationProblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteConnectedAccountResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteConnectedAccountResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteConnectedAccountResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteConnectedAccountResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // RequestEmailChangeResponse201Headers the declared response headers of an HTTP 201 response for RequestEmailChange
 type RequestEmailChangeResponse201Headers struct {
 	XTraceID string
@@ -29356,6 +29809,66 @@ func (c *ClientWithResponses) CompleteSocialLoginWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseCompleteSocialLoginResponse(rsp)
+}
+
+// ListConnectedAccountsWithResponse List the signed-in user's connected social accounts
+//
+// The provider links this user has completed, so a web app can show which
+// accounts are connected and offer to unlink one. The response is
+// `{"connected_accounts":[...]}` and it is `[]` and never `null` when the
+// user has none.
+//
+// **Only the caller's links.** The user id comes from the session or bearer
+// session credential that resolved this request, never from the path or the
+// query. There is no way to name another user here.
+//
+// **This response carries no credential and no provider identity.** An entry
+// is exactly `id`, `provider` and `created_at`: no token, no digest, no
+// provider uid, no email and no user id. The provider uid is the key the
+// service uses internally and is deliberately not handed back to a client.
+//
+// **Session only.** A scoped api key is refused with `403`, on the same terms
+// as `GET /v1/sessions`: a machine credential acts on an account, and a
+// person's social links are not an account-scoped resource.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/connected-accounts (the `ListConnectedAccounts` operationId).
+func (c *ClientWithResponses) ListConnectedAccountsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListConnectedAccountsResponse, error) {
+	rsp, err := c.ListConnectedAccounts(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListConnectedAccountsResponse(rsp)
+}
+
+// DeleteConnectedAccountWithResponse Unlink one of the signed-in user's social accounts
+//
+// Removes one provider link and leaves every other link and every account
+// membership untouched. This is a link, not a sign-in: the user keeps their
+// local credential and can complete the provider flow again to reconnect.
+//
+// **THE OWNERSHIP CHECK IS THE ONE STATEMENT.** The delete is
+// `WHERE id = :id AND user_id = :caller`, so "is this mine" and "delete it"
+// are not two questions with an interval between them. A row that belongs
+// to somebody else is the same `404` as a row that never existed — a `403`
+// here would let any signed-in caller ask whether a given link id exists
+// anywhere in this deployment. A **malformed** id is also a `404`, not a
+// `422`, for the same reason: the path names a row, and "not an id this
+// service issued" must look like "not yours".
+//
+// **Session only.** A scoped api key is refused with `403` before the id is
+// parsed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/connected-accounts/{id} (the `DeleteConnectedAccount` operationId).
+func (c *ClientWithResponses) DeleteConnectedAccountWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteConnectedAccountResponse, error) {
+	rsp, err := c.DeleteConnectedAccount(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteConnectedAccountResponse(rsp)
 }
 
 // RequestEmailChangeWithBodyWithResponse Start a move to a new address
@@ -36492,6 +37005,199 @@ func ParseCompleteSocialLoginResponse(rsp *http.Response) (*CompleteSocialLoginR
 			headers.XTraceID = value
 		}
 		response.Headers502 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListConnectedAccountsResponse parses an HTTP response from a ListConnectedAccountsWithResponse call
+func ParseListConnectedAccountsResponse(rsp *http.Response) (*ListConnectedAccountsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListConnectedAccountsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ConnectedAccountList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON500 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListConnectedAccountsResponse200Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 401:
+		var headers ListConnectedAccountsResponse401Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 403:
+		var headers ListConnectedAccountsResponse403Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers403 = &headers
+	case rsp.StatusCode == 500:
+		var headers ListConnectedAccountsResponse500Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers500 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseDeleteConnectedAccountResponse parses an HTTP response from a DeleteConnectedAccountWithResponse call
+func ParseDeleteConnectedAccountResponse(rsp *http.Response) (*DeleteConnectedAccountResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteConnectedAccountResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON500 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		var headers DeleteConnectedAccountResponse204Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers204 = &headers
+	case rsp.StatusCode == 401:
+		var headers DeleteConnectedAccountResponse401Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers401 = &headers
+	case rsp.StatusCode == 403:
+		var headers DeleteConnectedAccountResponse403Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers403 = &headers
+	case rsp.StatusCode == 404:
+		var headers DeleteConnectedAccountResponse404Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 500:
+		var headers DeleteConnectedAccountResponse500Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers500 = &headers
 	}
 
 	return response, nil

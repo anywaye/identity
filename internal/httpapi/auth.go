@@ -147,6 +147,8 @@ func (o options) registerRoutes(r chiRouter) {
 
 	o.registerSocialRoutes(r)
 
+	o.registerConnectedAccountRoutes(r)
+
 	o.registerSessionLinkRoutes(r)
 
 	o.registerApplicationRoutes(r)

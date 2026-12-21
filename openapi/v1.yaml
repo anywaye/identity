@@ -156,7 +156,11 @@ info:
   # array. It is additive: no existing operation moved and no existing response
   # changed. Session-only, like the rest of the session surface: an api key is
   # refused with 403.
-  version: 1.19.0
+  # 1.20.0 adds the connected-account management surface: `GET /v1/connected-accounts`
+  # and `DELETE /v1/connected-accounts/{id}`. Both are session-only and additive;
+  # no existing operation or shape changed. The list deliberately exposes only id,
+  # provider and created_at — no token, digest, email or provider uid.
+  version: 1.20.0
   summary: Authentication, sessions, multi-factor authentication, account recovery, accounts, tenancy, scoped API tokens, the admin surface, the operator surface, the agent principal and OIDC registrations.
   description: |
     `identity` is the anywaye platform's security boundary: it is what every other
@@ -1691,6 +1695,142 @@ paths:
                     instance: /v1/sessions/3f2504e0-4f89-11d3-9a0c-0305e82c3301
                     code: not_found
                     trace_id: 0af7651916cd43dd8448eb211c80319c
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/connected-accounts:
+    get:
+      tags: [connected-accounts]
+      operationId: listConnectedAccounts
+      summary: List the signed-in user's connected social accounts
+      description: |
+        The provider links this user has completed, so a web app can show which
+        accounts are connected and offer to unlink one. The response is
+        `{"connected_accounts":[...]}` and it is `[]` and never `null` when the
+        user has none.
+
+        **Only the caller's links.** The user id comes from the session or bearer
+        session credential that resolved this request, never from the path or the
+        query. There is no way to name another user here.
+
+        **This response carries no credential and no provider identity.** An entry
+        is exactly `id`, `provider` and `created_at`: no token, no digest, no
+        provider uid, no email and no user id. The provider uid is the key the
+        service uses internally and is deliberately not handed back to a client.
+
+        **Session only.** A scoped api key is refused with `403`, on the same terms
+        as `GET /v1/sessions`: a machine credential acts on an account, and a
+        person's social links are not an account-scoped resource.
+      security:
+        - sessionCookie: []
+        - bearerToken: []
+      responses:
+        '200':
+          description: The caller's links, newest first. Empty is `{"connected_accounts":[]}`.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectedAccountList'
+              examples:
+                default:
+                  value:
+                    connected_accounts:
+                      - id: 3f2504e0-4f89-11d3-9a0c-0305e82c3301
+                        provider: google
+                        created_at: '2026-11-03T09:14:02Z'
+        '401':
+          description: No usable session credential. Refused before the store is read.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: A scoped api key was presented. This is a session surface.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /v1/connected-accounts/{id}:
+    delete:
+      tags: [connected-accounts]
+      operationId: deleteConnectedAccount
+      summary: Unlink one of the signed-in user's social accounts
+      description: |
+        Removes one provider link and leaves every other link and every account
+        membership untouched. This is a link, not a sign-in: the user keeps their
+        local credential and can complete the provider flow again to reconnect.
+
+        **THE OWNERSHIP CHECK IS THE ONE STATEMENT.** The delete is
+        `WHERE id = :id AND user_id = :caller`, so "is this mine" and "delete it"
+        are not two questions with an interval between them. A row that belongs
+        to somebody else is the same `404` as a row that never existed — a `403`
+        here would let any signed-in caller ask whether a given link id exists
+        anywhere in this deployment. A **malformed** id is also a `404`, not a
+        `422`, for the same reason: the path names a row, and "not an id this
+        service issued" must look like "not yours".
+
+        **Session only.** A scoped api key is refused with `403` before the id is
+        parsed.
+      security:
+        - sessionCookie: []
+        - bearerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: |
+            The `id` of a `GET /v1/connected-accounts` entry. A uuid this service
+            issued, and only for a link of the caller's — anything else is a `404`.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: The link was removed. No body and no cookie.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+        '401':
+          description: No usable session credential. Refused before the id is parsed.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: A scoped api key was presented. This is a session surface.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: |
+            No link of yours has that id. One answer for a link that never existed,
+            one belonging to somebody else, and an id this service did not issue.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -8381,6 +8521,47 @@ components:
           type: string
           format: date-time
           description: RFC3339 UTC. Judged against the service's clock, not the database's.
+
+    ConnectedAccountList:
+      type: object
+      description: |
+        The object returned by `GET /v1/connected-accounts`. Named rather than a
+        bare array so a count or a cursor can be added later without a breaking
+        change; empty is `[]` and never `null`.
+      additionalProperties: false
+      required: [connected_accounts]
+      properties:
+        connected_accounts:
+          type: array
+          description: The caller's links, newest first (`created_at DESC, id DESC`).
+          items:
+            $ref: '#/components/schemas/ConnectedAccount'
+
+    ConnectedAccount:
+      type: object
+      description: |
+        One linked provider, and the whole of what the management surface reveals
+        about it. `additionalProperties: false` is load-bearing: a later edit that
+        tries to add `provider_uid`, `email`, `token` or a digest has to change this
+        schema and be reviewed, rather than silently widening a response that
+        holds another service's credentials.
+      additionalProperties: false
+      required: [id, provider, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: |
+            The row id, and the value to name in `DELETE /v1/connected-accounts/{id}`.
+            It is an opaque identifier, not a credential.
+        provider:
+          type: string
+          enum: [google, github, apple]
+          description: The provider this link was completed with.
+        created_at:
+          type: string
+          format: date-time
+          description: RFC3339 UTC, the database's clock at the moment the link was made.
 
     SessionList:
       type: object

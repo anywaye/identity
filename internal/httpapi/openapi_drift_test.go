@@ -84,6 +84,7 @@ func servedRoutes(t *testing.T) map[operationKey]string {
 		admin:             newFakeAdmin(),
 		recovery:          newFakeRecovery(),
 		social:            newFakeSocial(),
+		connectedAccounts: newFakeConnectedAccounts(),
 		signup:            newFakeSignup(),
 		agents:            newFakeAgents(),
 		applications:      newFakeApplications(),
@@ -257,7 +258,7 @@ func TestTheDocumentIsOpenAPI31AndCarriesAVersion(t *testing.T) {
 			v1Document, doc.SpecVersion)
 	}
 
-	const want = "1.19.0"
+	const want = "1.20.0"
 	if doc.InfoVersion != want {
 		t.Errorf("%s declares info.version %q, not %q. core's sync rule is that the /v1 "+
 			"prefix says which contract and this says which build of it, and a non-breaking "+

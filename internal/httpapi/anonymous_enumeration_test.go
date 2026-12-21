@@ -52,6 +52,7 @@ var auditFamilyPrefixes = []string{
 	"/v1/operator",
 	"/v1/accounts/{accountID}/agents",
 	"/v1/agents",
+	"/v1/connected-accounts",
 }
 
 func anonymousFamilyAudit() []auditRoute {
@@ -400,6 +401,21 @@ func anonymousFamilyAudit() []auditRoute {
 			discloses: "nothing: 401 without the agent's own bearer credential, before the token " +
 				"id in the path is read. Rotating a revoked credential behind the gate is a 409, " +
 				"never a fresh credential for a spent one",
+		},
+		{
+			name: "list connected accounts", method: http.MethodGet,
+			pattern:   "/v1/connected-accounts",
+			anonymous: http.StatusUnauthorized,
+			discloses: "nothing: 401 without a session, so no user id, provider or link id arrives " +
+				"from a stranger. A scoped api key is 403 before any table is read",
+		},
+		{
+			name: "unlink a connected account", method: http.MethodDelete,
+			pattern:   "/v1/connected-accounts/{id}",
+			anonymous: http.StatusUnauthorized,
+			discloses: "nothing: 401 without a session, and the gate answers BEFORE the id in the " +
+				"path is parsed. Behind it, a row that is not the caller's is a 404 and never a " +
+				"403, so guessing an id cannot say whose link it is",
 		},
 	}
 }
@@ -896,6 +912,7 @@ func mountedFamilyRoutes() []string {
 		recovery:          newFakeRecovery(),
 		signup:            newFakeSignup(),
 		agents:            newFakeAgents(),
+		connectedAccounts: newFakeConnectedAccounts(),
 	}
 	o.registerRoutes(r)
 	o.registerSignupRoutes(r)

@@ -58,12 +58,9 @@ type StoredTokens struct {
 
 // Store is the connected_accounts table.
 //
-// UNWIRED. Every method here is tested against a real database and nothing calls
-// any of them, because the social-login surface is not mounted — see the package
-// doc in cipher.go. This is AGENTS.md's "tested but unwired" case, and the reason
-// it is kept rather than deleted is recorded there and in README.md's "Social
-// login is not built": the migration backing it is applied, an applied migration is
-// not edited, and this is the correct schema access for the packet that will use it.
+// The link/unlink methods serve the social-login round trip and the
+// /v1/connected-accounts management surface; the token methods are here because
+// one provider identity is one row, refreshed on each sign-in with that provider.
 type Store struct {
 	pool db.Pool
 }
@@ -197,6 +194,71 @@ func (s *Store) ByProviderUID(ctx context.Context, q db.Querier, provider, provi
 	}
 
 	return out, nil
+}
+
+// ConnectedAccount is the caller-facing projection of a connected_accounts row.
+//
+// It deliberately has no token, digest, email or provider_uid. The management
+// surface returns this type and nothing else, so a future handler cannot leak a
+// credential by adding a field to a response struct: there is no field to add.
+// UserID is here only so the store's own tests can prove the owner filter ran.
+type ConnectedAccount struct {
+	ID        id.UUID
+	UserID    id.UUID
+	Provider  string
+	CreatedAt time.Time
+}
+
+// ListForUser is the connected-account list a signed-in caller sees.
+//
+// The filter is the user resolved from the session, never a user id from the
+// request: no caller, authenticated or not, names whose links they may read.
+// The order is created_at DESC, id DESC so two links made in the same instant
+// still have a stable order.
+func (s *Store) ListForUser(ctx context.Context, userID id.UUID) ([]ConnectedAccount, error) {
+	const query = `
+		SELECT id, user_id, provider, created_at
+		FROM connected_accounts
+		WHERE user_id = $1
+		ORDER BY created_at DESC, id DESC`
+
+	rows, err := s.pool.Query(ctx, query, userID)
+	if err != nil {
+		return nil, fmt.Errorf("listing a user's connected accounts: %w", err)
+	}
+	defer rows.Close()
+
+	out := []ConnectedAccount{}
+	for rows.Next() {
+		var row ConnectedAccount
+		if err := rows.Scan(&row.ID, &row.UserID, &row.Provider, &row.CreatedAt); err != nil {
+			return nil, fmt.Errorf("scanning a connected account: %w", err)
+		}
+		out = append(out, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("reading connected accounts: %w", err)
+	}
+	return out, nil
+}
+
+// DeleteForUser unlinks a provider from one user.
+//
+// Both keys are in the one WHERE clause. "Is this mine" and "delete it" are not
+// two questions separated by an interval, and a row belonging to somebody else
+// is the same ErrNotFound as a row that never existed — no handler can turn the
+// answer into an ownership oracle.
+func (s *Store) DeleteForUser(ctx context.Context, accountID, userID id.UUID) error {
+	const query = `DELETE FROM connected_accounts WHERE id = $1 AND user_id = $2`
+
+	tag, err := s.pool.Exec(ctx, query, accountID, userID)
+	if err != nil {
+		return fmt.Errorf("unlinking a connected account: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // RefreshTokens writes a newly issued credential onto an existing link.

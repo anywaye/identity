@@ -27,6 +27,7 @@ func walkOptions() options {
 		admin:             newFakeAdmin(),
 		recovery:          newFakeRecovery(),
 		social:            newFakeSocial(),
+		connectedAccounts: newFakeConnectedAccounts(),
 		signup:            newFakeSignup(),
 		agents:            newFakeAgents(),
 		applications:      newFakeApplications(),
