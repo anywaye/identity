@@ -648,8 +648,8 @@ func buildSocial(
 		return nil, fmt.Errorf("building the OAuth token cipher: %w", err)
 	}
 
-	registry, err := oauth.NewRegistryWithAllowedBases(
-		cfg.OAuth.RedirectBaseURL, cfg.OAuth.AllowedRedirectBases, cfg.OAuth.Providers()...)
+	registry, err := oauth.NewRegistryWithProjectBases(
+		cfg.OAuth.RedirectBaseURL, cfg.OAuth.AllowedRedirectBases, cfg.OAuth.Projects, cfg.OAuth.Providers()...)
 	if err != nil {
 		return nil, fmt.Errorf("building the OAuth provider registry: %w", err)
 	}

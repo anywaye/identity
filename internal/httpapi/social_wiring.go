@@ -74,6 +74,13 @@ func (s *socialWiring) RedirectBase() string { return s.registry.RedirectBase() 
 // again before it reaches the exchange.
 func (s *socialWiring) AllowedRedirectBases() []string { return s.registry.AllowedRedirectBases() }
 
+// ProjectRedirectBases is the named project's origins rather than the global
+// list. The start route uses it to narrow redirect_base, and the callback uses
+// it again to re-check what the sealed state carried.
+func (s *socialWiring) ProjectRedirectBases(project string) ([]string, bool) {
+	return s.registry.ProjectRedirectBases(project)
+}
+
 // Callback finishes the round trip.
 //
 // The delegation is the point: the use case is where the account-takeover

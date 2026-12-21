@@ -8,8 +8,9 @@ import (
 )
 
 type fakeSocial struct {
-	base    string
-	allowed []string
+	base     string
+	allowed  []string
+	projects map[string][]string
 
 	requested     []string
 	callbackBases []string
@@ -42,6 +43,11 @@ func (f *fakeSocial) Lookup(provider string) (oauth.Provider, error) {
 func (f *fakeSocial) RedirectBase() string { return f.base }
 
 func (f *fakeSocial) AllowedRedirectBases() []string { return f.allowed }
+
+func (f *fakeSocial) ProjectRedirectBases(project string) ([]string, bool) {
+	bases, ok := f.projects[project]
+	return bases, ok
+}
 
 func (f *fakeSocial) Callback(_ context.Context, in auth.SocialCallbackInput) (auth.LoginResult, error) {
 	f.requested = append(f.requested, in.Provider)
