@@ -15,6 +15,7 @@ import (
 
 	"github.com/anywaye/identity/internal/accounts"
 	"github.com/anywaye/identity/internal/apikeys"
+	"github.com/anywaye/identity/internal/auth"
 	"github.com/anywaye/identity/internal/deletion"
 	"github.com/anywaye/identity/internal/outbox"
 	"github.com/anywaye/identity/internal/platform/clock"
@@ -53,6 +54,7 @@ var auditFamilyPrefixes = []string{
 	"/v1/accounts/{accountID}/agents",
 	"/v1/agents",
 	"/v1/connected-accounts",
+	"/v1/social-link",
 }
 
 func anonymousFamilyAudit() []auditRoute {
@@ -222,6 +224,16 @@ func anonymousFamilyAudit() []auditRoute {
 				"the person the operator acted about. Not answerable by guessing either — 256 bits " +
 				"of entropy and no space to enumerate. Held by " +
 				"TestTheRedemptionCannotBeToldApartFromALinkThatNeverExisted",
+		},
+		{
+			name: "confirm a social account link", method: http.MethodPost, pattern: "/v1/social-link/confirm",
+			identifier: "token", probe: `{"token":"a-token-that-is-not-one"}`,
+			anonymous: http.StatusNotFound,
+			discloses: "nothing about any account, and nothing about whether the proof exists. One " +
+				"404 with a fixed detail for an unknown, expired, spent or mismatched proof. The " +
+				"callback's 409 with code link_confirmation_sent is the only place a stranger " +
+				"learns that an address collided, and it names no address; this route answers a " +
+				"token holder, and a token is not an account identifier a stranger can guess",
 		},
 		{
 			name: "mint a session link", method: http.MethodPost, pattern: "/v1/session-links",
@@ -781,6 +793,7 @@ func newAuditFixture(t *testing.T, opts ...Option) *auditFixture {
 		WithAgents(newFakeAgents()),
 		WithIntrospection(keys),
 		WithSignup(acceptsEveryPair()),
+		WithSocial(&fakeSocial{callbackErr: auth.ErrSocialLinkTokenNotFound}),
 		WithLogger(slogLogger(&recordingHandler{})),
 	}
 	allOpts = append(allOpts, opts...)
@@ -913,6 +926,7 @@ func mountedFamilyRoutes() []string {
 		signup:            newFakeSignup(),
 		agents:            newFakeAgents(),
 		connectedAccounts: newFakeConnectedAccounts(),
+		social:            &fakeSocial{callbackErr: auth.ErrSocialLinkTokenNotFound},
 	}
 	o.registerRoutes(r)
 	o.registerSignupRoutes(r)

@@ -48,3 +48,7 @@ func (f *fakeSocial) Callback(_ context.Context, in auth.SocialCallbackInput) (a
 	f.callbackBases = append(f.callbackBases, in.RedirectBase)
 	return f.callbackResult, f.callbackErr
 }
+
+func (f *fakeSocial) ConfirmSocialLink(_ context.Context, _ auth.SocialLinkConfirmInput) (auth.LoginResult, error) {
+	return f.callbackResult, f.callbackErr
+}

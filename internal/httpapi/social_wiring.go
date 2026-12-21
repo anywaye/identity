@@ -84,3 +84,10 @@ func (s *socialWiring) AllowedRedirectBases() []string { return s.registry.Allow
 func (s *socialWiring) Callback(ctx context.Context, in auth.SocialCallbackInput) (auth.LoginResult, error) {
 	return s.service.Callback(ctx, in)
 }
+
+// ConfirmSocialLink delegates to the same use case the callback used. It adds
+// nothing: the emailed token is checked against the bound address and identity
+// in internal/auth, and the session shape is the ordinary one from startLogin.
+func (s *socialWiring) ConfirmSocialLink(ctx context.Context, in auth.SocialLinkConfirmInput) (auth.LoginResult, error) {
+	return s.service.ConfirmSocialLink(ctx, in)
+}

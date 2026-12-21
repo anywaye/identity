@@ -55,6 +55,7 @@ spec:
           clientSecretKey: client-secret
         env:
           OAUTH_ALLOWED_REDIRECT_BASES: "https://anywaye.com,https://www.anywaye.com,https://kawibot.com,https://www.kawibot.com"
+          SOCIAL_LINK_TEMPLATE: "https://anywaye.com/connect/{provider}?token={token}"
           AGENT_CLAIM_UI_URL: "https://anywaye.com"
           PORT: "8080"
           IDENTITY_ERROR_REPORTING_DSN: "http://c5342cbf-5a88-464e-9576-cc8b40d0730b@glitchtip.default.svc.cluster.local:8095/1"

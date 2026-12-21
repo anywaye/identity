@@ -35,6 +35,10 @@ const (
 	CodeAgentUnclaimed = "agent_unclaimed"
 
 	CodeServiceUnavailable = "service_unavailable"
+
+	// CodeLinkConfirmationSent is the callback's 409 when an email proof is on its
+	// way. code is the contract; the title is advisory.
+	CodeLinkConfirmationSent = "link_confirmation_sent"
 )
 
 var titles = map[string]string{
@@ -57,6 +61,7 @@ var titles = map[string]string{
 
 	CodeAccountOwnershipConflict: "Account ownership conflict",
 	CodeAgentUnclaimed:           "Agent unclaimed",
+	CodeLinkConfirmationSent:     "Link confirmation sent",
 }
 
 func titleFor(code string) string {

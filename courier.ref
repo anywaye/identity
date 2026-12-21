@@ -11,4 +11,4 @@
 # team_invitation, account_security, email_change_current, email_change_new),
 # and a bump that adds a type lands in the same commit as the `Type*` constant
 # it requires.
-5c29dfb2d5e32dd6e96db4000f25fb69adaf23fd
+6d7346de2043b771e37923fc7cad93621c7b7b26

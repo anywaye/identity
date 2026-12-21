@@ -39,6 +39,18 @@ type Token struct {
 	TargetConsumedAt *time.Time
 	CreatedAt        time.Time
 	ExpiresAt        time.Time
+
+	// The social_link binding. All five are present together or not at all — the
+	// database enforces that with recovery_tokens_social_link_is_bound — and they
+	// travel with the digest so redemption can prove WHICH address and WHICH
+	// provider identity the email approved. The two ciphertexts are sealed values,
+	// never the provider's raw tokens.
+	SocialEmail            string
+	Provider               string
+	ProviderUID            string
+	AccessTokenCiphertext  string
+	RefreshTokenCiphertext string
+	ProviderExpiresAt      *time.Time
 }
 
 // NewToken is the input to Store.Create.
@@ -53,6 +65,13 @@ type NewToken struct {
 	TargetEmail string
 	CreatedAt   time.Time
 	ExpiresAt   time.Time
+
+	SocialEmail            string
+	Provider               string
+	ProviderUID            string
+	AccessTokenCiphertext  string
+	RefreshTokenCiphertext string
+	ProviderExpiresAt      *time.Time
 }
 
 // Store is the recovery_tokens table.
@@ -69,17 +88,23 @@ type Store struct {
 func NewStore(pool db.Pool) *Store { return &Store{pool: pool} }
 
 const tokenColumns = `id, user_id, purpose, target_email, created_at, expires_at, ` +
-	`token_consumed_at, target_consumed_at, (target_token_digest IS NOT NULL)`
+	`token_consumed_at, target_consumed_at, (target_token_digest IS NOT NULL), ` +
+	`social_email, provider, provider_uid, access_token_ciphertext, ` +
+	`refresh_token_ciphertext, provider_expires_at`
 
 // Create inserts a token and returns the stored row.
 func (s *Store) Create(ctx context.Context, q db.Querier, n NewToken) (Token, error) {
 	const query = `
-		INSERT INTO recovery_tokens (user_id, purpose, token_digest, target_email, created_at, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO recovery_tokens (user_id, purpose, token_digest, target_email, created_at, expires_at,
+		                             social_email, provider, provider_uid, access_token_ciphertext,
+		                             refresh_token_ciphertext, provider_expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		RETURNING ` + tokenColumns
 
 	out, err := scanToken(q.QueryRow(ctx, query,
-		n.UserID, n.Purpose, n.Digest, nullString(n.TargetEmail), n.CreatedAt, n.ExpiresAt))
+		n.UserID, n.Purpose, n.Digest, nullString(n.TargetEmail), n.CreatedAt, n.ExpiresAt,
+		nullString(n.SocialEmail), nullString(n.Provider), nullString(n.ProviderUID),
+		nullString(n.AccessTokenCiphertext), nullString(n.RefreshTokenCiphertext), n.ProviderExpiresAt))
 	if err != nil {
 		return Token{}, fmt.Errorf("recovery: creating a %s token: %w", n.Purpose, err)
 	}
@@ -299,11 +324,17 @@ func nullString(s string) any {
 
 func scanToken(row pgx.Row) (Token, error) {
 	var (
-		t           Token
-		targetEmail *string
+		t                 Token
+		targetEmail       *string
+		socialEmail       *string
+		provider          *string
+		providerUID       *string
+		accessCiphertext  *string
+		refreshCiphertext *string
 	)
 	err := row.Scan(&t.ID, &t.UserID, &t.Purpose, &targetEmail, &t.CreatedAt, &t.ExpiresAt,
-		&t.TokenConsumedAt, &t.TargetConsumedAt, &t.TargetMinted)
+		&t.TokenConsumedAt, &t.TargetConsumedAt, &t.TargetMinted,
+		&socialEmail, &provider, &providerUID, &accessCiphertext, &refreshCiphertext, &t.ProviderExpiresAt)
 	if err != nil {
 		if errors.Is(err, errNoRows) {
 			return Token{}, errNoRows
@@ -312,6 +343,21 @@ func scanToken(row pgx.Row) (Token, error) {
 	}
 	if targetEmail != nil {
 		t.TargetEmail = *targetEmail
+	}
+	if socialEmail != nil {
+		t.SocialEmail = *socialEmail
+	}
+	if provider != nil {
+		t.Provider = *provider
+	}
+	if providerUID != nil {
+		t.ProviderUID = *providerUID
+	}
+	if accessCiphertext != nil {
+		t.AccessTokenCiphertext = *accessCiphertext
+	}
+	if refreshCiphertext != nil {
+		t.RefreshTokenCiphertext = *refreshCiphertext
 	}
 	return t, nil
 }

@@ -74,8 +74,10 @@ func TestADeploymentConfiguredBeforePerPurposeTemplatesStillBootsAndIsToldAboutI
 		"RECOVERY_LINK_TEMPLATE",
 		"PASSWORD_RESET_LINK_TEMPLATE",
 		"EMAIL_VERIFICATION_LINK_TEMPLATE",
+		"SOCIAL_LINK_TEMPLATE",
 		string(recovery.PurposePasswordReset),
 		string(recovery.PurposeVerifyEmail),
+		string(recovery.PurposeSocialLink),
 	} {
 		if !strings.Contains(written, want) {
 			t.Errorf("the shared-default warning does not mention %q:\n%s", want, written)
@@ -91,11 +93,13 @@ func TestADeploymentThatHasConfiguredEachPurposeIsNotWarned(t *testing.T) {
 	const reset = "https://app.example.com/reset?token={token}"
 	const verify = "https://app.example.com/verify-email?token={token}"
 	const change = "https://app.example.com/email-change?token={token}"
+	const social = "https://app.example.com/connect/{provider}?token={token}"
 
 	written := buildWithEnv(t, courierEnv(map[string]string{
 		"PASSWORD_RESET_LINK_TEMPLATE":     reset,
 		"EMAIL_VERIFICATION_LINK_TEMPLATE": verify,
 		"EMAIL_CHANGE_LINK_TEMPLATE":       change,
+		"SOCIAL_LINK_TEMPLATE":             social,
 	}))
 
 	if strings.Contains(written, "RECOVERY_LINK_TEMPLATE") {
@@ -106,13 +110,14 @@ func TestADeploymentThatHasConfiguredEachPurposeIsNotWarned(t *testing.T) {
 		"link_template.password_reset",
 		"link_template.verify_email",
 		"link_template.email_change",
+		"link_template.social_link",
 	} {
 		if !strings.Contains(written, want) {
 			t.Errorf("the startup log does not carry %q:\n%s", want, written)
 		}
 	}
 	if !strings.Contains(written, reset) || !strings.Contains(written, verify) ||
-		!strings.Contains(written, change) {
+		!strings.Contains(written, change) || !strings.Contains(written, social) {
 		t.Errorf("the startup log does not carry all three configured links:\n%s", written)
 	}
 }

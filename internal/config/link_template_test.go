@@ -36,6 +36,7 @@ func TestTheDefaultLinkTemplateIsTheDefaultForEveryPurpose(t *testing.T) {
 				recovery.PurposePasswordReset: resetLink,
 				recovery.PurposeVerifyEmail:   resetLink,
 				recovery.PurposeEmailChange:   resetLink,
+				recovery.PurposeSocialLink:    resetLink,
 			},
 		},
 		{
@@ -48,6 +49,7 @@ func TestTheDefaultLinkTemplateIsTheDefaultForEveryPurpose(t *testing.T) {
 				recovery.PurposePasswordReset: resetLink,
 				recovery.PurposeVerifyEmail:   verifyLink,
 				recovery.PurposeEmailChange:   resetLink,
+				recovery.PurposeSocialLink:    resetLink,
 			},
 		},
 		{
@@ -61,6 +63,7 @@ func TestTheDefaultLinkTemplateIsTheDefaultForEveryPurpose(t *testing.T) {
 				recovery.PurposePasswordReset: "https://app.example.com/forgot?token=" + recoveryTokenPlaceholder,
 				recovery.PurposeVerifyEmail:   verifyLink,
 				recovery.PurposeEmailChange:   resetLink,
+				recovery.PurposeSocialLink:    resetLink,
 			},
 		},
 		{
@@ -74,6 +77,7 @@ func TestTheDefaultLinkTemplateIsTheDefaultForEveryPurpose(t *testing.T) {
 				recovery.PurposePasswordReset: resetLink,
 				recovery.PurposeVerifyEmail:   verifyLink,
 				recovery.PurposeEmailChange:   changeLink,
+				recovery.PurposeSocialLink:    resetLink,
 			},
 		},
 		{
@@ -82,11 +86,13 @@ func TestTheDefaultLinkTemplateIsTheDefaultForEveryPurpose(t *testing.T) {
 				"PASSWORD_RESET_LINK_TEMPLATE":     resetLink,
 				"EMAIL_VERIFICATION_LINK_TEMPLATE": verifyLink,
 				"EMAIL_CHANGE_LINK_TEMPLATE":       changeLink,
+				"SOCIAL_LINK_TEMPLATE":             "https://app.example.com/connect?token=" + recoveryTokenPlaceholder,
 			},
 			want: map[recovery.Purpose]string{
 				recovery.PurposePasswordReset: resetLink,
 				recovery.PurposeVerifyEmail:   verifyLink,
 				recovery.PurposeEmailChange:   changeLink,
+				recovery.PurposeSocialLink:    "https://app.example.com/connect?token=" + recoveryTokenPlaceholder,
 			},
 		},
 	}
@@ -156,8 +162,18 @@ func TestAPurposeWithNeitherItsOwnVariableNorTheDefaultRefusesToBoot(t *testing.
 			env: map[string]string{
 				"PASSWORD_RESET_LINK_TEMPLATE": defaultTemplate,
 				"EMAIL_CHANGE_LINK_TEMPLATE":   defaultTemplate,
+				"SOCIAL_LINK_TEMPLATE":         defaultTemplate,
 			},
 			wantNamed: "EMAIL_VERIFICATION_LINK_TEMPLATE",
+		},
+		{
+			name: "every purpose but the social link configured",
+			env: map[string]string{
+				"PASSWORD_RESET_LINK_TEMPLATE":     defaultTemplate,
+				"EMAIL_VERIFICATION_LINK_TEMPLATE": defaultTemplate,
+				"EMAIL_CHANGE_LINK_TEMPLATE":       defaultTemplate,
+			},
+			wantNamed: "SOCIAL_LINK_TEMPLATE",
 		},
 		{
 			name:      "no link template at all, so no mail has anything to click",
@@ -240,6 +256,7 @@ func TestEveryLinkTemplateIsHeldToTheSameRefusalsAndNamesItsOwnVariable(t *testi
 		"PASSWORD_RESET_LINK_TEMPLATE",
 		"EMAIL_VERIFICATION_LINK_TEMPLATE",
 		"EMAIL_CHANGE_LINK_TEMPLATE",
+		"SOCIAL_LINK_TEMPLATE",
 	}
 
 	for _, variable := range variables {
@@ -310,6 +327,7 @@ func TestLinkTemplateVariableNamesEveryPurposeThatCanHaveALink(t *testing.T) {
 		recovery.PurposePasswordReset: "PASSWORD_RESET_LINK_TEMPLATE",
 		recovery.PurposeVerifyEmail:   "EMAIL_VERIFICATION_LINK_TEMPLATE",
 		recovery.PurposeEmailChange:   "EMAIL_CHANGE_LINK_TEMPLATE",
+		recovery.PurposeSocialLink:    "SOCIAL_LINK_TEMPLATE",
 	}
 
 	got := map[recovery.Purpose]string{}
@@ -317,6 +335,7 @@ func TestLinkTemplateVariableNamesEveryPurposeThatCanHaveALink(t *testing.T) {
 		recovery.PurposePasswordReset,
 		recovery.PurposeVerifyEmail,
 		recovery.PurposeEmailChange,
+		recovery.PurposeSocialLink,
 	} {
 		if variable, ok := LinkTemplateVariable(purpose); ok {
 			got[purpose] = variable

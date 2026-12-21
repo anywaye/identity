@@ -6252,6 +6252,104 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
 
+  /v1/social-link/confirm:
+    post:
+      tags: [sessions]
+      operationId: confirmSocialLink
+      summary: Confirm an emailed social account link and sign in
+      description: |
+        Spends the one-time proof sent by `POST /v1/auth/oauth/{provider}/callback`
+        when the provider reported an address that already belongs to an account
+        with no connected identity for that provider. Confirming is the second
+        fact the anti-takeover rule needs: the callback alone proves only what a
+        provider said, and the click on a link in the account owner's mailbox is
+        what proves the address is theirs.
+
+        **`security: []`.** The token is the credential. No password and no
+        browser session are required or consulted; a scoped api key is refused
+        with `403` because this is a person confirming their mail.
+
+        The token binds the **address, provider name and provider uid** from the
+        callback. This route takes none of them from the request, so a proof for
+        one mailbox or one provider identity cannot authorize another connection.
+        It is single-use: a conditional spend in the same transaction as the
+        connected-account insert makes two clicks produce exactly one link and
+        one session. An account with a second factor, a disabled account and an
+        unverified account where verification is required are refused **before**
+        the spend, so a refusal never burns the proof.
+
+        On success the response is **byte-for-byte the shape of `POST /v1/session`**
+        — the same `token` and `expires_at`, and the same `__Host-session` cookie.
+        The browser that clicked the email link is signed in as the account whose
+        address proved the connection, and the provider identity is now linked.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmSocialLinkRequest'
+            examples:
+              followingTheEmailLink:
+                summary: The token carried by the emailed confirmation link
+                value:
+                  token: Zq3vK7mXpR2tY8wB4cN6dF0gH1jK5lM9oP3qS7uV2wX4yZ8
+      responses:
+        '200':
+          description: |
+            The proof was spent, exactly one connected-account row was created,
+            and an ordinary session was minted. Same body and same cookie as a
+            successful password sign-in.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+            Set-Cookie:
+              description: |
+                The `__Host-session` cookie carrying the same value as `token`,
+                with `Path=/`, `Secure`, `HttpOnly` and `SameSite=Lax`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '403':
+          description: The credential presented is a scoped api key, not a person.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: |
+            One answer for a token that never existed, expired, was spent, was
+            minted for another flow, or no longer names the account's address or
+            an unlinked provider identity. It names none of those reasons.
+          headers:
+            X-Trace-Id:
+              $ref: '#/components/headers/TraceId'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://docs.anywaye.com/errors/not_found
+                title: Not found
+                status: 404
+                detail: no such confirmation link, or it has already been used
+                instance: /v1/social-link/confirm
+                code: not_found
+                trace_id: 0af7651916cd43dd8448eb211c80319c
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: This deployment cannot confirm an account link right now.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
   /v1/introspections:
     post:
       tags: [api-keys]
@@ -6617,10 +6715,14 @@ paths:
         '409':
           description: |
             The sign-in was **refused**, not completed. Either the provider identity
-            is already linked to a different user, or — the one that matters — the
-            address the provider reported already belongs to an account here. In
-            both cases nothing is minted and nobody is signed in, and the caller is
-            told to sign in with that account instead.
+            is already linked to a different user (`conflict`), or — the one that
+            matters — the address the provider reported already belongs to an
+            account here. Where this deployment can send mail, that address gets a
+            single-use confirmation link and the callback answers
+            `link_confirmation_sent`: nothing is linked and no session is minted
+            until the reader follows the link to `POST /v1/social-link/confirm`.
+            Where it cannot, the original `conflict` is kept and no proof is sent.
+            The `link_confirmation_sent` detail names no address.
           headers:
             X-Trace-Id:
               $ref: '#/components/headers/TraceId'
@@ -6639,6 +6741,17 @@ paths:
                       an account already exists for the email address that oauth account
                       reports, so this sign-in was refused rather than linked. Sign in with
                       that account instead
+                    trace_id: 3f1c9a2e-7b4d-4c8e-9a1b-2d5e6f708192
+                proofSent:
+                  summary: an address-proof link was sent; nothing is linked yet
+                  value:
+                    type: https://docs.anywaye.com/errors/link_confirmation_sent
+                    title: Link confirmation sent
+                    status: 409
+                    code: link_confirmation_sent
+                    detail: >-
+                      check your email for a link to confirm connecting that
+                      account. No account has been connected yet
                     trace_id: 3f1c9a2e-7b4d-4c8e-9a1b-2d5e6f708192
         '502':
           description: |
@@ -8199,6 +8312,23 @@ components:
             value is a `422` about the caller's own input rather than a `404` about a
             link, and a value longer than a token cannot be one — which is the whole
             of what there is to validate here.
+
+    ConfirmSocialLinkRequest:
+      type: object
+      description: |
+        The one-time proof from the social-link email, and **nothing else**. There
+        is no provider, no address and no password in this body: all three were
+        bound into the token when the callback sent the proof, so a caller cannot
+        redirect it to another identity by supplying one here. The token **is** the
+        credential on this public route.
+      required: [token]
+      additionalProperties: false
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 43
+          description: The plaintext carried by the emailed link.
 
     RevokeAPIKeyRequest:
       type: object

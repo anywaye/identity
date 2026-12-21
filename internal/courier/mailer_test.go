@@ -53,6 +53,15 @@ func changeNewMessage(token string) recovery.Message {
 	return message
 }
 
+func socialLinkMessage(token string) recovery.Message {
+	message := recoveryMessage(kindSocialLink, "kaka@example.com",
+		"Somebody is connecting a github account to the anywaye account registered to "+
+			"kaka@example.com.\n\nConfirm it with this code:\n\n    "+token+"\n")
+	message.UserID = testUserID
+	message.Provider = "github"
+	return message
+}
+
 var testUserID = id.MustNew()
 
 func resetBody(token, email string, expiry time.Time) string {
@@ -74,11 +83,12 @@ func TestEveryRecoverableMessageReachesCourier(t *testing.T) {
 	}
 	sort.Strings(deliverable)
 
-	if len(deliverable) != 4 {
-		t.Errorf("%d messages are deliverable, want 4: %v. identity's address "+
+	if len(deliverable) != 5 {
+		t.Errorf("%d messages are deliverable, want 5: %v. identity's address "+
 			"verification maps onto courier's `welcome`, its password reset onto "+
-			"courier's `password_reset`, and the two halves of an email change onto "+
-			"the two types courier built for them", len(deliverable), deliverable)
+			"courier's `password_reset`, the two halves of an email change onto the two "+
+			"types courier built for them, and its email proof onto `social_link`",
+			len(deliverable), deliverable)
 	}
 	if len(knownSubjects)-len(deliverable) != 0 {
 		t.Errorf("%d of %d messages are refused, want 0: courier has carried both "+
@@ -110,6 +120,8 @@ func TestEveryRecoverableMessageReachesCourier(t *testing.T) {
 				message = changeCurrentMessage(testToken)
 			case kindChangeNew:
 				message = changeNewMessage(testToken)
+			case kindSocialLink:
+				message = socialLinkMessage(testToken)
 			default:
 				t.Fatalf("no fixture for %q; add one or remove it from courierTypeFor", subject)
 			}
@@ -540,11 +552,11 @@ func TestASuccessfulSendLogsCouriersIdentifiersAndNothingElse(t *testing.T) {
 }
 
 func TestTheOnlyPlaceBothVocabulariesMeet(t *testing.T) {
-	if got := reflectMessageFields(); got != "To Subject Body UserID" {
-		t.Errorf("recovery.Message carries %q, want exactly To, Subject, Body and "+
-			"UserID. A fifth field is a courier decision leaking into identity unless "+
-			"it is another fact about the recipient, and the reasoning belongs there.",
-			got)
+	if got := reflectMessageFields(); got != "To Subject Body UserID Provider" {
+		t.Errorf("recovery.Message carries %q, want exactly To, Subject, Body, UserID "+
+			"and Provider. Provider is another fact about what the message is about — the "+
+			"social identity being connected — not a rendering decision, and the reasoning "+
+			"belongs on the field.", got)
 	}
 
 	if tokenFromBody("no marker here") != "" {

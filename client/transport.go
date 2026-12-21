@@ -76,6 +76,7 @@ type Transport interface {
 	IntrospectAPIKey(ctx context.Context, body generated.IntrospectAPIKeyJSONRequestBody, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	MintSessionLink(ctx context.Context, body generated.MintSessionLinkJSONRequestBody, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	RedeemSessionLink(ctx context.Context, body generated.RedeemSessionLinkJSONRequestBody, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
+	ConfirmSocialLink(ctx context.Context, body generated.ConfirmSocialLinkJSONRequestBody, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	Liveness(ctx context.Context, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	Readiness(ctx context.Context, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	MintSignupTimestamp(ctx context.Context, reqEditors ...generated.RequestEditorFn) (*http.Response, error)

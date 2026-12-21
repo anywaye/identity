@@ -453,7 +453,8 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger) (*app, 
 		if recoverySvc != nil {
 			opts = append(opts, httpapi.WithRecovery(recoverySvc))
 		}
-		social, err := buildSocial(cfg, pool, authSvc, logger)
+		social, err := buildSocial(cfg, pool, authSvc, logger,
+			socialLinkProof{recovery: recoverySvc}, recovery.NewStore(pool))
 		if err != nil {
 			return nil, err
 		}
@@ -627,6 +628,7 @@ func buildAuth(
 
 func buildSocial(
 	cfg config.Config, pool *pgxpool.Pool, authSvc *auth.Service, logger *slog.Logger,
+	proof auth.SocialLinkProofSender, tokens auth.SocialLinkTokens,
 ) (httpapi.Social, error) {
 	if !cfg.OAuthEnabled() {
 		return nil, nil
@@ -658,6 +660,7 @@ func buildSocial(
 		oauth.NewClient(oauth.ClientOptions{RedirectBaseURL: cfg.OAuth.RedirectBaseURL}),
 		oauth.NewStore(pool),
 		cipher,
+		auth.WithSocialLinkProof(proof, tokens),
 	)
 
 	logger.Info("social login is mounted",

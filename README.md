@@ -465,6 +465,7 @@ service quietly listening on the wrong port.
 | `RECOVERY_LINK_TEMPLATE` | *(unset)* | **The link for every purpose that has no template of its own.** `https://app.example.com/reset?token={token}` is a working example, and `{token}` is required. **This is the single template a deployment set before the per-purpose variables existed, and it is honoured** — so setting it alone keeps an existing deployment booting with the links it had, which for the configuration that shape was introduced to replace means the address-confirmation link still points at the password-reset screen. Setting it is enough to deliver; setting it *alone* is a migration still in progress. |
 | `PASSWORD_RESET_LINK_TEMPLATE` | *(unset)* | Where the **password reset** link points. Overrides `RECOVERY_LINK_TEMPLATE` for that purpose only. `docker-compose.yml` supplies it from `APP_BASE_URL` (default `http://localhost:3997`, the local parlor's dev port). |
 | `EMAIL_VERIFICATION_LINK_TEMPLATE` | *(unset)* | Where the **address confirmation** link points. Overrides `RECOVERY_LINK_TEMPLATE` for that purpose only — and setting this one variable is the whole migration out of the state above. `docker-compose.yml` supplies it from `APP_BASE_URL` (default `http://localhost:3997`, the local parlor's dev port). |
+| `SOCIAL_LINK_TEMPLATE` | *(unset)* | Where the **social-account confirmation** link points. Overrides `RECOVERY_LINK_TEMPLATE` for that purpose only. `{token}` is required and `{provider}` is substituted with the provider the callback verified, so the URL opens the right connect screen. `chart/values.yaml` and the production Application set it to `https://anywaye.com/connect/{provider}?token={token}` — a public URL with placeholders, not a credential. |
 | `INVITATION_LINK_TEMPLATE` | *(unset)* | Where the **invitation** link points — the accept screen parlor serves. **Required at boot whenever the courier block is wired** (`COURIER_BASE_URL` + `COURIER_TOKEN` + a recovery template): the invite route is mounted unconditionally, so a deployment that can send mail and cannot say where invitation links go fails at send time on every invite. It is not a recovery purpose and has no default — inheriting the reset template would mail a link to a screen that cannot redeem an invitation token. `docker-compose.yml` supplies it from `APP_BASE_URL`. |
 | `IDENTITY_OTEL_ENDPOINT` | `http://otel-collector:4318` | The OTLP endpoint spans go to. **The only contract** (core D16), and the collector that ships with kit's stack is just its default value — so tracing is on by default and a deployer who already runs Datadog or Grafana sets one variable and kit's stack goes quiet. Unset costs spans and nothing else: no queue, no retry loop, no dial at boot. | **The only contract** (core D16), and the collector that ships with kit's stack is just its default value — so tracing is on by default and a deployer who already runs Datadog or Grafana sets one variable and kit's stack goes quiet. Unset costs spans and nothing else: no queue, no retry loop, no dial at boot. |
 | `IDENTITY_TENANT_ID` | *(unset)* | The `tenant_id` **resource** attribute. Never a span attribute — see the allowlist rule in [AGENTS.md](AGENTS.md). Unset by default, because an empty one shows up as a second service row in every collector's service list. |
@@ -513,7 +514,9 @@ service quietly listening on the wrong port.
 | `GET /v1/sessions` | `200 {sessions: [{id, created_at, expires_at, user_agent, ip, current}]}` | **Every session this account holds**, newest first, `[]` and never `null`. **No token and no digest is rendered** — the row's id is the whole of what a client gets, plus what a person recognises: when it started, when it dies, the user agent and address as recorded. `current` marks the session this request arrived on, so a UI need not ask the user which device this is. Expired rows are omitted, so every entry is a button that does something. `401` for an unusable credential rather than an empty list — an empty list would tell a client its session is fine. **Session only:** a scoped api key is `403`. |
 | `DELETE /v1/sessions/:sessionId` | `204` | Revoke **one** of the caller's own sessions. `404` for all four ways of not owning it — never existed, somebody else's, already revoked, and the nil uuid — with **one fixed sentence**, because a 403 against a 404 would let any signed-in caller probe whether a session id is live in this deployment at all. A malformed id is a `404` and not a `422` for the same reason. **Revoking the session you are using is allowed** and signs you out; the `204` sets no cookie, so use `DELETE /v1/session` to also clear the browser's. **Session only:** a scoped api key is `403`. |
 | `GET /v1/auth/oauth/:provider` | `302` | **Start a social sign-in.** Redirects the browser to the provider with a fresh `state` and sets `__Host-oauth-state`. **No credential, and none can be presented** — a browser holds nothing here but the cookie this route just set. `404` for a provider this deployment has no credentials for *and* for a name that does not exist, because telling them apart enumerates the configuration. A session cookie is read only to record an **intention**: if one resolves, the callback will *link* rather than sign in. Absent entirely when no provider is configured. |
-| `GET /v1/auth/oauth/:provider/callback` | `200 {token, expires_at}` | **Finish it.** **No credential here either** — the state cookie is the whole of what authenticates the round trip, and it is compared *before* the code is spent. Three shapes: `200 {token,…}` a sign-in; `202 {mfa_required,…}` an account with a second factor, so no session is minted and you finish at `POST /v1/session/mfa`; `200 {linked_provider}` the link path, which mints **nothing**. `400` for a state mismatch, a declined consent or a refused code; `409` when the provider's address already belongs to an account here — **it refuses the sign-in rather than signing into that account**; `502` when the provider is unreachable. |
+| `GET /v1/auth/oauth/:provider/callback` | `200 {token, expires_at}` | **Finish it.** **No credential here either** — the state cookie is the whole of what authenticates the round trip, and it is compared *before* the code is spent. Three shapes: `200 {token,…}` a sign-in; `202 {mfa_required,…}` an account with a second factor, so no session is minted and you finish at `POST /v1/session/mfa`; `200 {linked_provider}` the link path, which mints **nothing**. `400` for a state mismatch, a declined consent or a refused code; `409` when the provider's address already belongs to an account here — **it refuses the sign-in rather than signing into that account**; `502` when the provider is unreachable. When mail is available that collision answers `409 link_confirmation_sent`: a single-use proof goes to the address and the caller is told to check email, with **no address in the detail and no session**. |
+
+| `POST /v1/social-link/confirm` | `200 {token, expires_at}` | **Confirm the emailed social-account proof and sign in.** The token **is** the credential — no password, no session and no scoped api key (a key is `403`). It is single-use, binds the address, provider name and provider uid from the callback, and creates exactly one connected-account row. Unknown, expired, spent or mismatched proofs are one `404` with one fixed sentence, and a refusal spends nothing. Success is byte-for-byte the `POST /v1/session` shape, including `__Host-session`. |
 | `GET /v1/connected-accounts` | `200 {"connected_accounts":[{id, provider, created_at}]}` | The signed-in user's linked providers, newest first, `[]` and never `null`. Entry is **only** those three fields: no token, digest, provider uid, email or user id. The caller is resolved from the session, never named by the request. `401` with no credential; a scoped api key is `403`. |
 | `DELETE /v1/connected-accounts/:id` | `204` | Unlink one of the caller's providers, scoped by id and user id in one statement. A row that is not the caller's, a malformed id and one that never existed are all one `404`, so an id cannot be used to ask whose link it is. `401` with no credential; a scoped api key is `403`. |
 | `GET /v1/me` | `200 {"id","email"}` | The authenticated user. `display_name` is present only when set; `theme` is present only when the user has chosen one — an absent `theme` means the system theme. `401` with no usable credential. |
@@ -706,6 +709,37 @@ un-disabling or un-enrolling restores the flow the operator interrupted instead 
 leaving the user with a dead link and no explanation. The `503` is the one answer that
 is not that shape, because "this deployment cannot ask" is a fact about the server and
 not about anybody's account.
+
+#### The fifth purpose: the email proof that connects a social account
+
+`social_link` is a fifth `purpose` on `recovery_tokens`, and unlike `session_link`
+it **is mailed by this service**. It is minted only by a signed-out social callback
+that reached the address collision with no linked provider identity: a provider
+reported an address this service already knows, and auto-linking would let whoever
+controls that provider identity walk into the account. The callback answers
+`409 link_confirmation_sent`, sends a `social_link` mail through `RecoveryMailer`,
+and mints **no session and no connected-account row**. The account owner clicking
+the link is the second fact, and `POST /v1/social-link/confirm` is where the two
+become a connection. A deployment that cannot send mail keeps the original plain
+`409 conflict` — no proof is minted without a delivery path.
+
+**The row binds four facts and carries no role.** The address, provider name and
+provider uid are written with the digest, so a proof for one mailbox cannot connect
+a different account and a proof for one provider identity cannot authorize another.
+The two sealed provider ciphertexts travel with it because the confirmation's
+transaction creates the connected-account row, and that row needs them. The window
+is the same ten minutes as a delegated session link; the confirm spends the token
+with the same conditional `UPDATE` and inserts the account in that transaction, so
+two clicks make exactly one link. A refusal — unknown, spent, expired, an address
+that no longer matches, a linked identity, a second factor or a disabled account —
+spends nothing and mints no session.
+
+**A wrong-account or wrong-provider proof is never a way in, and no password is
+asked anywhere on this flow.** The confirm route takes only `{token}`; the provider
+and uid it links are read from the token, not from the request. Success answers
+**byte-for-byte the `POST /v1/session` shape** and sets `__Host-session`, for the
+same reason the delegated-link redemption does: the client has one way to adopt a
+session, not one per way of earning it.
 
 **Delivery goes through one seam with two methods, and this repository does not
 implement the delivery.** `recovery.Mailer` is `Send` and `Ready`; the second exists
@@ -1812,6 +1846,7 @@ the token is in the path at all are the deployment's to choose.
 |---|---|---|---|
 | Password reset | `PASSWORD_RESET_LINK_TEMPLATE` | `https://app.example.com/reset?token={token}` | `POST /v1/password-resets/confirm` |
 | Address confirmation | `EMAIL_VERIFICATION_LINK_TEMPLATE` | `https://app.example.com/verify-email?token={token}` | `POST /v1/email-verifications/confirm` |
+| Social account link | `SOCIAL_LINK_TEMPLATE` | `https://app.example.com/connect/{provider}?token={token}` | `POST /v1/social-link/confirm` |
 | Invitation | `INVITATION_LINK_TEMPLATE` | `https://app.example.com/invitations/accept?token={token}` | `POST /v1/invitations/accept` |
 
 **These are two links and they must be two screens.** A verification token

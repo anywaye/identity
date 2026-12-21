@@ -15,6 +15,7 @@ const (
 	messageVerify      messageKind = "verify_email"
 	messageChangeFirst messageKind = "email_change_current"
 	messageChangeNew   messageKind = "email_change_new"
+	messageSocialLink  messageKind = "social_link"
 )
 
 const (
@@ -70,6 +71,17 @@ and the old one both confirmed, and the old one has already been.
 
 It works once, and only until {{expiry}}.
 `
+
+	socialLinkBody = `Somebody is connecting a {{provider}} account to the anywaye account
+registered to {{email}}.
+
+Confirm it with this code:
+
+    {{token}}
+
+If you did not start this, do nothing: no provider account is connected until
+this code is used, and it works once and only until {{expiry}}.
+`
 )
 
 var messageBodies = map[messageKind]struct {
@@ -80,15 +92,17 @@ var messageBodies = map[messageKind]struct {
 	messageVerify:      {Subject: "Confirm your anywaye email address", Body: verifyEmailBody},
 	messageChangeFirst: {Subject: "Confirm an email address change", Body: emailChangeCurrentBody},
 	messageChangeNew:   {Subject: "Confirm your new anywaye email address", Body: emailChangeNewBody},
+	messageSocialLink:  {Subject: "Confirm a social account connection", Body: socialLinkBody},
 }
 
 type messageData struct {
-	To     string
-	Email  string
-	Target string
-	Token  string
-	Expiry time.Time
-	UserID id.UUID
+	To       string
+	Email    string
+	Target   string
+	Token    string
+	Expiry   time.Time
+	UserID   id.UUID
+	Provider string
 }
 
 func messageFor(kind messageKind, data messageData) (Message, error) {
@@ -105,7 +119,8 @@ func messageFor(kind messageKind, data messageData) (Message, error) {
 		"{{target}}", data.Target,
 		"{{token}}", data.Token,
 		"{{expiry}}", data.Expiry.UTC().Format(time.RFC1123),
+		"{{provider}}", data.Provider,
 	).Replace(parts.Body)
 
-	return Message{Subject: parts.Subject, Body: body, UserID: data.UserID}, nil
+	return Message{Subject: parts.Subject, Body: body, UserID: data.UserID, Provider: data.Provider}, nil
 }

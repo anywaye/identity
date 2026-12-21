@@ -38,6 +38,12 @@ type Social interface {
 	RedirectBase() string
 	AllowedRedirectBases() []string
 	Callback(ctx context.Context, in auth.SocialCallbackInput) (auth.LoginResult, error)
+
+	// ConfirmSocialLink spends the emailed proof and mints its session. It is on
+	// this dependency rather than a fourth surface because the whole flow is the
+	// one social contract: the callback sends the proof, the email carries it, and
+	// this is the only place it can become a connection.
+	ConfirmSocialLink(ctx context.Context, in auth.SocialLinkConfirmInput) (auth.LoginResult, error)
 }
 
 // WithSocial mounts the social-login routes.
@@ -61,6 +67,49 @@ func (o options) registerSocialRoutes(r chiRouter) {
 	}
 	r.Get(socialLoginPrefix+"/{provider}", o.handleSocialStart)
 	r.Get(socialLoginPrefix+"/{provider}/callback", o.handleSocialCallback)
+	r.Post("/v1/social-link/confirm", o.sessionCredentialOnly(o.handleSocialLinkConfirm))
+}
+
+// handleSocialLinkConfirm is the emailed proof's only redemption. The token is
+// the credential: no password, no session and no api key is required, and an api
+// key is refused because the act it performs is a person confirming their mail.
+func (o options) handleSocialLinkConfirm(w http.ResponseWriter, r *http.Request) {
+	var body *tokenRequest
+	if !decodeBody(w, r, &body) {
+		return
+	}
+	if strings.TrimSpace(body.Token) == "" {
+		writeProblem(w, r, newProblem(http.StatusUnprocessableEntity, CodeValidationFailed).
+			withDetail("the request has an invalid field").
+			withFieldErrors([]FieldError{{Field: "token", Code: "required"}}))
+		return
+	}
+
+	result, err := o.social.ConfirmSocialLink(r.Context(), auth.SocialLinkConfirmInput{
+		Token:     body.Token,
+		UserAgent: r.UserAgent(),
+		IP:        remoteIP(r),
+	})
+	if err != nil {
+		o.writeSocialLinkConfirmError(w, r, err)
+		return
+	}
+
+	o.setSessionCookie(w, result.Token, result.ExpiresAt)
+	writeJSON(w, http.StatusOK, sessionResponse{Token: result.Token, ExpiresAt: result.ExpiresAt})
+}
+
+func (o options) writeSocialLinkConfirmError(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, auth.ErrSocialLinkTokenNotFound):
+		problemFor(w, r, http.StatusNotFound, CodeNotFound,
+			"no such confirmation link, or it has already been used")
+	case errors.Is(err, auth.ErrSocialLinkProofUnavailable):
+		problemFor(w, r, http.StatusServiceUnavailable, CodeServiceUnavailable,
+			"this deployment cannot confirm an account link right now")
+	default:
+		unexpected(w, r, o.logger, err)
+	}
 }
 
 type socialLinkedResponse struct {
@@ -242,6 +291,14 @@ func (o options) writeSocialError(w http.ResponseWriter, r *http.Request, err er
 	case errors.Is(err, oauth.ErrAlreadyLinked):
 		problemFor(w, r, http.StatusConflict, CodeConflict,
 			"that oauth account is already linked to a different user")
+
+	case errors.Is(err, auth.ErrSocialLinkConfirmationSent):
+		// No address in the detail: the callback knows it, but a problem document
+		// is not the place to repeat a person's email at a client that only needs
+		// to tell them to look in their inbox.
+		problemFor(w, r, http.StatusConflict, CodeLinkConfirmationSent,
+			"check your email for a link to confirm connecting that account. "+
+				"No account has been connected yet")
 
 	case errors.Is(err, auth.ErrSocialEmailInUse):
 		problemFor(w, r, http.StatusConflict, CodeConflict,

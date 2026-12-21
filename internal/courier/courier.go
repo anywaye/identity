@@ -39,6 +39,11 @@ const (
 	TypeEmailChangeCurrent = "email_change_current"
 
 	TypeEmailChangeNew = "email_change_new"
+
+	// TypeSocialLink is the email proof that a provider identity is being connected
+	// to an account that already exists. courier's notifier names the provider in
+	// both bodies and carries the confirmation link; it never asks for a password.
+	TypeSocialLink = "social_link"
 )
 
 // StatusAccepted is the only `data.status` courier will ever send.
@@ -103,6 +108,11 @@ type MessageRequest struct {
 	Role string `json:"role,omitempty"`
 
 	PreviousEmail string `json:"previous_email,omitempty"`
+
+	// Provider is the social provider whose identity is being connected. courier's
+	// social_link notifier requires it and names it in both bodies; it is absent
+	// from every other type's request.
+	Provider string `json:"provider,omitempty"`
 
 	IdempotencyKey string `json:"-"`
 }
@@ -431,6 +441,15 @@ func validate(req MessageRequest) error {
 			return fmt.Errorf("%w: a %s needs the address the account is moving from",
 				ErrInvalidRequest, req.Type)
 		}
+	case TypeSocialLink:
+		if req.URL == "" {
+			return fmt.Errorf("%w: a %s needs the link the reader follows to confirm",
+				ErrInvalidRequest, req.Type)
+		}
+		if req.Provider == "" {
+			return fmt.Errorf("%w: a %s needs the provider it names in both bodies",
+				ErrInvalidRequest, req.Type)
+		}
 	}
 	if req.Type == TypeTeamInvitation {
 		if req.URL == "" {
@@ -461,7 +480,7 @@ func validate(req MessageRequest) error {
 func IsType(t string) bool {
 	switch t {
 	case TypeWelcome, TypePasswordReset, TypeTeamInvitation,
-		TypeAccountSecurity, TypeEmailChangeCurrent, TypeEmailChangeNew:
+		TypeAccountSecurity, TypeEmailChangeCurrent, TypeEmailChangeNew, TypeSocialLink:
 		return true
 	default:
 		return false
