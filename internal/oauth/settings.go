@@ -74,6 +74,13 @@ type Settings struct {
 	// that answers the question at request time.
 	AllowedRedirectBases []string
 
+	// Projects is the optional per-project redirect-origin registry, keyed by
+	// the same project name an app sends as ?project= on the social START leg.
+	// A nil map is the shipped state and means only AllowedRedirectBases is
+	// consulted. A project's list is a different list, never an addition to
+	// the global one: naming a project narrows which origins may be selected.
+	Projects map[string][]string
+
 	EncryptionKey string
 	Google        ProviderSettings
 	GitHub        ProviderSettings

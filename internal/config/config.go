@@ -2,9 +2,11 @@ package config
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -45,6 +47,12 @@ var (
 	ErrInvalidCourier = errors.New("invalid courier configuration")
 
 	ErrInvalidOAuth = errors.New("invalid OAuth configuration")
+
+	// ErrInvalidOAuthProjects means OAUTH_PROJECTS is present and cannot be
+	// read as a project -> origins map. It is a startup failure, never a
+	// skipped project: a registry that quietly loses a member is a deployment
+	// that sends one product's users to the wrong redirect origin.
+	ErrInvalidOAuthProjects = errors.New("invalid OAUTH_PROJECTS")
 
 	ErrNoCourierToken = errors.New("COURIER_TOKEN is not configured")
 
@@ -124,6 +132,7 @@ type RateLimit struct {
 const (
 	OAuthRedirectBaseURLVar       = "OAUTH_REDIRECT_BASE_URL"
 	OAuthAllowedRedirectBasesVar  = "OAUTH_ALLOWED_REDIRECT_BASES"
+	OAuthProjectsVar              = "OAUTH_PROJECTS"
 	OAuthEncryptionKeyVar         = "OAUTH_ENCRYPTION_KEY"
 	OAuthGoogleClientIDVar        = "OAUTH_GOOGLE_CLIENT_ID"
 	OAuthGoogleClientSecretVar    = "OAUTH_GOOGLE_CLIENT_SECRET"
@@ -526,10 +535,15 @@ func (c *Config) loadOAuth(lookup Lookup) error {
 	if err != nil {
 		return err
 	}
+	projects, err := parseOAuthProjects(lookupValue(lookup, OAuthProjectsVar))
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidOAuth, err)
+	}
 
 	c.OAuth = oauth.Settings{
 		RedirectBaseURL:      defaultBase,
 		AllowedRedirectBases: allowed,
+		Projects:             projects,
 		EncryptionKey:        lookupValue(lookup, OAuthEncryptionKeyVar),
 		Google: oauth.ProviderSettings{
 			ClientID:     lookupValue(lookup, OAuthGoogleClientIDVar),
@@ -628,6 +642,95 @@ func redirectOrigin(value string) (string, error) {
 		return "", fmt.Errorf("%q is not an origin with a host and no userinfo", value)
 	}
 	return parsed.Scheme + "://" + parsed.Host, nil
+}
+
+// parseOAuthProjects reads OAUTH_PROJECTS into the per-project origin lists
+// the social START leg selects from.
+//
+// An absent or blank variable is a supported state: the registry is empty and
+// every request uses the global OAUTH_ALLOWED_REDIRECT_BASES list exactly as it
+// did before this variable existed. A PRESENT value that cannot be read is a
+// startup failure — a registry that silently dropped a project would send that
+// product's users to whichever origin was left in the map, and every test in a
+// deployment would still be green.
+//
+// The key is validated here rather than at request time because it travels in
+// a sealed cookie: a key the helper cannot encode safely must never reach a
+// state we later have to parse.
+func parseOAuthProjects(raw string) (map[string][]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+
+	var entries map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &entries); err != nil {
+		return nil, fmt.Errorf("%w: %s is not a JSON object: %w",
+			ErrInvalidOAuthProjects, OAuthProjectsVar, err)
+	}
+	if entries == nil {
+		return nil, fmt.Errorf("%w: %s is null, want a JSON object of project keys to origin arrays",
+			ErrInvalidOAuthProjects, OAuthProjectsVar)
+	}
+
+	out := make(map[string][]string, len(entries))
+	for _, key := range slices.Sorted(maps.Keys(entries)) {
+		if err := validateProjectKey(key); err != nil {
+			return nil, fmt.Errorf("%w: %s: project key %q: %w",
+				ErrInvalidOAuthProjects, OAuthProjectsVar, key, err)
+		}
+
+		var origins []string
+		if err := json.Unmarshal(entries[key], &origins); err != nil {
+			return nil, fmt.Errorf("%w: %s: project %q origins are not a JSON array of strings: %w",
+				ErrInvalidOAuthProjects, OAuthProjectsVar, key, err)
+		}
+		if len(origins) == 0 {
+			return nil, fmt.Errorf("%w: %s: project %q has an empty origin list, so no "+
+				"redirect_base could ever be selected for it",
+				ErrInvalidOAuthProjects, OAuthProjectsVar, key)
+		}
+
+		list := make([]string, 0, len(origins))
+		for _, origin := range origins {
+			parsed, err := parseRedirectOrigin(origin)
+			if err != nil {
+				return nil, fmt.Errorf("%w: %s: project %q origin %q: %w",
+					ErrInvalidOAuthProjects, OAuthProjectsVar, key, origin, err)
+			}
+			list = append(list, parsed)
+		}
+		out[key] = list
+	}
+	return out, nil
+}
+
+// validateProjectKey accepts a bare lowercase key that can be carried inside
+// a sealed OAuth state and passed as a query value without escaping.
+//
+// The shape is deliberately small: lowercase letters and digits, with '-' and
+// '_' as separators, starting with a letter or digit, at most 64 bytes. A key
+// is a configuration identifier an app reads from its own environment — not
+// arbitrary text, and not a slug anybody types into a browser. Keeping it to
+// one shape means the state helper can length-prefix it without ambiguity.
+func validateProjectKey(key string) error {
+	if key == "" {
+		return errors.New("is empty")
+	}
+	if len(key) > 64 {
+		return fmt.Errorf("is %d bytes, want at most 64", len(key))
+	}
+	for i := range key {
+		c := key[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '-', c == '_':
+		default:
+			return fmt.Errorf("contains %q at byte %d; want lowercase letters, digits, '-' or '_'", c, i)
+		}
+	}
+	if key[0] == '-' || key[0] == '_' {
+		return errors.New("must start with a lowercase letter or digit")
+	}
+	return nil
 }
 
 func oauthEndpointVariable(err error) string {
