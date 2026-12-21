@@ -45,6 +45,7 @@ const (
 	kindVerifyEmail   = "Confirm your anywaye email address"
 	kindChangeCurrent = "Confirm an email address change"
 	kindChangeNew     = "Confirm your new anywaye email address"
+	kindSocialLink    = "Confirm a social account connection"
 )
 
 var knownSubjects = map[string]struct{}{
@@ -52,6 +53,7 @@ var knownSubjects = map[string]struct{}{
 	kindVerifyEmail:   {},
 	kindChangeCurrent: {},
 	kindChangeNew:     {},
+	kindSocialLink:    {},
 }
 
 var courierTypeFor = map[string]string{
@@ -59,12 +61,14 @@ var courierTypeFor = map[string]string{
 	kindVerifyEmail:   TypeWelcome,
 	kindChangeCurrent: TypeEmailChangeCurrent,
 	kindChangeNew:     TypeEmailChangeNew,
+	kindSocialLink:    TypeSocialLink,
 }
 
 var linkPurposeFor = map[string]recovery.Purpose{
 	kindPasswordReset: recovery.PurposePasswordReset,
 	kindVerifyEmail:   recovery.PurposeVerifyEmail,
 	kindChangeCurrent: recovery.PurposeEmailChange,
+	kindSocialLink:    recovery.PurposeSocialLink,
 }
 
 // RecoveryMailer is courier's implementation of `recovery.Mailer`.
@@ -113,6 +117,12 @@ type LinkTemplates map[recovery.Purpose]LinkTemplate
 // TokenPlaceholder is what a link template must contain.
 const TokenPlaceholder = "{token}"
 
+// ProviderPlaceholder is what the social link's template may contain so the URL
+// names the same provider as the mail body. Other purposes' templates have no
+// such placeholder and are unaffected; a social link whose URL did not name the
+// provider would land the reader on a connect screen with nothing to connect.
+const ProviderPlaceholder = "{provider}"
+
 // ValidateLinkTemplate refuses a template this package cannot render a working
 // link from.
 //
@@ -147,14 +157,18 @@ func ValidateLinkTemplate(raw string) (LinkTemplate, error) {
 
 var errNoToken = errors.New("courier: refusing to render a link with no token")
 
-func (l LinkTemplate) render(token string) (string, error) {
+func (l LinkTemplate) render(token string, provider ...string) (string, error) {
 	if token == "" {
 		return "", errNoToken
 	}
 	if !strings.Contains(string(l), TokenPlaceholder) {
 		return "", errors.New("courier: the link template has no placeholder in it")
 	}
-	return strings.ReplaceAll(string(l), TokenPlaceholder, token), nil
+	link := strings.ReplaceAll(string(l), TokenPlaceholder, token)
+	if len(provider) > 0 && provider[0] != "" {
+		link = strings.ReplaceAll(link, ProviderPlaceholder, provider[0])
+	}
+	return link, nil
 }
 
 // RecoveryMailerConfig is what NewRecoveryMailer needs.
@@ -316,7 +330,7 @@ func (m *RecoveryMailer) Send(ctx context.Context, message recovery.Message) err
 
 	var link string
 	if hasPurpose {
-		link, err = m.linkTemplates[purpose].render(token)
+		link, err = m.linkTemplates[purpose].render(token, message.Provider)
 		if err != nil {
 			return fmt.Errorf("%w: the %s link: %w", ErrInvalidRequest, purpose, err)
 		}
@@ -347,6 +361,7 @@ func (m *RecoveryMailer) Send(ctx context.Context, message recovery.Message) err
 		To:             message.To,
 		URL:            link,
 		PreviousEmail:  previousEmail,
+		Provider:       message.Provider,
 		IdempotencyKey: key,
 	})
 	if err != nil {

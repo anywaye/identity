@@ -1257,6 +1257,16 @@ type ConfirmPasswordResetRequest struct {
 	Token string `json:"token"`
 }
 
+// ConfirmSocialLinkRequest The one-time proof from the social-link email, and **nothing else**. There
+// is no provider, no address and no password in this body: all three were
+// bound into the token when the callback sent the proof, so a caller cannot
+// redirect it to another identity by supplying one here. The token **is** the
+// credential on this public route.
+type ConfirmSocialLinkRequest struct {
+	// Token The plaintext carried by the emailed link.
+	Token string `json:"token"`
+}
+
 // ConfirmedEnrollment MFA is live, and here are the recovery codes, once.
 //
 // **Every session this account holds was revoked to produce this response**,
@@ -2920,6 +2930,9 @@ type CompleteSecondFactorJSONRequestBody = CompleteSecondFactorRequest
 
 // MintSessionTokenJSONRequestBody defines body for MintSessionToken for application/json ContentType.
 type MintSessionTokenJSONRequestBody = MintSessionTokenRequest
+
+// ConfirmSocialLinkJSONRequestBody defines body for ConfirmSocialLink for application/json ContentType.
+type ConfirmSocialLinkJSONRequestBody = ConfirmSocialLinkRequest
 
 // RegisterUserJSONRequestBody defines body for RegisterUser for application/json ContentType.
 type RegisterUserJSONRequestBody = RegisterRequest
@@ -6666,6 +6679,70 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/signup-timestamp (the `MintSignupTimestamp` operationId).
 	MintSignupTimestamp(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfirmSocialLinkWithBody Confirm an emailed social account link and sign in
+	//
+	// Spends the one-time proof sent by `POST /v1/auth/oauth/{provider}/callback`
+	// when the provider reported an address that already belongs to an account
+	// with no connected identity for that provider. Confirming is the second
+	// fact the anti-takeover rule needs: the callback alone proves only what a
+	// provider said, and the click on a link in the account owner's mailbox is
+	// what proves the address is theirs.
+	//
+	// **`security: []`.** The token is the credential. No password and no
+	// browser session are required or consulted; a scoped api key is refused
+	// with `403` because this is a person confirming their mail.
+	//
+	// The token binds the **address, provider name and provider uid** from the
+	// callback. This route takes none of them from the request, so a proof for
+	// one mailbox or one provider identity cannot authorize another connection.
+	// It is single-use: a conditional spend in the same transaction as the
+	// connected-account insert makes two clicks produce exactly one link and
+	// one session. An account with a second factor, a disabled account and an
+	// unverified account where verification is required are refused **before**
+	// the spend, so a refusal never burns the proof.
+	//
+	// On success the response is **byte-for-byte the shape of `POST /v1/session`**
+	// — the same `token` and `expires_at`, and the same `__Host-session` cookie.
+	// The browser that clicked the email link is signed in as the account whose
+	// address proved the connection, and the provider identity is now linked.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/social-link/confirm (the `ConfirmSocialLink` operationId).
+	ConfirmSocialLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfirmSocialLink Confirm an emailed social account link and sign in
+	//
+	// Spends the one-time proof sent by `POST /v1/auth/oauth/{provider}/callback`
+	// when the provider reported an address that already belongs to an account
+	// with no connected identity for that provider. Confirming is the second
+	// fact the anti-takeover rule needs: the callback alone proves only what a
+	// provider said, and the click on a link in the account owner's mailbox is
+	// what proves the address is theirs.
+	//
+	// **`security: []`.** The token is the credential. No password and no
+	// browser session are required or consulted; a scoped api key is refused
+	// with `403` because this is a person confirming their mail.
+	//
+	// The token binds the **address, provider name and provider uid** from the
+	// callback. This route takes none of them from the request, so a proof for
+	// one mailbox or one provider identity cannot authorize another connection.
+	// It is single-use: a conditional spend in the same transaction as the
+	// connected-account insert makes two clicks produce exactly one link and
+	// one session. An account with a second factor, a disabled account and an
+	// unverified account where verification is required are refused **before**
+	// the spend, so a refusal never burns the proof.
+	//
+	// On success the response is **byte-for-byte the shape of `POST /v1/session`**
+	// — the same `token` and `expires_at`, and the same `__Host-session` cookie.
+	// The browser that clicked the email link is signed in as the account whose
+	// address proved the connection, and the provider identity is now linked.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/social-link/confirm (the `ConfirmSocialLink` operationId).
+	ConfirmSocialLink(ctx context.Context, body ConfirmSocialLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RegisterUserWithBody Register an account
 	//
@@ -11543,6 +11620,90 @@ func (c *Client) MintSignupTimestamp(ctx context.Context, reqEditors ...RequestE
 	return c.Client.Do(req)
 }
 
+// ConfirmSocialLinkWithBody Confirm an emailed social account link and sign in
+//
+// Spends the one-time proof sent by `POST /v1/auth/oauth/{provider}/callback`
+// when the provider reported an address that already belongs to an account
+// with no connected identity for that provider. Confirming is the second
+// fact the anti-takeover rule needs: the callback alone proves only what a
+// provider said, and the click on a link in the account owner's mailbox is
+// what proves the address is theirs.
+//
+// **`security: []`.** The token is the credential. No password and no
+// browser session are required or consulted; a scoped api key is refused
+// with `403` because this is a person confirming their mail.
+//
+// The token binds the **address, provider name and provider uid** from the
+// callback. This route takes none of them from the request, so a proof for
+// one mailbox or one provider identity cannot authorize another connection.
+// It is single-use: a conditional spend in the same transaction as the
+// connected-account insert makes two clicks produce exactly one link and
+// one session. An account with a second factor, a disabled account and an
+// unverified account where verification is required are refused **before**
+// the spend, so a refusal never burns the proof.
+//
+// On success the response is **byte-for-byte the shape of `POST /v1/session`**
+// — the same `token` and `expires_at`, and the same `__Host-session` cookie.
+// The browser that clicked the email link is signed in as the account whose
+// address proved the connection, and the provider identity is now linked.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/social-link/confirm (the `ConfirmSocialLink` operationId).
+func (c *Client) ConfirmSocialLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmSocialLinkRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmSocialLink Confirm an emailed social account link and sign in
+//
+// Spends the one-time proof sent by `POST /v1/auth/oauth/{provider}/callback`
+// when the provider reported an address that already belongs to an account
+// with no connected identity for that provider. Confirming is the second
+// fact the anti-takeover rule needs: the callback alone proves only what a
+// provider said, and the click on a link in the account owner's mailbox is
+// what proves the address is theirs.
+//
+// **`security: []`.** The token is the credential. No password and no
+// browser session are required or consulted; a scoped api key is refused
+// with `403` because this is a person confirming their mail.
+//
+// The token binds the **address, provider name and provider uid** from the
+// callback. This route takes none of them from the request, so a proof for
+// one mailbox or one provider identity cannot authorize another connection.
+// It is single-use: a conditional spend in the same transaction as the
+// connected-account insert makes two clicks produce exactly one link and
+// one session. An account with a second factor, a disabled account and an
+// unverified account where verification is required are refused **before**
+// the spend, so a refusal never burns the proof.
+//
+// On success the response is **byte-for-byte the shape of `POST /v1/session`**
+// — the same `token` and `expires_at`, and the same `__Host-session` cookie.
+// The browser that clicked the email link is signed in as the account whose
+// address proved the connection, and the provider identity is now linked.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/social-link/confirm (the `ConfirmSocialLink` operationId).
+func (c *Client) ConfirmSocialLink(ctx context.Context, body ConfirmSocialLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmSocialLinkRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // RegisterUserWithBody Register an account
 //
 // Creates a user and, in the same database transaction, records an
@@ -14784,6 +14945,46 @@ func NewMintSignupTimestampRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewConfirmSocialLinkRequest calls the generic ConfirmSocialLink builder with application/json body
+func NewConfirmSocialLinkRequest(server string, body ConfirmSocialLinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewConfirmSocialLinkRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewConfirmSocialLinkRequestWithBody constructs an http.Request for the ConfirmSocialLink method, with any body, and a specified content type
+func NewConfirmSocialLinkRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/social-link/confirm")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -18634,6 +18835,70 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/signup-timestamp (the `MintSignupTimestamp` operationId).
 	MintSignupTimestampWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*MintSignupTimestampResponse, error)
+
+	// ConfirmSocialLinkWithBodyWithResponse Confirm an emailed social account link and sign in
+	//
+	// Spends the one-time proof sent by `POST /v1/auth/oauth/{provider}/callback`
+	// when the provider reported an address that already belongs to an account
+	// with no connected identity for that provider. Confirming is the second
+	// fact the anti-takeover rule needs: the callback alone proves only what a
+	// provider said, and the click on a link in the account owner's mailbox is
+	// what proves the address is theirs.
+	//
+	// **`security: []`.** The token is the credential. No password and no
+	// browser session are required or consulted; a scoped api key is refused
+	// with `403` because this is a person confirming their mail.
+	//
+	// The token binds the **address, provider name and provider uid** from the
+	// callback. This route takes none of them from the request, so a proof for
+	// one mailbox or one provider identity cannot authorize another connection.
+	// It is single-use: a conditional spend in the same transaction as the
+	// connected-account insert makes two clicks produce exactly one link and
+	// one session. An account with a second factor, a disabled account and an
+	// unverified account where verification is required are refused **before**
+	// the spend, so a refusal never burns the proof.
+	//
+	// On success the response is **byte-for-byte the shape of `POST /v1/session`**
+	// — the same `token` and `expires_at`, and the same `__Host-session` cookie.
+	// The browser that clicked the email link is signed in as the account whose
+	// address proved the connection, and the provider identity is now linked.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/social-link/confirm (the `ConfirmSocialLink` operationId).
+	ConfirmSocialLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmSocialLinkResponse, error)
+
+	// ConfirmSocialLinkWithResponse Confirm an emailed social account link and sign in
+	//
+	// Spends the one-time proof sent by `POST /v1/auth/oauth/{provider}/callback`
+	// when the provider reported an address that already belongs to an account
+	// with no connected identity for that provider. Confirming is the second
+	// fact the anti-takeover rule needs: the callback alone proves only what a
+	// provider said, and the click on a link in the account owner's mailbox is
+	// what proves the address is theirs.
+	//
+	// **`security: []`.** The token is the credential. No password and no
+	// browser session are required or consulted; a scoped api key is refused
+	// with `403` because this is a person confirming their mail.
+	//
+	// The token binds the **address, provider name and provider uid** from the
+	// callback. This route takes none of them from the request, so a proof for
+	// one mailbox or one provider identity cannot authorize another connection.
+	// It is single-use: a conditional spend in the same transaction as the
+	// connected-account insert makes two clicks produce exactly one link and
+	// one session. An account with a second factor, a disabled account and an
+	// unverified account where verification is required are refused **before**
+	// the spend, so a refusal never burns the proof.
+	//
+	// On success the response is **byte-for-byte the shape of `POST /v1/session`**
+	// — the same `token` and `expires_at`, and the same `__Host-session` cookie.
+	// The browser that clicked the email link is signed in as the account whose
+	// address proved the connection, and the provider identity is now linked.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/social-link/confirm (the `ConfirmSocialLink` operationId).
+	ConfirmSocialLinkWithResponse(ctx context.Context, body ConfirmSocialLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmSocialLinkResponse, error)
 
 	// RegisterUserWithBodyWithResponse Register an account
 	//
@@ -27311,6 +27576,111 @@ func (r MintSignupTimestampResponse) ContentType() string {
 	return ""
 }
 
+// ConfirmSocialLinkResponse200Headers the declared response headers of an HTTP 200 response for ConfirmSocialLink
+type ConfirmSocialLinkResponse200Headers struct {
+	SetCookie *string
+	XTraceID  string
+}
+
+// ConfirmSocialLinkResponse404Headers the declared response headers of an HTTP 404 response for ConfirmSocialLink
+type ConfirmSocialLinkResponse404Headers struct {
+	XTraceID string
+}
+
+// ConfirmSocialLinkResponse422Headers the declared response headers of an HTTP 422 response for ConfirmSocialLink
+type ConfirmSocialLinkResponse422Headers struct {
+	XTraceID string
+}
+
+// ConfirmSocialLinkResponse500Headers the declared response headers of an HTTP 500 response for ConfirmSocialLink
+type ConfirmSocialLinkResponse500Headers struct {
+	XTraceID string
+}
+
+type ConfirmSocialLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Session
+	// ApplicationProblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationProblemJSON403 *Problem
+	// ApplicationProblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationProblemJSON404 *Problem
+	// ApplicationProblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationProblemJSON422 *ValidationFailed
+	// ApplicationProblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationProblemJSON500 *InternalError
+	// ApplicationProblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationProblemJSON503 *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ConfirmSocialLinkResponse200Headers
+	// Headers404 the parsed response headers for an HTTP 404 response
+	Headers404 *ConfirmSocialLinkResponse404Headers
+	// Headers422 the parsed response headers for an HTTP 422 response
+	Headers422 *ConfirmSocialLinkResponse422Headers
+	// Headers500 the parsed response headers for an HTTP 500 response
+	Headers500 *ConfirmSocialLinkResponse500Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ConfirmSocialLinkResponse) GetJSON200() *Session {
+	return r.JSON200
+}
+
+// GetApplicationProblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ConfirmSocialLinkResponse) GetApplicationProblemJSON403() *Problem {
+	return r.ApplicationProblemJSON403
+}
+
+// GetApplicationProblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ConfirmSocialLinkResponse) GetApplicationProblemJSON404() *Problem {
+	return r.ApplicationProblemJSON404
+}
+
+// GetApplicationProblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ConfirmSocialLinkResponse) GetApplicationProblemJSON422() *ValidationFailed {
+	return r.ApplicationProblemJSON422
+}
+
+// GetApplicationProblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ConfirmSocialLinkResponse) GetApplicationProblemJSON500() *InternalError {
+	return r.ApplicationProblemJSON500
+}
+
+// GetApplicationProblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ConfirmSocialLinkResponse) GetApplicationProblemJSON503() *Problem {
+	return r.ApplicationProblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ConfirmSocialLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfirmSocialLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfirmSocialLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ConfirmSocialLinkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // RegisterUserResponse201Headers the declared response headers of an HTTP 201 response for RegisterUser
 type RegisterUserResponse201Headers struct {
 	XTraceID string
@@ -31987,6 +32357,82 @@ func (c *ClientWithResponses) MintSignupTimestampWithResponse(ctx context.Contex
 		return nil, err
 	}
 	return ParseMintSignupTimestampResponse(rsp)
+}
+
+// ConfirmSocialLinkWithBodyWithResponse Confirm an emailed social account link and sign in
+//
+// Spends the one-time proof sent by `POST /v1/auth/oauth/{provider}/callback`
+// when the provider reported an address that already belongs to an account
+// with no connected identity for that provider. Confirming is the second
+// fact the anti-takeover rule needs: the callback alone proves only what a
+// provider said, and the click on a link in the account owner's mailbox is
+// what proves the address is theirs.
+//
+// **`security: []`.** The token is the credential. No password and no
+// browser session are required or consulted; a scoped api key is refused
+// with `403` because this is a person confirming their mail.
+//
+// The token binds the **address, provider name and provider uid** from the
+// callback. This route takes none of them from the request, so a proof for
+// one mailbox or one provider identity cannot authorize another connection.
+// It is single-use: a conditional spend in the same transaction as the
+// connected-account insert makes two clicks produce exactly one link and
+// one session. An account with a second factor, a disabled account and an
+// unverified account where verification is required are refused **before**
+// the spend, so a refusal never burns the proof.
+//
+// On success the response is **byte-for-byte the shape of `POST /v1/session`**
+// — the same `token` and `expires_at`, and the same `__Host-session` cookie.
+// The browser that clicked the email link is signed in as the account whose
+// address proved the connection, and the provider identity is now linked.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/social-link/confirm (the `ConfirmSocialLink` operationId).
+func (c *ClientWithResponses) ConfirmSocialLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ConfirmSocialLinkResponse, error) {
+	rsp, err := c.ConfirmSocialLinkWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmSocialLinkResponse(rsp)
+}
+
+// ConfirmSocialLinkWithResponse Confirm an emailed social account link and sign in
+//
+// Spends the one-time proof sent by `POST /v1/auth/oauth/{provider}/callback`
+// when the provider reported an address that already belongs to an account
+// with no connected identity for that provider. Confirming is the second
+// fact the anti-takeover rule needs: the callback alone proves only what a
+// provider said, and the click on a link in the account owner's mailbox is
+// what proves the address is theirs.
+//
+// **`security: []`.** The token is the credential. No password and no
+// browser session are required or consulted; a scoped api key is refused
+// with `403` because this is a person confirming their mail.
+//
+// The token binds the **address, provider name and provider uid** from the
+// callback. This route takes none of them from the request, so a proof for
+// one mailbox or one provider identity cannot authorize another connection.
+// It is single-use: a conditional spend in the same transaction as the
+// connected-account insert makes two clicks produce exactly one link and
+// one session. An account with a second factor, a disabled account and an
+// unverified account where verification is required are refused **before**
+// the spend, so a refusal never burns the proof.
+//
+// On success the response is **byte-for-byte the shape of `POST /v1/session`**
+// — the same `token` and `expires_at`, and the same `__Host-session` cookie.
+// The browser that clicked the email link is signed in as the account whose
+// address proved the connection, and the provider identity is now linked.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/social-link/confirm (the `ConfirmSocialLink` operationId).
+func (c *ClientWithResponses) ConfirmSocialLinkWithResponse(ctx context.Context, body ConfirmSocialLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*ConfirmSocialLinkResponse, error) {
+	rsp, err := c.ConfirmSocialLink(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmSocialLinkResponse(rsp)
 }
 
 // RegisterUserWithBodyWithResponse Register an account
@@ -41131,6 +41577,117 @@ func ParseMintSignupTimestampResponse(rsp *http.Response) (*MintSignupTimestampR
 		response.Headers200 = &headers
 	case rsp.StatusCode == 500:
 		var headers MintSignupTimestampResponse500Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers500 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseConfirmSocialLinkResponse parses an HTTP response from a ConfirmSocialLinkWithResponse call
+func ParseConfirmSocialLinkResponse(rsp *http.Response) (*ConfirmSocialLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConfirmSocialLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Session
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationFailed
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationProblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ConfirmSocialLinkResponse200Headers
+		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.SetCookie = &value
+		}
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 404:
+		var headers ConfirmSocialLinkResponse404Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers404 = &headers
+	case rsp.StatusCode == 422:
+		var headers ConfirmSocialLinkResponse422Headers
+		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XTraceID = value
+		}
+		response.Headers422 = &headers
+	case rsp.StatusCode == 500:
+		var headers ConfirmSocialLinkResponse500Headers
 		if values := rsp.Header.Values("X-Trace-Id"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "X-Trace-Id", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {

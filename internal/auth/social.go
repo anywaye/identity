@@ -13,6 +13,8 @@ import (
 	"github.com/anywaye/identity/internal/outbox"
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/recovery"
+	"github.com/anywaye/identity/internal/sessions"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -20,6 +22,21 @@ var (
 	ErrSocialEmailInUse = errors.New("that provider account's address already belongs to another account")
 
 	ErrSocialNoProviders = errors.New("social login is not configured")
+
+	// ErrSocialLinkConfirmationSent is the typed refusal the callback answers with
+	// when an email proof is on its way. It is NOT a success and carries no session:
+	// the connection is made only after the reader follows the link and the token is
+	// confirmed. The HTTP layer maps it to 409 with code link_confirmation_sent.
+	ErrSocialLinkConfirmationSent = errors.New("a confirmation link was sent to the address this provider reported")
+
+	// ErrSocialLinkProofUnavailable means this deployment cannot send the proof, so
+	// the callback keeps its original refusal rather than claiming a mail was sent.
+	ErrSocialLinkProofUnavailable = errors.New("this deployment cannot send an account-link confirmation")
+
+	// ErrSocialLinkTokenNotFound covers every way a presented confirmation can be
+	// wrong: unknown, spent, expired, another flow's, or naming a different address
+	// or provider identity. One answer for all of them, by design.
+	ErrSocialLinkTokenNotFound = errors.New("no live social link confirmation matches that")
 )
 
 // SocialRegistry is the part of oauth.Registry this use case needs: the
@@ -59,6 +76,71 @@ type SocialSealer interface {
 	Seal(plaintext string) (string, error)
 }
 
+// SocialLinkProofSender sends the email proof for a connection the callback did
+// NOT make. It is a recovery use case in production, and an interface here so a
+// test can make delivery unavailable without a mailer or a database.
+//
+// A nil return means the proof was sent. An error matching
+// ErrSocialLinkProofUnavailable means this deployment cannot send one, and the
+// callback keeps its plain 409 instead.
+type SocialLinkProofSender interface {
+	SendSocialLinkProof(ctx context.Context, in SocialLinkProofInput) error
+}
+
+// SocialLinkProofInput is the exact set of facts the emailed token binds.
+//
+// The address is the one the provider verified, NOT an address a caller typed;
+// provider and provider_uid name the identity being connected; the ciphertexts
+// are the tokens sealed during the callback and needed by the confirmation's
+// insert. Nothing here is a role or a permission.
+type SocialLinkProofInput struct {
+	UserID                 id.UUID
+	Email                  string
+	Provider               string
+	ProviderUID            string
+	AccessTokenCiphertext  string
+	RefreshTokenCiphertext string
+	ProviderExpiresAt      *time.Time
+}
+
+// SocialLinkTokens is the slice of recovery_tokens the confirmation needs: the
+// live lookup and the conditional spend. Declared here, at the consumer, for the
+// reason SocialAccounts is: the take-over decision belongs in this use case and
+// is testable without a database. The concrete *recovery.Store implements both
+// methods, so there is no adapter that could disagree about the purpose.
+type SocialLinkTokens interface {
+	Live(ctx context.Context, q db.Querier, digest string, purpose recovery.Purpose, now time.Time) (recovery.Token, error)
+	Consume(ctx context.Context, q db.Querier, tokenID id.UUID, at time.Time) (bool, error)
+}
+
+// SocialLinkConfirmInput is the credential from the emailed link and the browser
+// facts the session records. There is no password and no redirect: the token is
+// the only credential, and the caller already owns the channel it arrived over.
+type SocialLinkConfirmInput struct {
+	Token     string
+	UserAgent string
+	IP        *netip.Addr
+}
+
+// SocialOption configures the optional social-link proof seam.
+//
+// It is an option rather than two more constructor arguments because a
+// deployment with no mail path runs the same social service and must keep its
+// original address-collision refusal. A service built without this option
+// simply has no proof to send and no confirmation route to serve.
+type SocialOption func(*SocialService)
+
+// WithSocialLinkProof gives the social use case its proof sender and its token
+// store. Both are required together: a sender with no store could send a proof
+// nobody could confirm, and a store with no sender would be a second way to
+// mint a token nobody was told about.
+func WithSocialLinkProof(sender SocialLinkProofSender, tokens SocialLinkTokens) SocialOption {
+	return func(s *SocialService) {
+		s.linkSender = sender
+		s.linkTokens = tokens
+	}
+}
+
 // SocialService is the use case behind the two social-login routes.
 //
 // It borrows Service rather than duplicating it: the session minting, the
@@ -72,6 +154,9 @@ type SocialService struct {
 	client   SocialExchanger
 	store    SocialAccounts
 	sealer   SocialSealer
+
+	linkSender SocialLinkProofSender
+	linkTokens SocialLinkTokens
 }
 
 // NewSocialService wires the social-login use case.
@@ -86,8 +171,13 @@ func NewSocialService(
 	client SocialExchanger,
 	store SocialAccounts,
 	sealer SocialSealer,
+	opts ...SocialOption,
 ) *SocialService {
-	return &SocialService{auth: a, registry: registry, client: client, store: store, sealer: sealer}
+	s := &SocialService{auth: a, registry: registry, client: client, store: store, sealer: sealer}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // SocialCallbackInput is one completed provider round trip.
@@ -183,8 +273,7 @@ func (s *SocialService) signIn(
 		existing, err := s.auth.users.ByEmail(ctx, s.auth.read.Queryer(), identity.Email)
 		switch {
 		case err == nil:
-			_ = existing
-			return LoginResult{}, ErrSocialEmailInUse
+			return s.proveEmail(ctx, existing, provider, identity, sealed, in)
 		case errors.Is(err, users.ErrNotFound):
 			return s.createAndSignIn(ctx, provider, identity, sealed, in, now)
 		default:
@@ -194,6 +283,141 @@ func (s *SocialService) signIn(
 	default:
 		return LoginResult{}, fmt.Errorf("looking up a connected account: %w", err)
 	}
+}
+
+// proveEmail is the signed-out collision path: a provider verified an address
+// this service already knows, but its provider identity is not linked yet.
+//
+// AUTO-LINKING IS THE TAKEOVER THIS REPLACES. A callback alone proves only that
+// the provider said the address; anybody who controls that provider identity can
+// produce the same assertion. So the callback sends a one-use proof to the
+// address and stops. The account owner clicking that link is the second fact,
+// and ConfirmSocialLink is where the two become a connection.
+//
+// A deployment with no mail path keeps the original hard refusal: the callback
+// never mints a token it cannot deliver, and never tells the caller a mail is on
+// its way when none was sent. A caller with no proof sender at all is the same
+// case — the service cannot do better than refuse.
+func (s *SocialService) proveEmail(
+	ctx context.Context,
+	existing users.User,
+	provider oauth.Provider,
+	identity oauth.Identity,
+	sealed oauth.StoredTokens,
+	in SocialCallbackInput,
+) (LoginResult, error) {
+	if s.linkSender == nil {
+		return LoginResult{}, ErrSocialEmailInUse
+	}
+
+	err := s.linkSender.SendSocialLinkProof(ctx, SocialLinkProofInput{
+		UserID:                 existing.ID,
+		Email:                  identity.Email,
+		Provider:               provider.Name,
+		ProviderUID:            identity.ProviderUID,
+		AccessTokenCiphertext:  sealed.AccessTokenCiphertext,
+		RefreshTokenCiphertext: sealed.RefreshTokenCiphertext,
+		ProviderExpiresAt:      sealed.ExpiresAt,
+	})
+	switch {
+	case err == nil:
+		return LoginResult{}, ErrSocialLinkConfirmationSent
+	case errors.Is(err, ErrSocialLinkProofUnavailable), errors.Is(err, recovery.ErrNoMailer):
+		return LoginResult{}, ErrSocialEmailInUse
+	default:
+		return LoginResult{}, fmt.Errorf("sending a social account link proof: %w", err)
+	}
+}
+
+// ConfirmSocialLink spends the emailed proof, creates exactly one connected
+// account, and mints the SAME session a password login would mint.
+//
+// THE BINDING IS RE-READ FROM THE ROW, NOT TRUSTED FROM THE REQUEST: the address,
+// provider and provider uid travelled in the token the service mailed, and this
+// method refuses a proof whose account address no longer matches the address it
+// was issued for. A proof for one mailbox can never authorize another account,
+// and a proof for one provider identity cannot link a different one.
+//
+// EVERY REFUSAL BEFORE THE SPEND LEAVES THE TOKEN LIVE, and the spend itself is a
+// conditional UPDATE inside the same transaction as the account insert. A
+// double-clicked link therefore creates one row and one session, and a failed
+// insert rolls the spend back. A second factor or an unverified address is
+// refused BEFORE the spend — this route is not a way around either gate.
+func (s *SocialService) ConfirmSocialLink(ctx context.Context, in SocialLinkConfirmInput) (LoginResult, error) {
+	if s.linkTokens == nil || in.Token == "" {
+		return LoginResult{}, ErrSocialLinkTokenNotFound
+	}
+
+	now := s.auth.clock.Now()
+	live, err := s.linkTokens.Live(ctx, s.auth.read.Queryer(),
+		sessions.Digest(in.Token), recovery.PurposeSocialLink, now)
+	if err != nil {
+		if errors.Is(err, recovery.ErrTokenNotFound) {
+			return LoginResult{}, ErrSocialLinkTokenNotFound
+		}
+		return LoginResult{}, fmt.Errorf("resolving a social link confirmation: %w", err)
+	}
+
+	address := live.SocialEmail
+	if address == "" {
+		address = live.Email
+	}
+	if live.UserID.IsZero() || address == "" || live.Provider == "" ||
+		live.ProviderUID == "" || live.AccessTokenCiphertext == "" {
+		return LoginResult{}, ErrSocialLinkTokenNotFound
+	}
+
+	user, err := s.auth.users.ByID(ctx, s.auth.read.Queryer(), live.UserID)
+	if err != nil {
+		if errors.Is(err, users.ErrNotFound) {
+			return LoginResult{}, ErrSocialLinkTokenNotFound
+		}
+		return LoginResult{}, fmt.Errorf("looking up the subject of a social link confirmation: %w", err)
+	}
+	if user.Email != address || user.IsDisabled() {
+		return LoginResult{}, ErrSocialLinkTokenNotFound
+	}
+	if s.auth.requireEmailVerification && !user.IsVerified() {
+		return LoginResult{}, ErrSocialLinkTokenNotFound
+	}
+	required, err := s.auth.requiresSecondFactor(ctx, user.ID)
+	if errors.Is(err, ErrNoSecondFactor) {
+		required = false
+	} else if err != nil {
+		return LoginResult{}, fmt.Errorf("checking the subject's second factor: %w", err)
+	}
+	if required {
+		return LoginResult{}, ErrSocialLinkTokenNotFound
+	}
+
+	err = s.auth.uow.Do(ctx, func(ctx context.Context, q db.Querier) error {
+		spent, err := s.linkTokens.Consume(ctx, q, live.ID, now)
+		if err != nil {
+			return err
+		}
+		if !spent {
+			return ErrSocialLinkTokenNotFound
+		}
+		if _, err := s.store.Create(ctx, q, oauth.NewAccount{
+			UserID:                 live.UserID,
+			Provider:               live.Provider,
+			ProviderUID:            live.ProviderUID,
+			AccessTokenCiphertext:  live.AccessTokenCiphertext,
+			RefreshTokenCiphertext: live.RefreshTokenCiphertext,
+			ExpiresAt:              live.ProviderExpiresAt,
+		}); err != nil {
+			if errors.Is(err, oauth.ErrAlreadyLinked) {
+				return ErrSocialLinkTokenNotFound
+			}
+			return fmt.Errorf("creating the confirmed social account link: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return LoginResult{}, err
+	}
+
+	return s.auth.startLogin(ctx, user, LoginInput{UserAgent: in.UserAgent, IP: in.IP}, now)
 }
 
 func (s *SocialService) signInAs(

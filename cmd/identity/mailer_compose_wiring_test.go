@@ -154,6 +154,7 @@ func TestTheComposeServiceDeclaresTheCourierClientConfig(t *testing.T) {
 		"EMAIL_VERIFICATION_LINK_TEMPLATE",
 		"INVITATION_LINK_TEMPLATE",
 		"EMAIL_CHANGE_LINK_TEMPLATE",
+		"SOCIAL_LINK_TEMPLATE",
 	} {
 		raw, ok := env[variable]
 		if !ok {

@@ -6,6 +6,24 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added (email-proof social account linking)
+
+- A signed-out social callback that finds an existing address with no connected
+  provider identity now sends a single-use `social_link` email instead of the
+  hard 409, when the deployment can send mail. The callback answers `409` with
+  code `link_confirmation_sent` and a detail that names no address; with no mail
+  path the original `409 conflict` is kept, and no token is ever minted there.
+- `POST /v1/social-link/confirm` spends that proof and answers the same
+  `{token, expires_at}` and `__Host-session` as `POST /v1/session`. The proof binds
+  the exact address, provider and provider uid, is single-use, creates exactly one
+  connected-account row in the spend transaction, and is refused with one `404`
+  when unknown, spent, expired or mismatched. No password is required.
+- `courier.ref` is pinned to `6d7346de…`, which adds NotificationType
+  `social_link`; `TypeSocialLink`, the per-purpose `SOCIAL_LINK_TEMPLATE` and a
+  `{provider}` substitution in link templates are added with it. Migration 00045
+  teaches `recovery_tokens` the fifth purpose and its binding columns. The
+  generated client and `coverage-exclusions` are restated from the document.
+
 ### Added (connected-account management; contract 1.20.0)
 
 - `GET /v1/connected-accounts` returns the signed-in user's linked providers as

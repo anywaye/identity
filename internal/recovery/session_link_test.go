@@ -64,7 +64,11 @@ func TestASessionLinkIsOneRowOfTheMachineAndNothingElse(t *testing.T) {
 		switch column {
 		case "id", "user_id", "purpose", "token_digest", "target_email",
 			"target_token_digest", "created_at", "expires_at",
-			"token_consumed_at", "target_consumed_at":
+			"token_consumed_at", "target_consumed_at",
+			// The social_link binding columns. A session link row leaves every one
+			// of them NULL; the CHECK in 00045 makes that a database fact.
+			"social_email", "provider", "provider_uid", "access_token_ciphertext",
+			"refresh_token_ciphertext", "provider_expires_at":
 		default:
 			t.Errorf("the table grew a column this file has never heard of: %q; read it here "+
 				"and say what a session link is doing in it", column)

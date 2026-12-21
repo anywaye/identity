@@ -12,6 +12,7 @@ const (
 
 	invitationLinkTemplate = "https://app.example.com/invitations/accept?token=" + TokenPlaceholder
 	changeLinkTemplate     = "https://app.example.com/confirm-change?token=" + TokenPlaceholder
+	socialLinkTemplate     = "https://app.example.com/connect/{provider}?token=" + TokenPlaceholder
 )
 
 func testLinkTemplates() map[recovery.Purpose]string {
@@ -19,6 +20,7 @@ func testLinkTemplates() map[recovery.Purpose]string {
 		recovery.PurposePasswordReset: resetLinkTemplate,
 		recovery.PurposeVerifyEmail:   verifyLinkTemplate,
 		recovery.PurposeEmailChange:   changeLinkTemplate,
+		recovery.PurposeSocialLink:    socialLinkTemplate,
 	}
 }
 

@@ -668,6 +668,7 @@ var linkTemplateVariables = map[recovery.Purpose]string{
 	recovery.PurposePasswordReset: "PASSWORD_RESET_LINK_TEMPLATE",
 	recovery.PurposeVerifyEmail:   "EMAIL_VERIFICATION_LINK_TEMPLATE",
 	recovery.PurposeEmailChange:   "EMAIL_CHANGE_LINK_TEMPLATE",
+	recovery.PurposeSocialLink:    "SOCIAL_LINK_TEMPLATE",
 }
 
 func (c *Config) loadCourier(lookup Lookup) error {
@@ -895,12 +896,14 @@ func resolveLinkTemplates(lookup Lookup) (map[recovery.Purpose]string, error) {
 		return nil, fmt.Errorf("%w: a deployment that can send mail needs at least one link "+
 			"template: set %s to the screen that redeems a password reset, %s to the "+
 			"screen that redeems an address confirmation, %s to the screen that redeems "+
-			"an email-change confirmation, or %s to apply to every purpose. Without one "+
+			"an email-change confirmation, %s to the screen that confirms a social "+
+			"account link, or %s to apply to every purpose. Without one "+
 			"a message arrives with nothing to click",
 			ErrInvalidCourier,
 			linkTemplateVariables[recovery.PurposePasswordReset],
 			linkTemplateVariables[recovery.PurposeVerifyEmail],
 			linkTemplateVariables[recovery.PurposeEmailChange],
+			linkTemplateVariables[recovery.PurposeSocialLink],
 			defaultLinkTemplateVariable)
 	}
 

@@ -1333,6 +1333,24 @@ func (c *Client) RedeemSessionLink(ctx context.Context, body generated.RedeemSes
 	return &out, err
 }
 
+// ConfirmSocialLink spends the emailed proof and signs the reader in. Corresponds
+// to `POST /v1/social-link/confirm`.
+//
+// **The proof is the credential, so this method presents nothing else** — no
+// `Authorization` header, no cookie and no password. Its 200 body is
+// `generated.Session`, the same type `CreateSession` returns, because a confirmed
+// email link mints exactly the session a correct password would. The caller that
+// clicked the link adopts the 200 session; a 404 means the proof was unknown,
+// spent, expired or bound to a different address or identity, and one answer
+// covers all of them.
+func (c *Client) ConfirmSocialLink(ctx context.Context, body generated.ConfirmSocialLinkRequest) (*generated.Session, error) {
+	var out generated.Session
+	err := call(c, "confirmSocialLink", func() (*http.Response, error) {
+		return c.transport.ConfirmSocialLink(ctx, body)
+	}, &out)
+	return &out, err
+}
+
 // ListAPIKeys lists an account's tokens. Corresponds to
 // `GET /v1/accounts/{account_id}/api-keys`.
 //

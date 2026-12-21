@@ -16,6 +16,7 @@ var allPurposes = []recovery.Purpose{
 	recovery.PurposeVerifyEmail,
 	recovery.PurposeEmailChange,
 	recovery.PurposeSessionLink,
+	recovery.PurposeSocialLink,
 }
 
 func deploymentEnv(overrides map[string]string) map[string]string {
@@ -26,6 +27,7 @@ func deploymentEnv(overrides map[string]string) map[string]string {
 		"EMAIL_VERIFICATION_LINK_TEMPLATE": "https://app.example.com/verify-email?token={token}",
 		"INVITATION_LINK_TEMPLATE":         "https://app.example.com/invitations/accept?token={token}",
 		"EMAIL_CHANGE_LINK_TEMPLATE":       "https://app.example.com/confirm-change?token={token}",
+		"SOCIAL_LINK_TEMPLATE":             "https://app.example.com/connect?token={token}",
 		"SIGNUP_SIGNING_KEY":               base64.RawURLEncoding.EncodeToString([]byte("0123456789abcdef0123456789abcdef")),
 	}
 	for key, value := range overrides {
@@ -213,6 +215,7 @@ func TestEveryPurposeThisAdapterCanDeliverHasAVariableToConfigureItsLink(t *test
 			recovery.PurposePasswordReset: "https://app.example.com/reset?token={token}",
 			recovery.PurposeVerifyEmail:   "https://app.example.com/verify-email?token={token}",
 			recovery.PurposeEmailChange:   "https://app.example.com/confirm-change?token={token}",
+			recovery.PurposeSocialLink:    "https://app.example.com/connect?token={token}",
 			recovery.PurposeSessionLink:   "https://app.example.com/relay?token={token}",
 		},
 	})
@@ -226,6 +229,12 @@ func TestEveryPurposeThisAdapterCanDeliverHasAVariableToConfigureItsLink(t *test
 }
 
 func TestTheConstructorRefusesAPurposeWithNoLinkTemplate(t *testing.T) {
+	const (
+		reset  = "https://app.example.com/reset?token={token}"
+		verify = "https://app.example.com/verify-email?token={token}"
+		change = "https://app.example.com/confirm-change?token={token}"
+		social = "https://app.example.com/connect?token={token}"
+	)
 	cases := []struct {
 		name      string
 		templates map[recovery.Purpose]string
@@ -234,26 +243,38 @@ func TestTheConstructorRefusesAPurposeWithNoLinkTemplate(t *testing.T) {
 		{
 			name: "no template for the password reset",
 			templates: map[recovery.Purpose]string{
-				recovery.PurposeVerifyEmail: "https://app.example.com/verify-email?token={token}",
-				recovery.PurposeEmailChange: "https://app.example.com/confirm-change?token={token}",
+				recovery.PurposeVerifyEmail: verify,
+				recovery.PurposeEmailChange: change,
+				recovery.PurposeSocialLink:  social,
 			},
 			wantNamed: recovery.PurposePasswordReset,
 		},
 		{
 			name: "no template for the verification",
 			templates: map[recovery.Purpose]string{
-				recovery.PurposePasswordReset: "https://app.example.com/reset?token={token}",
-				recovery.PurposeEmailChange:   "https://app.example.com/confirm-change?token={token}",
+				recovery.PurposePasswordReset: reset,
+				recovery.PurposeEmailChange:   change,
+				recovery.PurposeSocialLink:    social,
 			},
 			wantNamed: recovery.PurposeVerifyEmail,
 		},
 		{
 			name: "no template for the email change",
 			templates: map[recovery.Purpose]string{
-				recovery.PurposePasswordReset: "https://app.example.com/reset?token={token}",
-				recovery.PurposeVerifyEmail:   "https://app.example.com/verify-email?token={token}",
+				recovery.PurposePasswordReset: reset,
+				recovery.PurposeVerifyEmail:   verify,
+				recovery.PurposeSocialLink:    social,
 			},
 			wantNamed: recovery.PurposeEmailChange,
+		},
+		{
+			name: "no template for the social link",
+			templates: map[recovery.Purpose]string{
+				recovery.PurposePasswordReset: reset,
+				recovery.PurposeVerifyEmail:   verify,
+				recovery.PurposeEmailChange:   change,
+			},
+			wantNamed: recovery.PurposeSocialLink,
 		},
 		{
 			name:      "no template for any of them",
@@ -296,16 +317,17 @@ func TestEachPurposesLinkTemplateIsHeldToTheSameThreeRefusals(t *testing.T) {
 		recovery.PurposePasswordReset: "https://app.example.com/reset?token={token}",
 		recovery.PurposeVerifyEmail:   "https://app.example.com/verify-email?token={token}",
 		recovery.PurposeEmailChange:   "https://app.example.com/confirm-change?token={token}",
+		recovery.PurposeSocialLink:    "https://app.example.com/connect?token={token}",
 	}
 
 	purposes := make([]recovery.Purpose, 0, len(linkPurposeFor))
 	for _, purpose := range linkPurposeFor {
 		purposes = append(purposes, purpose)
 	}
-	if len(purposes) != 3 {
-		t.Fatalf("%d purposes have a link, want 3 (password reset, address verification "+
-			"and the current-address half of an email change); the new-address half is "+
-			"courier's one message with no link and must not grow a template here",
+	if len(purposes) != 4 {
+		t.Fatalf("%d purposes have a link, want 4 (password reset, address verification, "+
+			"the current-address half of an email change and the social link); the new-address "+
+			"half is courier's one message with no link and must not grow a template here",
 			len(purposes))
 	}
 
@@ -317,6 +339,7 @@ func TestEachPurposesLinkTemplateIsHeldToTheSameThreeRefusals(t *testing.T) {
 					recovery.PurposePasswordReset: accepted[recovery.PurposePasswordReset],
 					recovery.PurposeVerifyEmail:   accepted[recovery.PurposeVerifyEmail],
 					recovery.PurposeEmailChange:   accepted[recovery.PurposeEmailChange],
+					recovery.PurposeSocialLink:    accepted[recovery.PurposeSocialLink],
 				},
 			}); err != nil {
 				t.Fatalf("a working configuration was refused: %v", err)

@@ -27,6 +27,7 @@ services:
       PASSWORD_RESET_LINK_TEMPLATE: "${APP_BASE_URL:-http://localhost:3997}/reset-password?token={token}"
       EMAIL_VERIFICATION_LINK_TEMPLATE: "${APP_BASE_URL:-http://localhost:3997}/verify-email/confirm?token={token}"
       EMAIL_CHANGE_LINK_TEMPLATE: "${APP_BASE_URL:-http://localhost:3997}/email-change/confirm?token={token}"
+      SOCIAL_LINK_TEMPLATE: "${APP_BASE_URL:-http://localhost:3997}/connect/{provider}?token={token}"
 
       INVITATION_LINK_TEMPLATE: "${APP_BASE_URL:-http://localhost:3997}/invitations/accept?token={token}"
 

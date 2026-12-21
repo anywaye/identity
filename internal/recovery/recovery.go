@@ -28,6 +28,12 @@ const (
 	PurposeEmailChange Purpose = "email_change"
 
 	PurposeSessionLink Purpose = "session_link"
+
+	// PurposeSocialLink is the email proof that a provider identity may be connected
+	// to an account that already exists. Unlike PurposeSessionLink it IS delivered by
+	// this service: the token goes in a courier social_link mail to the address the
+	// provider reported, and the reader's click is what confirms the connection.
+	PurposeSocialLink Purpose = "social_link"
 )
 
 func allPurposes() []Purpose {
@@ -36,6 +42,7 @@ func allPurposes() []Purpose {
 		PurposeVerifyEmail,
 		PurposeEmailChange,
 		PurposeSessionLink,
+		PurposeSocialLink,
 	}
 }
 
@@ -80,7 +87,7 @@ func TTLFor(p Purpose) time.Duration {
 	switch p {
 	case PurposeVerifyEmail, PurposeEmailChange:
 		return VerifyEmailTTL
-	case PurposeSessionLink:
+	case PurposeSessionLink, PurposeSocialLink:
 		return SessionLinkTTL
 	default:
 		return PasswordResetTTL
@@ -144,6 +151,12 @@ type Message struct {
 	Body    string
 
 	UserID id.UUID
+
+	// Provider is the fact courier's social_link notifier needs to name in both
+	// bodies: which provider identity is being connected. It is a fact about the
+	// message's subject, not a rendering decision — the same category as UserID —
+	// and no other message sets it.
+	Provider string
 }
 
 // Mailer hands one rendered message to the platform's mail service.

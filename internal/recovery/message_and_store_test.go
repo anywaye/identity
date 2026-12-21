@@ -93,6 +93,7 @@ func TestThePurposesAreAClosedSetThatTheSchemaAgreesWith(t *testing.T) {
 		PurposeVerifyEmail:   true,
 		PurposeEmailChange:   true,
 		PurposeSessionLink:   true,
+		PurposeSocialLink:    true,
 	}
 	for _, p := range allPurposes() {
 		if !want[p] {
