@@ -512,6 +512,7 @@ var identityTypes = []string{
 	TypeAccountSecurity,
 	TypeEmailChangeCurrent,
 	TypeEmailChangeNew,
+	TypeSocialLink,
 }
 
 func extractNotificationTypes(raw []byte) ([]string, error) {
