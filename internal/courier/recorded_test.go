@@ -512,6 +512,8 @@ var identityTypes = []string{
 	TypeAccountSecurity,
 	TypeEmailChangeCurrent,
 	TypeEmailChangeNew,
+	TypeReceipt,
+	TypePaymentFailed,
 	TypeSocialLink,
 }
 

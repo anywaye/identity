@@ -11,6 +11,8 @@ var courierRequired = map[string][]string{
 	TypeAccountSecurity:    {"user_id", "to", "reason"},
 	TypeEmailChangeCurrent: {"user_id", "to", "url"},
 	TypeEmailChangeNew:     {"user_id", "to", "previous_email"},
+	TypeReceipt:            {"user_id", "to", "amount_display"},
+	TypePaymentFailed:      {"user_id", "to", "amount_display"},
 	TypeSocialLink:         {"user_id", "to", "url", "provider"},
 }
 

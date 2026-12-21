@@ -303,7 +303,7 @@ func (m *RecoveryMailer) Send(ctx context.Context, message recovery.Message) err
 	if !ok {
 		m.log("refusing a message courier has no type for",
 			"subject", message.Subject,
-			"reason", "courier's NotificationType is [welcome, password_reset, team_invitation, account_security, email_change_current, email_change_new, social_link] and this service's courierTypeFor has no entry for it — a message kind that is not in the table is refused rather than delivered by a fallback that guessed",
+			"reason", "courier's NotificationType is [welcome, password_reset, team_invitation, account_security, email_change_current, email_change_new, receipt, payment_failed, social_link] and this service's courierTypeFor has no entry for it — a message kind that is not in the table is refused rather than delivered by a fallback that guessed",
 		)
 		return fmt.Errorf("%w: %q", ErrUnsupportedMessage, message.Subject)
 	}
