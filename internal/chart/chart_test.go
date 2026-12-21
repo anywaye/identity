@@ -158,6 +158,26 @@ func applicationTargetRevision(t *testing.T) string {
 	return mustChild(t, source, "targetRevision")
 }
 
+// TestTheRedirectAllowListIsInTheChartDefaultsAndTheProductionOverlay holds
+// the two places that can carry this variable together. The Application's
+// helm.values overlays only the keys it names, so a chart without the default
+// loses the allow-list in any deployment that does not apply the Application
+// separately; a value that differs between the two is a different set of
+// reachable redirect origins depending on which one was last applied.
+func TestTheRedirectAllowListIsInTheChartDefaultsAndTheProductionOverlay(t *testing.T) {
+	const want = "https://anywaye.com,https://www.anywaye.com,https://kawibot.com,https://www.kawibot.com"
+
+	chartEnv := mustChildMap(t, mustParse(t, chartRoot(t), "values.yaml"), "env")
+	if got := mustChild(t, chartEnv, "OAUTH_ALLOWED_REDIRECT_BASES"); got != want {
+		t.Errorf("chart/values.yaml env OAUTH_ALLOWED_REDIRECT_BASES = %q, want %q", got, want)
+	}
+
+	appEnv := mustChildMap(t, applicationHelmValues(t), "env")
+	if got := mustChild(t, appEnv, "OAUTH_ALLOWED_REDIRECT_BASES"); got != want {
+		t.Errorf("the production Application's env OAUTH_ALLOWED_REDIRECT_BASES = %q, want %q", got, want)
+	}
+}
+
 // TestValuesCarryTheFactsADeploymentEdits holds the deployment-time
 // half: the image tag's seam to the chart version, the Ingress's
 // off-by-default gate and the issuer it names, and the Service port's

@@ -123,6 +123,7 @@ type RateLimit struct {
 
 const (
 	OAuthRedirectBaseURLVar       = "OAUTH_REDIRECT_BASE_URL"
+	OAuthAllowedRedirectBasesVar  = "OAUTH_ALLOWED_REDIRECT_BASES"
 	OAuthEncryptionKeyVar         = "OAUTH_ENCRYPTION_KEY"
 	OAuthGoogleClientIDVar        = "OAUTH_GOOGLE_CLIENT_ID"
 	OAuthGoogleClientSecretVar    = "OAUTH_GOOGLE_CLIENT_SECRET"
@@ -520,9 +521,16 @@ func (c *Config) loadOAuth(lookup Lookup) error {
 		return fmt.Errorf("%w: %w", ErrInvalidOAuth, err)
 	}
 
+	defaultBase := lookupValue(lookup, OAuthRedirectBaseURLVar)
+	allowed, err := parseAllowedRedirectBases(lookupValue(lookup, OAuthAllowedRedirectBasesVar), defaultBase)
+	if err != nil {
+		return err
+	}
+
 	c.OAuth = oauth.Settings{
-		RedirectBaseURL: lookupValue(lookup, OAuthRedirectBaseURLVar),
-		EncryptionKey:   lookupValue(lookup, OAuthEncryptionKeyVar),
+		RedirectBaseURL:      defaultBase,
+		AllowedRedirectBases: allowed,
+		EncryptionKey:        lookupValue(lookup, OAuthEncryptionKeyVar),
 		Google: oauth.ProviderSettings{
 			ClientID:     lookupValue(lookup, OAuthGoogleClientIDVar),
 			ClientSecret: lookupValue(lookup, OAuthGoogleClientSecretVar),
@@ -551,6 +559,75 @@ func (c *Config) loadOAuth(lookup Lookup) error {
 		return fmt.Errorf("%w: %w", ErrInvalidOAuth, err)
 	}
 	return nil
+}
+
+// parseAllowedRedirectBases reads OAUTH_ALLOWED_REDIRECT_BASES into the exact
+// strings the request-time comparison uses.
+//
+// An absent variable inherits the origin of OAUTH_REDIRECT_BASE_URL, which is
+// what makes this addition invisible to a deployment that has not opted in:
+// its one permitted origin stays the one base it already had. A present but
+// malformed entry is a startup failure, never a skipped entry — a list that
+// quietly loses a member is a deployment that believes an origin is reachable
+// when the start route will refuse it.
+func parseAllowedRedirectBases(raw, defaultBase string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		if defaultBase == "" {
+			return nil, nil
+		}
+		origin, err := redirectOrigin(defaultBase)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s inherits %s, which is unusable: %w",
+				ErrInvalidOAuth, OAuthAllowedRedirectBasesVar, OAuthRedirectBaseURLVar, err)
+		}
+		return []string{origin}, nil
+	}
+
+	out := make([]string, 0, strings.Count(raw, ",")+1)
+	for _, field := range strings.Split(raw, ",") {
+		entry := strings.TrimSpace(field)
+		origin, err := parseRedirectOrigin(entry)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s: %q: %w", ErrInvalidOAuth, OAuthAllowedRedirectBasesVar, entry, err)
+		}
+		out = append(out, origin)
+	}
+	return out, nil
+}
+
+// parseRedirectOrigin accepts a bare scheme://host[:port] and nothing else.
+// A single trailing slash is tolerated because it is how people write an
+// origin; a second slash, a path, a query and a fragment are not.
+func parseRedirectOrigin(value string) (string, error) {
+	normalized := strings.TrimSuffix(value, "/")
+	if normalized == "" || strings.HasSuffix(normalized, "/") {
+		return "", fmt.Errorf("an origin has no path")
+	}
+	origin, err := redirectOrigin(normalized)
+	if err != nil {
+		return "", err
+	}
+	if normalized != origin {
+		return "", fmt.Errorf("%q is not a bare origin; want %q", value, origin)
+	}
+	return origin, nil
+}
+
+// redirectOrigin drops the path of the legacy redirect base, which is allowed
+// to carry one. It is only used to derive the inherited allow-list entry; the
+// default base itself is still passed through unchanged.
+func redirectOrigin(value string) (string, error) {
+	parsed, err := url.Parse(value)
+	if err != nil {
+		return "", fmt.Errorf("it is not a URL: %w", err)
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return "", fmt.Errorf("scheme %q is not http or https", parsed.Scheme)
+	}
+	if parsed.Host == "" || parsed.User != nil {
+		return "", fmt.Errorf("%q is not an origin with a host and no userinfo", value)
+	}
+	return parsed.Scheme + "://" + parsed.Host, nil
 }
 
 func oauthEndpointVariable(err error) string {

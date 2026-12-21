@@ -67,11 +67,18 @@ func (p ProviderSettings) halfConfigured() bool {
 // answers 404, and the record of it belongs here rather than in the history.
 type Settings struct {
 	RedirectBaseURL string
-	EncryptionKey   string
-	Google          ProviderSettings
-	GitHub          ProviderSettings
-	Microsoft       ProviderSettings
-	Apple           ProviderSettings
+
+	// AllowedRedirectBases is the set of origins a start request may select
+	// with ?redirect_base=. It is read and validated in internal/config, where
+	// the environment belongs; this struct carries the result to the registry
+	// that answers the question at request time.
+	AllowedRedirectBases []string
+
+	EncryptionKey string
+	Google        ProviderSettings
+	GitHub        ProviderSettings
+	Microsoft     ProviderSettings
+	Apple         ProviderSettings
 }
 
 // Validate reports whether these settings can be used to serve sign-in.

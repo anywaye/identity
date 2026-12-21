@@ -77,14 +77,20 @@ func NewClient(opts ClientOptions) *Client {
 //
 // The redirect URI is the same one the authorize step offered, and it has to be:
 // both providers compare it against the registered value and refuse a mismatch
-// without saying which of the two URLs was wrong.
-func (c *Client) Exchange(ctx context.Context, p Provider, code string) (Tokens, error) {
+// without saying which of the two URLs was wrong. An empty redirectBase means
+// the flow started before per-request bases existed and uses the configured
+// one; a non-empty one came from the state cookie identity issued.
+func (c *Client) Exchange(ctx context.Context, p Provider, code, redirectBase string) (Tokens, error) {
 	if strings.TrimSpace(code) == "" {
 		return Tokens{}, fmt.Errorf("%w: no code was presented", ErrCodeRefused)
 	}
 
+	base := c.redirectBase
+	if redirectBase != "" {
+		base = redirectBase
+	}
 	conf := p.oauth2Config()
-	conf.RedirectURL = p.RedirectURI(c.redirectBase)
+	conf.RedirectURL = p.RedirectURI(base)
 
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, c.http)
 

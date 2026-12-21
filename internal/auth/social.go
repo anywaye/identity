@@ -22,8 +22,9 @@ var (
 	ErrSocialNoProviders = errors.New("social login is not configured")
 )
 
-// SocialRegistry is the part of oauth.Registry this use case needs: the provider
-// named in the URL, and the configured base URL the callback is checked against.
+// SocialRegistry is the part of oauth.Registry this use case needs: the
+// provider named in the URL. The redirect base arrives in the callback input
+// from the state cookie, so the use case no longer reads it from the registry.
 //
 // It is an interface declared here, at the consumer, for the reason UserStore and
 // SessionStore are: the use case is testable without a registry and without a
@@ -31,7 +32,6 @@ var (
 // handlers' either.
 type SocialRegistry interface {
 	Lookup(name string) (oauth.Provider, error)
-	RedirectBase() string
 }
 
 // SocialExchanger is the part of oauth.Client: the code-for-token exchange and the
@@ -39,7 +39,7 @@ type SocialRegistry interface {
 // not the other is a flow that either mints a session for nobody or never learns
 // who it is minting one for.
 type SocialExchanger interface {
-	Exchange(ctx context.Context, p oauth.Provider, code string) (oauth.Tokens, error)
+	Exchange(ctx context.Context, p oauth.Provider, code, redirectBase string) (oauth.Tokens, error)
 	Identity(ctx context.Context, p oauth.Provider, tokens oauth.Tokens) (oauth.Identity, error)
 }
 
@@ -95,6 +95,11 @@ type SocialCallbackInput struct {
 	Provider string
 	Code     string
 
+	// RedirectBase is the origin read from the state cookie, never from the
+	// callback's query string. Empty means the flow started before this option
+	// existed and the configured base applies.
+	RedirectBase string
+
 	LinkTo users.User
 
 	UserAgent string
@@ -122,7 +127,7 @@ func (s *SocialService) Callback(ctx context.Context, in SocialCallbackInput) (L
 		return LoginResult{}, err
 	}
 
-	tokens, err := s.client.Exchange(ctx, provider, in.Code)
+	tokens, err := s.client.Exchange(ctx, provider, in.Code, in.RedirectBase)
 	if err != nil {
 		return LoginResult{}, err
 	}

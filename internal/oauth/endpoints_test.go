@@ -171,7 +171,7 @@ func TestTokenUserInfoAndEmailsOverridesReachTheCallsThisServiceMakes(t *testing
 			before := len(server.Hits())
 
 			p := providers[tt.provider]
-			exchanged, err := client.Exchange(context.Background(), p, "fake-code")
+			exchanged, err := client.Exchange(context.Background(), p, "fake-code", "")
 			if err != nil {
 				t.Fatalf("Exchange: %v", err)
 			}
@@ -205,7 +205,7 @@ func TestWithNoOverridesSetTheOnlyOutboundCallsAreTheShippedEndpoints(t *testing
 	ctx := context.Background()
 
 	for _, p := range configuredProviders().Providers() {
-		if _, err := client.Exchange(ctx, p, "fake-code"); !errors.Is(err, ErrProviderUnavailable) {
+		if _, err := client.Exchange(ctx, p, "fake-code", ""); !errors.Is(err, ErrProviderUnavailable) {
 			t.Errorf("%s Exchange = %v, want ErrProviderUnavailable", p.Name, err)
 		}
 		if _, err := client.Identity(ctx, p, Tokens{AccessToken: "t"}); !errors.Is(err, ErrProviderUnavailable) {

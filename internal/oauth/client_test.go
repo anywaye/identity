@@ -21,13 +21,32 @@ func newTestClient(t *testing.T) *oauth.Client {
 	return oauth.NewClient(oauth.ClientOptions{RedirectBaseURL: "https://identity.anywaye.com"})
 }
 
+func TestClientExchangeUsesTheBaseChosenAtTheStartOfTheFlow(t *testing.T) {
+	t.Parallel()
+
+	server := oauthtest.NewServer(t)
+	provider := server.Provider(t, oauth.Google())
+
+	_, err := newTestClient(t).Exchange(context.Background(), provider, server.Code, "https://kawibot.com")
+	if err != nil {
+		t.Fatalf("Exchange: %v", err)
+	}
+
+	want := "https://kawibot.com/v1/auth/oauth/google/callback"
+	if got := server.LastTokenForm().Get("redirect_uri"); got != want {
+		t.Errorf("redirect_uri = %q, want %q. Google compares this byte-for-byte with the "+
+			"registered callback; the authorize step and the exchange must agree on the "+
+			"base the browser actually started on.", got, want)
+	}
+}
+
 func TestClientExchangeSendsTheCodeAndTheRedirectURI(t *testing.T) {
 	t.Parallel()
 
 	server := oauthtest.NewServer(t)
 	provider := server.Provider(t, oauth.Google())
 
-	tokens, err := newTestClient(t).Exchange(context.Background(), provider, server.Code)
+	tokens, err := newTestClient(t).Exchange(context.Background(), provider, server.Code, "")
 	if err != nil {
 		t.Fatalf("Exchange: %v", err)
 	}
@@ -62,7 +81,7 @@ func TestClientExchangeWithNoExpiryLeavesExpiresAtNil(t *testing.T) {
 
 	server := oauthtest.NewServer(t).WithoutExpiry()
 
-	tokens, err := newTestClient(t).Exchange(context.Background(), server.Provider(t, oauth.GitHub()), server.Code)
+	tokens, err := newTestClient(t).Exchange(context.Background(), server.Provider(t, oauth.GitHub()), server.Code, "")
 	if err != nil {
 		t.Fatalf("Exchange: %v", err)
 	}
@@ -77,7 +96,7 @@ func TestClientExchangeRefusesA200WithNoAccessToken(t *testing.T) {
 	server := oauthtest.NewServer(t)
 	server.AccessToken = ""
 
-	if _, err := newTestClient(t).Exchange(context.Background(), server.Provider(t, oauth.Google()), server.Code); err == nil {
+	if _, err := newTestClient(t).Exchange(context.Background(), server.Provider(t, oauth.Google()), server.Code, ""); err == nil {
 		t.Error("Exchange accepted a 200 with no access token")
 	}
 }
@@ -88,7 +107,7 @@ func TestClientExchangeRefusesAnEmptyCodeWithoutCallingTheProvider(t *testing.T)
 	server := oauthtest.NewServer(t)
 
 	for _, code := range []string{"", "   "} {
-		_, err := newTestClient(t).Exchange(context.Background(), server.Provider(t, oauth.Google()), code)
+		_, err := newTestClient(t).Exchange(context.Background(), server.Provider(t, oauth.Google()), code, "")
 		if !errors.Is(err, oauth.ErrCodeRefused) {
 			t.Errorf("Exchange(%q) = %v, want ErrCodeRefused", code, err)
 		}
@@ -103,7 +122,7 @@ func TestClientExchangeMapsAProviderRefusal(t *testing.T) {
 
 	server := oauthtest.NewServer(t).FailToken(http.StatusBadRequest)
 
-	_, err := newTestClient(t).Exchange(context.Background(), server.Provider(t, oauth.Google()), "a-code-the-provider-never-issued")
+	_, err := newTestClient(t).Exchange(context.Background(), server.Provider(t, oauth.Google()), "a-code-the-provider-never-issued", "")
 	if !errors.Is(err, oauth.ErrCodeRefused) {
 		t.Errorf("Exchange = %v, want ErrCodeRefused", err)
 	}
@@ -120,7 +139,7 @@ func TestClientExchangeMapsAProviderOutage(t *testing.T) {
 			t.Parallel()
 
 			server := oauthtest.NewServer(t).FailToken(status)
-			_, err := newTestClient(t).Exchange(context.Background(), server.Provider(t, oauth.Google()), server.Code)
+			_, err := newTestClient(t).Exchange(context.Background(), server.Provider(t, oauth.Google()), server.Code, "")
 			if !errors.Is(err, oauth.ErrProviderUnavailable) {
 				t.Errorf("Exchange with a %d = %v, want ErrProviderUnavailable", status, err)
 			}
@@ -135,7 +154,7 @@ func TestClientExchangeMapsAnUnreachableProvider(t *testing.T) {
 	provider := server.Provider(t, oauth.Google())
 	server.Close()
 
-	_, err := newTestClient(t).Exchange(context.Background(), provider, server.Code)
+	_, err := newTestClient(t).Exchange(context.Background(), provider, server.Code, "")
 	if !errors.Is(err, oauth.ErrProviderUnavailable) {
 		t.Errorf("Exchange against a dead server = %v, want ErrProviderUnavailable", err)
 	}
@@ -146,7 +165,7 @@ func TestClientErrorsCarryTheProviderDetail(t *testing.T) {
 
 	server := oauthtest.NewServer(t).FailToken(http.StatusInternalServerError)
 
-	_, err := newTestClient(t).Exchange(context.Background(), server.Provider(t, oauth.Google()), server.Code)
+	_, err := newTestClient(t).Exchange(context.Background(), server.Provider(t, oauth.Google()), server.Code, "")
 	if err == nil {
 		t.Fatal("Exchange succeeded against a 500")
 	}
@@ -233,7 +252,7 @@ func TestClientIdentityReadsApple(t *testing.T) {
 	server := oauthtest.NewServer(t).Person("a1b2c3d4-e5f6-7890-abcd-ef1234567890", "kaka@example.com", "Kaka")
 
 	provider := server.Provider(t, oauth.Apple())
-	exchanged, err := newTestClient(t).Exchange(context.Background(), provider, server.Code)
+	exchanged, err := newTestClient(t).Exchange(context.Background(), provider, server.Code, "")
 	if err != nil {
 		t.Fatalf("Exchange: %v", err)
 	}
@@ -267,7 +286,7 @@ func TestClientIdentityRefusesAnAppleIDTokenSignedByAnUnpublishedKey(t *testing.
 		WithUnpublishedKey()
 
 	provider := server.Provider(t, oauth.Apple())
-	exchanged, err := newTestClient(t).Exchange(context.Background(), provider, server.Code)
+	exchanged, err := newTestClient(t).Exchange(context.Background(), provider, server.Code, "")
 	if err != nil {
 		t.Fatalf("Exchange: %v", err)
 	}

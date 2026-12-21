@@ -8,15 +8,27 @@ import (
 )
 
 type fakeSocial struct {
-	base string
+	base    string
+	allowed []string
 
-	requested []string
+	requested     []string
+	callbackBases []string
 
-	callbackErr error
+	callbackErr    error
+	callbackResult auth.LoginResult
 }
 
 func newFakeSocial() *fakeSocial {
-	return &fakeSocial{base: "https://identity.test"}
+	return &fakeSocial{
+		base: "https://identity.test",
+		allowed: []string{
+			"https://identity.test",
+			"https://anywaye.com",
+			"https://www.anywaye.com",
+			"https://kawibot.com",
+			"https://www.kawibot.com",
+		},
+	}
 }
 
 func (f *fakeSocial) Lookup(provider string) (oauth.Provider, error) {
@@ -29,7 +41,10 @@ func (f *fakeSocial) Lookup(provider string) (oauth.Provider, error) {
 
 func (f *fakeSocial) RedirectBase() string { return f.base }
 
+func (f *fakeSocial) AllowedRedirectBases() []string { return f.allowed }
+
 func (f *fakeSocial) Callback(_ context.Context, in auth.SocialCallbackInput) (auth.LoginResult, error) {
 	f.requested = append(f.requested, in.Provider)
-	return auth.LoginResult{}, f.callbackErr
+	f.callbackBases = append(f.callbackBases, in.RedirectBase)
+	return f.callbackResult, f.callbackErr
 }
