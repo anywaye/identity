@@ -188,6 +188,10 @@ env:
   # because helm.values overlays only the keys it names — a chart on its own
   # must still carry the origins its redirect_uri can use.
   OAUTH_ALLOWED_REDIRECT_BASES: "https://anywaye.com,https://www.anywaye.com,https://kawibot.com,https://www.kawibot.com"
+  # Non-secret: the per-project slice of that allow-list. A start that names
+  # ?project=kawibot may select ONLY kawibot's two origins; ?project=anywaye
+  # only anywaye's. With no project, the full list above still applies.
+  OAUTH_PROJECTS: '{"kawibot":["https://kawibot.com","https://www.kawibot.com"],"anywaye":["https://anywaye.com","https://www.anywaye.com"]}'
   # The social-link mail's connect screen. Non-secret: the template is a public
   # URL with two placeholders, and the one-time token is substituted at send
   # time rather than written down here. {provider} is the provider named by the

@@ -1569,7 +1569,21 @@ func (c *Client) RevokeAccountInvitations(ctx context.Context, accountId openapi
 // deployment has no credentials for, so nothing here distinguishes them and nothing
 // in this method's error does either.
 func (c *Client) StartSocialLogin(ctx context.Context, provider generated.StartSocialLoginParamsProvider) (string, error) {
-	res, err := c.transport.StartSocialLogin(ctx, provider)
+	return c.startSocialLogin(ctx, provider, nil)
+}
+
+// StartSocialLoginForProject is the same START redirect with a project key on
+// the query string. It exists as a sibling rather than a changed signature so
+// an app that has not configured OAUTH_PROJECTS keeps the exact request it
+// made before the parameter existed. The callback never reads this value: it
+// is sealed into the state cookie at the service, which is the only place the
+// round trip is decided.
+func (c *Client) StartSocialLoginForProject(ctx context.Context, provider generated.StartSocialLoginParamsProvider, project string) (string, error) {
+	return c.startSocialLogin(ctx, provider, &generated.StartSocialLoginParams{Project: &project})
+}
+
+func (c *Client) startSocialLogin(ctx context.Context, provider generated.StartSocialLoginParamsProvider, params *generated.StartSocialLoginParams) (string, error) {
+	res, err := c.transport.StartSocialLogin(ctx, provider, params)
 	if err != nil {
 		return "", c.transportError("startSocialLogin", err)
 	}

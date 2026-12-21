@@ -6,6 +6,12 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added (per-project social redirect origins)
+
+- `OAUTH_PROJECTS` maps a project key to its bare redirect origins. `GET /v1/auth/oauth/{provider}` accepts an optional `project` query parameter; when present, `redirect_base` is matched only against that project's list, and an unknown key is a `400` with no `Location` and no state cookie. Absent means the global `OAUTH_ALLOWED_REDIRECT_BASES` flow unchanged.
+- The project key travels with the base in the same sealed `__Host-oauth-state` value. The callback re-resolves the project from the cookie, re-checks the base against that project's current list, and uses the cookie's base for the token exchange. Query values at the callback are ignored and `VerifyState` is unchanged.
+- `chart/values.yaml` and the production Application carry the non-secret registry; no new secret and no migration. The committed client is regenerated from the documented `project` parameter, with `StartSocialLoginForProject` added alongside the unchanged `StartSocialLogin`.
+
 ### Changed (courier vocabulary re-sync)
 
 - `courier.ref` is pinned to `6ff0cf4b…`, which adds NotificationTypes `receipt` and

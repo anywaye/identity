@@ -37,6 +37,10 @@ type Social interface {
 	Lookup(provider string) (oauth.Provider, error)
 	RedirectBase() string
 	AllowedRedirectBases() []string
+	// ProjectRedirectBases is the allow-list for a project named on the START
+	// leg. The false case means the project is unknown; the start route refuses
+	// rather than falling back to the global list.
+	ProjectRedirectBases(project string) ([]string, bool)
 	Callback(ctx context.Context, in auth.SocialCallbackInput) (auth.LoginResult, error)
 
 	// ConfirmSocialLink spends the emailed proof and mints its session. It is on
@@ -125,23 +129,55 @@ func (o options) handleSocialStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var project string
+	var projectBases []string
+	if requested, present := r.URL.Query()["project"]; present {
+		if len(requested) != 1 {
+			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
+				"project must name exactly one project")
+			return
+		}
+		project = requested[0]
+		var known bool
+		projectBases, known = o.social.ProjectRedirectBases(project)
+		if !known {
+			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
+				"project is not one this service knows")
+			return
+		}
+	}
+
 	base := o.social.RedirectBase()
-	var state string
+	chosenBase := ""
 	if requested, present := r.URL.Query()["redirect_base"]; present {
 		if len(requested) != 1 {
 			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
 				"redirect_base must name exactly one origin")
 			return
 		}
-		chosen, ok := resolveRedirectBase(requested[0], o.social.AllowedRedirectBases())
+		allowed := o.social.AllowedRedirectBases()
+		if project != "" {
+			// A named project narrows the list: an origin that is only on the
+			// global list is NOT selectable for that project.
+			allowed = projectBases
+		}
+		chosen, ok := resolveRedirectBase(requested[0], allowed)
 		if !ok {
 			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
 				"redirect_base is not an origin this service may redirect to")
 			return
 		}
 		base = chosen
-		state, err = oauth.NewStateWithBase(provider.Name, base)
-	} else {
+		chosenBase = chosen
+	}
+
+	var state string
+	switch {
+	case project != "":
+		state, err = oauth.NewStateWithProject(provider.Name, project, chosenBase)
+	case chosenBase != "":
+		state, err = oauth.NewStateWithBase(provider.Name, chosenBase)
+	default:
 		state, err = oauth.NewState(provider.Name)
 	}
 	if err != nil {
@@ -200,10 +236,29 @@ func (o options) handleSocialCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	project, carried, ok := oauth.ProjectBaseFromState(sealedState)
+	if !ok {
+		o.clearOAuthStateCookies(w)
+		problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
+			"this social sign-in carries a state this service cannot read")
+		return
+	}
+
 	base := ""
-	if carried, ok := oauth.BaseFromState(sealedState); ok {
-		chosen, allowed := resolveRedirectBase(carried, o.social.AllowedRedirectBases())
-		if !allowed {
+	allowed := o.social.AllowedRedirectBases()
+	if project != "" {
+		var known bool
+		allowed, known = o.social.ProjectRedirectBases(project)
+		if !known {
+			o.clearOAuthStateCookies(w)
+			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
+				"the project this sign-in started on is no longer registered")
+			return
+		}
+	}
+	if carried != "" {
+		chosen, allowedBase := resolveRedirectBase(carried, allowed)
+		if !allowedBase {
 			o.clearOAuthStateCookies(w)
 			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
 				"the origin this sign-in started on is no longer allowed")

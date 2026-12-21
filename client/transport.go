@@ -91,7 +91,7 @@ type Transport interface {
 	StaffEnableUser(ctx context.Context, userId openapiTypes.UUID, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	RevokeAccountInvitation(ctx context.Context, accountId openapiTypes.UUID, invitationId openapiTypes.UUID, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	RevokeAccountInvitations(ctx context.Context, accountId openapiTypes.UUID, body generated.BulkInvitationRevocation, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
-	StartSocialLogin(ctx context.Context, provider generated.StartSocialLoginParamsProvider, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
+	StartSocialLogin(ctx context.Context, provider generated.StartSocialLoginParamsProvider, params *generated.StartSocialLoginParams, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	CompleteSocialLogin(ctx context.Context, provider generated.CompleteSocialLoginParamsProvider, params *generated.CompleteSocialLoginParams, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	RegisterAgent(ctx context.Context, body generated.RegisterAgentJSONRequestBody, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	GetAgentClaimPreview(ctx context.Context, token string, reqEditors ...generated.RequestEditorFn) (*http.Response, error)

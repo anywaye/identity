@@ -55,6 +55,10 @@ spec:
           clientSecretKey: client-secret
         env:
           OAUTH_ALLOWED_REDIRECT_BASES: "https://anywaye.com,https://www.anywaye.com,https://kawibot.com,https://www.kawibot.com"
+          # Non-secret: each project's origins, a subset of the global list
+          # above. Kept identical to chart/values.yaml so a helm.values
+          # overlay cannot change which origins a named project may select.
+          OAUTH_PROJECTS: '{"kawibot":["https://kawibot.com","https://www.kawibot.com"],"anywaye":["https://anywaye.com","https://www.anywaye.com"]}'
           SOCIAL_LINK_TEMPLATE: "https://anywaye.com/connect/{provider}?token={token}"
           AGENT_CLAIM_UI_URL: "https://anywaye.com"
           PORT: "8080"

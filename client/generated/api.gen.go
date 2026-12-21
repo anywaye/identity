@@ -2758,6 +2758,21 @@ type RevokeServicePrincipalJSONBody struct {
 	Reason *string `json:"reason,omitempty"`
 }
 
+// StartSocialLoginParams defines parameters for StartSocialLogin.
+type StartSocialLoginParams struct {
+	// Project An optional project key. When present, `redirect_base` is matched
+	// ONLY against that project's origins from `OAUTH_PROJECTS`, never
+	// against the global `OAUTH_ALLOWED_REDIRECT_BASES`. An unknown key is
+	// a `400` with no redirect and no state cookie rather than a fallback
+	// to the global list. The key and the chosen base travel together in
+	// the sealed `__Host-oauth-state` value, so the callback re-resolves
+	// the same project instead of trusting this query parameter.
+	//
+	// Omitting it is the original flow: the global allow-list and the
+	// configured redirect base are used unchanged.
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+}
+
 // StartSocialLoginParamsProvider defines parameters for StartSocialLogin.
 type StartSocialLoginParamsProvider string
 
@@ -4805,7 +4820,7 @@ type ClientInterface interface {
 	// delivered wherever they asked.
 	//
 	// Corresponds with GET /v1/auth/oauth/{provider} (the `StartSocialLogin` operationId).
-	StartSocialLogin(ctx context.Context, provider StartSocialLoginParamsProvider, reqEditors ...RequestEditorFn) (*http.Response, error)
+	StartSocialLogin(ctx context.Context, provider StartSocialLoginParamsProvider, params *StartSocialLoginParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CompleteSocialLogin Finish a social sign-in
 	//
@@ -9185,8 +9200,8 @@ func (c *Client) UpdateApplication(ctx context.Context, key string, reqEditors .
 // delivered wherever they asked.
 //
 // Corresponds with GET /v1/auth/oauth/{provider} (the `StartSocialLogin` operationId).
-func (c *Client) StartSocialLogin(ctx context.Context, provider StartSocialLoginParamsProvider, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewStartSocialLoginRequest(c.Server, provider)
+func (c *Client) StartSocialLogin(ctx context.Context, provider StartSocialLoginParamsProvider, params *StartSocialLoginParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartSocialLoginRequest(c.Server, provider, params)
 	if err != nil {
 		return nil, err
 	}
@@ -13534,7 +13549,7 @@ func NewUpdateApplicationRequest(server string, key string) (*http.Request, erro
 }
 
 // NewStartSocialLoginRequest constructs an http.Request for the StartSocialLogin method
-func NewStartSocialLoginRequest(server string, provider StartSocialLoginParamsProvider) (*http.Request, error) {
+func NewStartSocialLoginRequest(server string, provider StartSocialLoginParamsProvider, params *StartSocialLoginParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -13557,6 +13572,33 @@ func NewStartSocialLoginRequest(server string, provider StartSocialLoginParamsPr
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -16927,7 +16969,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/auth/oauth/{provider} (the `StartSocialLogin` operationId).
-	StartSocialLoginWithResponse(ctx context.Context, provider StartSocialLoginParamsProvider, reqEditors ...RequestEditorFn) (*StartSocialLoginResponse, error)
+	StartSocialLoginWithResponse(ctx context.Context, provider StartSocialLoginParamsProvider, params *StartSocialLoginParams, reqEditors ...RequestEditorFn) (*StartSocialLoginResponse, error)
 
 	// CompleteSocialLoginWithResponse Finish a social sign-in
 	//
@@ -30114,8 +30156,8 @@ func (c *ClientWithResponses) UpdateApplicationWithResponse(ctx context.Context,
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/auth/oauth/{provider} (the `StartSocialLogin` operationId).
-func (c *ClientWithResponses) StartSocialLoginWithResponse(ctx context.Context, provider StartSocialLoginParamsProvider, reqEditors ...RequestEditorFn) (*StartSocialLoginResponse, error) {
-	rsp, err := c.StartSocialLogin(ctx, provider, reqEditors...)
+func (c *ClientWithResponses) StartSocialLoginWithResponse(ctx context.Context, provider StartSocialLoginParamsProvider, params *StartSocialLoginParams, reqEditors ...RequestEditorFn) (*StartSocialLoginResponse, error) {
+	rsp, err := c.StartSocialLogin(ctx, provider, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
