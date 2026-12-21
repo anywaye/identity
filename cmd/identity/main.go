@@ -439,6 +439,7 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger) (*app, 
 			httpapi.WithAuth(authSvc),
 			httpapi.WithTenancy(tenancy),
 			httpapi.WithDeletion(deletionSvc),
+			httpapi.WithConnectedAccounts(oauth.NewStore(pool)),
 			httpapi.WithAgents(agents.NewService(pool, agents.WithClaimUI(cfg.AgentClaimUIURL))),
 			httpapi.WithApplications(applications.NewService(pool)),
 		)

@@ -514,6 +514,32 @@ func (c *Client) DeleteSessionByID(ctx context.Context, sessionId openapiTypes.U
 	})
 }
 
+// ListConnectedAccounts returns the signed-in user's linked providers.
+// Corresponds to `GET /v1/connected-accounts`.
+//
+// The schema has `additionalProperties: false` and only `id`, `provider` and
+// `created_at`: the service never sends a token, digest, provider uid or email,
+// so there is nothing on this type for a caller to log by accident. An empty
+// result is an empty slice rather than nil, matching the wire's `[]`.
+func (c *Client) ListConnectedAccounts(ctx context.Context) ([]generated.ConnectedAccount, error) {
+	var out generated.ConnectedAccountList
+	err := call(c, "listConnectedAccounts", func() (*http.Response, error) {
+		return c.transport.ListConnectedAccounts(ctx)
+	}, &out)
+	return out.ConnectedAccounts, err
+}
+
+// DeleteConnectedAccount unlinks one of the caller's providers. Corresponds to
+// `DELETE /v1/connected-accounts/{id}`.
+//
+// A 404 means the id was not one of this caller's links, and is also the answer
+// for an id that never existed; the two are deliberately indistinguishable.
+func (c *Client) DeleteConnectedAccount(ctx context.Context, id openapiTypes.UUID) error {
+	return callVoid(ctx, c, "deleteConnectedAccount", func() (*http.Response, error) {
+		return c.transport.DeleteConnectedAccount(ctx, id)
+	})
+}
+
 // CompleteSecondFactor answers a second factor and starts the session. Corresponds
 // to `POST /v1/session/mfa`.
 func (c *Client) CompleteSecondFactor(ctx context.Context, body generated.CompleteSecondFactorJSONRequestBody) (*generated.Session, error) {

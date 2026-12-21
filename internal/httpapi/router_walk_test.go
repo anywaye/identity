@@ -9,6 +9,7 @@ import (
 var conditionalSurfaces = []string{
 	"auth", "tenancy", "apiKeyCaller", "introspector", "apiKeys", "oidc",
 	"oidcClients", "servicePrincipals", "mfa", "admin", "recovery", "signup", "social",
+	"connectedAccounts",
 
 	"deletion",
 
@@ -139,6 +140,25 @@ func TestTheDriftWalkSeesTheSocialLoginSurface(t *testing.T) {
 				"deployed router, and a test suite that walks two different routers reports "+
 				"agreement about a service neither one is. Add the double to servedRoutes AND "+
 				"walkOptions.", key)
+		}
+	}
+}
+
+func TestTheWalksSeeTheConnectedAccountSurface(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []operationKey{
+		{Method: "GET", Path: "/v1/connected-accounts"},
+		{Method: "DELETE", Path: "/v1/connected-accounts/{}"},
+	} {
+		if _, seen := servedRoutes(t)[want]; !seen {
+			t.Errorf("servedRoutes did not report %s as served. The router mounts it once "+
+				"`options.connectedAccounts` is set, and this walk decides whether its document "+
+				"entry is checked in either direction", want)
+		}
+		if _, seen := routesIn(t, walkOptions())[want]; !seen {
+			t.Errorf("walkOptions did not report %s. The drift walk and the claim walk describe "+
+				"the same deployed router; add the double to both.", want)
 		}
 	}
 }

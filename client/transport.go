@@ -23,6 +23,8 @@ type Transport interface {
 	DeleteSession(ctx context.Context, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	ListSessions(ctx context.Context, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	DeleteSessionByID(ctx context.Context, sessionId openapiTypes.UUID, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
+	ListConnectedAccounts(ctx context.Context, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
+	DeleteConnectedAccount(ctx context.Context, id openapiTypes.UUID, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	CompleteSecondFactor(ctx context.Context, body generated.CompleteSecondFactorJSONRequestBody, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	MintSessionToken(ctx context.Context, body generated.MintSessionTokenJSONRequestBody, reqEditors ...generated.RequestEditorFn) (*http.Response, error)
 	GetMFAStatus(ctx context.Context, reqEditors ...generated.RequestEditorFn) (*http.Response, error)

@@ -6,6 +6,22 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added (connected-account management; contract 1.20.0)
+
+- `GET /v1/connected-accounts` returns the signed-in user's linked providers as
+  `{"connected_accounts":[{"id","provider","created_at"}]}`, `[]` when there are
+  none. No token, digest, email, user id or provider uid is exposed. It is
+  session-only: a scoped api key is `403`, no credential is `401`.
+- `DELETE /v1/connected-accounts/{id}` unlinks a row scoped by both id and the
+  caller's user id in one statement; a row that is not the caller's, a malformed
+  id and a row that never existed are all one `404`. The store gains
+  `ListForUser` and `DeleteForUser`; no table or migration changed.
+- HTTP-layer tests prove the existing signed-in link flow: a start carrying a
+  session sets `__Host-oauth-link`, the callback with it binds the provider to
+  that user, returns `{"linked_provider":...}` and mints no session, and the
+  cookie is refused without a valid session. The email-in-use refusal is
+  unchanged.
+
 ### Fixed (OIDC protocol reads under FORCE RLS)
 
 - Migration `00042` adds a SELECT-only, permissive policy on `oidc_clients` for

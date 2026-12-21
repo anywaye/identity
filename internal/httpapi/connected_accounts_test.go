@@ -49,6 +49,8 @@ func (f *fakeConnectedAccounts) DeleteForUser(_ context.Context, accountID, user
 	return f.deleteErr
 }
 
+func newFakeConnectedAccounts() *fakeConnectedAccounts { return &fakeConnectedAccounts{} }
+
 func (f *fakeConnectedAccounts) calls() ([]id.UUID, []deleteForUserCall) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -112,7 +114,7 @@ func TestListConnectedAccountsAnswersOnlyItsCaller(t *testing.T) {
 			token:      token,
 			listErr:    errors.New("connection refused"),
 			wantStatus: http.StatusInternalServerError,
-			wantBody:   `"code":"internal_error"`,
+			wantBody:   `"code":"internal"`,
 			wantCalls:  1,
 		},
 	} {
@@ -258,7 +260,7 @@ func TestDeleteConnectedAccountIsScopedByIdAndCaller(t *testing.T) {
 			token:      "a-session-token",
 			deleteErr:  errors.New("connection refused"),
 			wantStatus: http.StatusInternalServerError,
-			wantBody:   `"code":"internal_error"`,
+			wantBody:   `"code":"internal"`,
 			wantCalls:  1,
 		},
 	} {
