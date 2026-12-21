@@ -31,8 +31,10 @@ package chart
 // it reads.
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -175,6 +177,43 @@ func TestTheRedirectAllowListIsInTheChartDefaultsAndTheProductionOverlay(t *test
 	appEnv := mustChildMap(t, applicationHelmValues(t), "env")
 	if got := mustChild(t, appEnv, "OAUTH_ALLOWED_REDIRECT_BASES"); got != want {
 		t.Errorf("the production Application's env OAUTH_ALLOWED_REDIRECT_BASES = %q, want %q", got, want)
+	}
+}
+
+// TestTheProjectOriginsAreInTheChartDefaultsAndTheProductionOverlay holds the
+// second non-secret OAuth registry to the two files that must agree. A JSON
+// value neither file can parse is worse than an absent one: the service would
+// refuse to boot, and a helm.values overlay that disagrees with the chart
+// default would give two deployments different reachable origins.
+func TestTheProjectOriginsAreInTheChartDefaultsAndTheProductionOverlay(t *testing.T) {
+	const variable = "OAUTH_PROJECTS"
+	const raw = `{"kawibot":["https://kawibot.com","https://www.kawibot.com"],` +
+		`"anywaye":["https://anywaye.com","https://www.anywaye.com"]}`
+	want := map[string][]string{
+		"kawibot": {"https://kawibot.com", "https://www.kawibot.com"},
+		"anywaye": {"https://anywaye.com", "https://www.anywaye.com"},
+	}
+
+	for name, env := range map[string]map[string]string{
+		"chart/values.yaml":      {variable: mustChild(t, mustChildMap(t, mustParse(t, chartRoot(t), "values.yaml"), "env"), variable)},
+		"production Application": {variable: mustChild(t, mustChildMap(t, applicationHelmValues(t), "env"), variable)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := env[variable]
+			if got == "" {
+				t.Fatalf("%s is absent from %s. The four origins must be split "+
+					"between kawibot and anywaye in both files.", variable, name)
+			}
+			var parsed map[string][]string
+			if err := json.Unmarshal([]byte(got), &parsed); err != nil {
+				t.Fatalf("%s = %q is not JSON: %v", variable, got, err)
+			}
+			if !reflect.DeepEqual(parsed, want) {
+				t.Errorf("%s = %v, want %v. The project's origins are a subset of "+
+					"the global allow-list, not an extra copy of all four under "+
+					"each project.", variable, parsed, want)
+			}
+		})
 	}
 }
 

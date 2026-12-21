@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -62,6 +63,32 @@ func TestTheStartWrapperReturnsTheRedirectTargetAndNothingElse(t *testing.T) {
 	}
 	if !server.requestSeen {
 		t.Error("no request reached the server, so the assertions above compared nothing")
+	}
+}
+
+func TestTheStartWrapperSendsTheProjectOnlyWhenAsked(t *testing.T) {
+	const target = "https://accounts.google.com/o/oauth2/v2/auth?client_id=abc&state=xyz"
+	server := newSocialServer(t, http.StatusFound, "", target)
+	client := newTestClient(t, server.URL, fakeSessionToken)
+
+	if _, err := client.StartSocialLogin(context.Background(), socialGoogle); err != nil {
+		t.Fatalf("StartSocialLogin: %v", err)
+	}
+	if strings.Contains(server.lastQuery, "project=") {
+		t.Errorf("the no-project call sent %q. An app that has not migrated must "+
+			"keep the exact request it made before this parameter existed.", server.lastQuery)
+	}
+
+	if _, err := client.StartSocialLoginForProject(context.Background(), socialGoogle, "kawibot"); err != nil {
+		t.Fatalf("StartSocialLoginForProject: %v", err)
+	}
+	query, err := url.ParseQuery(server.lastQuery)
+	if err != nil {
+		t.Fatalf("parsing the request query %q: %v", server.lastQuery, err)
+	}
+	if got := query.Get("project"); got != "kawibot" {
+		t.Errorf("project = %q, want kawibot. The wrapper must put the key on the "+
+			"START leg; the callback reads it from the sealed cookie instead.", got)
 	}
 }
 

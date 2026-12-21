@@ -6499,6 +6499,22 @@ paths:
           schema:
             type: string
             enum: [google, github]
+        - name: project
+          in: query
+          required: false
+          description: |
+            An optional project key. When present, `redirect_base` is matched
+            ONLY against that project's origins from `OAUTH_PROJECTS`, never
+            against the global `OAUTH_ALLOWED_REDIRECT_BASES`. An unknown key is
+            a `400` with no redirect and no state cookie rather than a fallback
+            to the global list. The key and the chosen base travel together in
+            the sealed `__Host-oauth-state` value, so the callback re-resolves
+            the same project instead of trusting this query parameter.
+
+            Omitting it is the original flow: the global allow-list and the
+            configured redirect base are used unchanged.
+          schema:
+            type: string
       responses:
         '302':
           description: |
