@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -221,33 +222,36 @@ func TestUsersHasExactlyOneApplicationUniqueIndexAndItIsOnEmail(t *testing.T) {
 	pool := dbtest.Pool(t)
 
 	rows, err := pool.Query(context.Background(), `
-		SELECT a.attname
+		SELECT ARRAY(
+			SELECT a.attname
+			FROM generate_subscripts(i.indkey, 1) AS s
+			JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[s]
+			ORDER BY s
+		)
 		FROM pg_index i
-		JOIN pg_class c ON c.oid = i.indexrelid
-		JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
-		WHERE i.indrelid = 'users'::regclass AND i.indisunique AND NOT i.indisprimary
-		ORDER BY a.attname`)
+		WHERE i.indrelid = 'users'::regclass AND i.indisunique AND NOT i.indisprimary`)
 	if err != nil {
 		t.Fatalf("listing unique indexes on users: %v", err)
 	}
 	defer rows.Close()
 
-	var columns []string
+	var indexes [][]string
 	for rows.Next() {
-		var column string
-		if err := rows.Scan(&column); err != nil {
-			t.Fatalf("scanning an index column: %v", err)
+		var columns []string
+		if err := rows.Scan(&columns); err != nil {
+			t.Fatalf("scanning an index column list: %v", err)
 		}
-		columns = append(columns, column)
+		indexes = append(indexes, columns)
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatalf("reading the index list: %v", err)
 	}
 
-	if len(columns) != 1 || columns[0] != "email" {
+	if len(indexes) != 1 || !slices.Equal(indexes[0], []string{"tenant_id", "email"}) {
 		t.Errorf("users has application-level unique indexes on %v, want exactly one on "+
-			"email. isEmailTaken matches on SQLSTATE 23505 alone and can no longer tell a "+
-			"duplicate address from a violation of a new constraint", columns)
+			"(tenant_id, email). isEmailTaken matches on SQLSTATE 23505 alone and can no longer "+
+			"tell a duplicate address in one tenant from a collision with another tenant or a "+
+			"violation of a new constraint", indexes)
 	}
 }
 
@@ -495,6 +499,9 @@ func TestDisplayNameCarriesNoIndexAndNoUniqueConstraint(t *testing.T) {
 		WHERE n.nspname = 'public' AND t.relname = $1
 		  AND i.indkey[0] = (
 		      SELECT attnum FROM pg_attribute
+		      WHERE attrelid = 'public.users'::regclass AND attname = 'tenant_id')
+		  AND i.indkey[1] = (
+		      SELECT attnum FROM pg_attribute
 		      WHERE attrelid = 'public.users'::regclass AND attname = $2)`
 
 	var control int
@@ -502,8 +509,8 @@ func TestDisplayNameCarriesNoIndexAndNoUniqueConstraint(t *testing.T) {
 		t.Fatalf("the control count: %v", err)
 	}
 	if control == 0 {
-		t.Fatalf("the control found no index leading with users.email, so this query shape finds nothing at all — " +
-			"fix the query before trusting the assertion below")
+		t.Fatalf("the control found no index leading with (users.tenant_id, users.email), so this query shape " +
+			"finds nothing at all — fix the query before trusting the assertion below")
 	}
 
 	var n int

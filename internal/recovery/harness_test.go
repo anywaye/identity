@@ -174,6 +174,7 @@ func (h *harness) register(email, password string) account {
 			return err
 		}
 		_, err = sessions.NewStore(h.pool).Create(ctx, q, sessions.NewSession{
+			TenantID:    tenants.DefaultTenantID(),
 			UserID:      created.ID,
 			TokenDigest: tokenDigest,
 			ExpiresAt:   h.now().Add(24 * time.Hour),

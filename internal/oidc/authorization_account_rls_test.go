@@ -13,6 +13,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 // TestRequireMembershipReadsTheSubjectsMembershipsUnderBeginUser drives the
@@ -50,8 +51,8 @@ func TestRequireMembershipReadsTheSubjectsMembershipsUnderBeginUser(t *testing.T
 			sql  string
 			args []any
 		}{
-			{`insert into users (id, email, password_digest) values ($1, $2, 'seed')`,
-				[]any{subject, "oidc-membership-" + subject.String() + "@example.test"}},
+			{`insert into users (tenant_id, id, email, password_digest) values ($1, $2, $3, 'seed')`,
+				[]any{tenants.DefaultTenantID(), subject, "oidc-membership-" + subject.String() + "@example.test"}},
 			{`select anywaye.begin_account($1)`, []any{idToAccount}},
 			{`insert into accounts (id, name, slug) values ($1, $2, $3)`, []any{idToAccount, name, slug}},
 			{`insert into account_users (account_id, user_id, role) values ($1, $2, $3)`,

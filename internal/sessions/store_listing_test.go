@@ -22,7 +22,7 @@ func mintSession(t *testing.T, pool *pgxpool.Pool, store *Store, userID id.UUID,
 	}
 	ip := netip.MustParseAddr("198.51.100.9")
 
-	created, err := store.Create(context.Background(), pool, NewSession{
+	created, err := store.Create(context.Background(), pool, NewSession{TenantID: DefaultTenant(),
 		UserID:      userID,
 		TokenDigest: digest,
 		ExpiresAt:   issuedAt.Add(24 * time.Hour),
@@ -76,7 +76,7 @@ func TestListLiveForUserOmitsAnExpiredSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewToken: %v", err)
 	}
-	if _, err := store.Create(ctx, pool, NewSession{
+	if _, err := store.Create(ctx, pool, NewSession{TenantID: DefaultTenant(),
 		UserID:      user.ID,
 		TokenDigest: digest,
 		ExpiresAt:   issuedAt.Add(-time.Hour),

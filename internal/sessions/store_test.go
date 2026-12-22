@@ -41,7 +41,7 @@ func TestStoreCreateAndFindByToken(t *testing.T) {
 	}
 	ip := netip.MustParseAddr("203.0.113.7")
 
-	want := NewSession{
+	want := NewSession{TenantID: DefaultTenant(),
 		UserID:      user.ID,
 		TokenDigest: digest,
 		ExpiresAt:   issuedAt.Add(24 * time.Hour),
@@ -90,7 +90,7 @@ func TestStoreNeverWritesTheRawToken(t *testing.T) {
 		t.Fatalf("NewToken: %v", err)
 	}
 
-	created, err := store.Create(ctx, pool, NewSession{
+	created, err := store.Create(ctx, pool, NewSession{TenantID: DefaultTenant(),
 		UserID:      user.ID,
 		TokenDigest: digest,
 		ExpiresAt:   issuedAt.Add(time.Hour),
@@ -122,7 +122,7 @@ func TestStoreByTokenIgnoresAnExpiredSession(t *testing.T) {
 		t.Fatalf("NewToken: %v", err)
 	}
 
-	if _, err := store.Create(ctx, pool, NewSession{
+	if _, err := store.Create(ctx, pool, NewSession{TenantID: DefaultTenant(),
 		UserID:      user.ID,
 		TokenDigest: digest,
 		ExpiresAt:   issuedAt,
@@ -199,7 +199,7 @@ func TestStoreRevoke(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewToken: %v", err)
 	}
-	created, err := store.Create(ctx, pool, NewSession{
+	created, err := store.Create(ctx, pool, NewSession{TenantID: DefaultTenant(),
 		UserID:      user.ID,
 		TokenDigest: digest,
 		ExpiresAt:   issuedAt.Add(time.Hour),
@@ -248,11 +248,11 @@ func TestStoreSessionsAreIndependentPerToken(t *testing.T) {
 		t.Fatalf("NewToken: %v", err)
 	}
 
-	first, err := store.Create(ctx, pool, NewSession{UserID: user.ID, TokenDigest: firstDigest, ExpiresAt: issuedAt.Add(time.Hour)})
+	first, err := store.Create(ctx, pool, NewSession{TenantID: DefaultTenant(), UserID: user.ID, TokenDigest: firstDigest, ExpiresAt: issuedAt.Add(time.Hour)})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if _, err := store.Create(ctx, pool, NewSession{UserID: user.ID, TokenDigest: secondDigest, ExpiresAt: issuedAt.Add(time.Hour)}); err != nil {
+	if _, err := store.Create(ctx, pool, NewSession{TenantID: DefaultTenant(), UserID: user.ID, TokenDigest: secondDigest, ExpiresAt: issuedAt.Add(time.Hour)}); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 
@@ -277,7 +277,7 @@ func TestStoreCreateAcceptsAbsentRequestMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewToken: %v", err)
 	}
-	created, err := store.Create(context.Background(), pool, NewSession{
+	created, err := store.Create(context.Background(), pool, NewSession{TenantID: DefaultTenant(),
 		UserID:      user.ID,
 		TokenDigest: digest,
 		ExpiresAt:   issuedAt.Add(time.Hour),
@@ -304,7 +304,7 @@ func TestSessionsAreRemovedWithTheirUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewToken: %v", err)
 	}
-	if _, err := store.Create(ctx, pool, NewSession{UserID: user.ID, TokenDigest: digest, ExpiresAt: issuedAt.Add(time.Hour)}); err != nil {
+	if _, err := store.Create(ctx, pool, NewSession{TenantID: DefaultTenant(), UserID: user.ID, TokenDigest: digest, ExpiresAt: issuedAt.Add(time.Hour)}); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 
@@ -321,7 +321,7 @@ func TestStoreCreateRejectsAnUnknownUser(t *testing.T) {
 	pool := dbtest.Pool(t)
 	store := NewStore(pool)
 
-	_, err := store.Create(context.Background(), pool, NewSession{
+	_, err := store.Create(context.Background(), pool, NewSession{TenantID: DefaultTenant(),
 		UserID:      id.MustNew(),
 		TokenDigest: Digest("orphan"),
 		ExpiresAt:   issuedAt.Add(time.Hour),
@@ -341,7 +341,7 @@ func TestStoreCreateRejectsADuplicateToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewToken: %v", err)
 	}
-	row := NewSession{UserID: user.ID, TokenDigest: digest, ExpiresAt: issuedAt.Add(time.Hour)}
+	row := NewSession{TenantID: DefaultTenant(), UserID: user.ID, TokenDigest: digest, ExpiresAt: issuedAt.Add(time.Hour)}
 
 	if _, err := store.Create(ctx, pool, row); err != nil {
 		t.Fatalf("Create: %v", err)

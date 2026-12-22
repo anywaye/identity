@@ -12,6 +12,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 // diagnosticsProvisionFixture is kept separate from the service-principal
@@ -48,8 +49,8 @@ func newDiagnosticsProvisionFixture(t *testing.T) diagnosticsProvisionFixture {
 func (f diagnosticsProvisionFixture) seed(t *testing.T) {
 	t.Helper()
 	if _, err := f.q.Queryer().Exec(f.ctx,
-		`INSERT INTO users (id, email, password_digest) VALUES ($1, $2, $3)`,
-		f.owner, dbtest.UniqueEmail(t), "digest"); err != nil {
+		`INSERT INTO users (tenant_id, id, email, password_digest) VALUES ($1, $2, $3, $4)`,
+		tenants.DefaultTenantID(), f.owner, dbtest.UniqueEmail(t), "digest"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.q.Queryer().Exec(f.ctx,

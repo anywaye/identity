@@ -13,6 +13,7 @@ import (
 
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 // TestOIDCProtocolPathsResolveAClientWithNoAccountContext drives the real
@@ -53,9 +54,9 @@ func TestOIDCProtocolPathsResolveAClientWithNoAccountContext(t *testing.T) {
 	origin := "https://rls-protocol.example"
 
 	var createdBy string
-	if err := conn.QueryRow(ctx, `insert into users (email, password_digest)
-		values ($1, 'not-a-real-digest') returning id::text`,
-		"oidc-rls-"+strings.ReplaceAll(account, "-", "")+"@example.test").Scan(&createdBy); err != nil {
+	if err := conn.QueryRow(ctx, `insert into users (tenant_id, email, password_digest)
+		values ($1, $2, 'not-a-real-digest') returning id::text`,
+		tenants.DefaultTenantID(), "oidc-rls-"+strings.ReplaceAll(account, "-", "")+"@example.test").Scan(&createdBy); err != nil {
 		t.Fatalf("seeding the registering user: %v", err)
 	}
 

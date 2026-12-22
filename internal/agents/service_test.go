@@ -13,6 +13,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/tenancy"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 var serviceInstant = time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
@@ -40,8 +41,8 @@ func (f *serviceFixture) seed(t *testing.T) {
 
 	f.user = id.MustNew()
 	if _, err := f.pool.Exec(ctx,
-		`INSERT INTO users (id, email, password_digest) VALUES ($1, $2, $3)`,
-		f.user, dbtest.UniqueEmail(t), "$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$c2FsdHNhbHRzYWx0c2FsdHNhbHQ"); err != nil {
+		`INSERT INTO users (tenant_id, id, email, password_digest) VALUES ($1, $2, $3, $4)`,
+		tenants.DefaultTenantID(), f.user, dbtest.UniqueEmail(t), "$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQ$c2FsdHNhbHRzYWx0c2FsdHNhbHQ"); err != nil {
 		t.Fatalf("inserting the claiming user: %v", err)
 	}
 

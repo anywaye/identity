@@ -9,6 +9,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 var storeTestNow = time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
@@ -46,7 +47,8 @@ func (f storeFixture) seedAccount(t *testing.T, label string) (account, owner id
 
 	email := dbtest.UniqueEmail(t)
 	if _, err := f.pool.Exec(f.ctx,
-		`INSERT INTO users (email, password_digest) VALUES ($1, $2)`, email, "not-a-real-digest"); err != nil {
+		`INSERT INTO users (tenant_id, email, password_digest) VALUES ($1, $2, $3)`,
+		tenants.DefaultTenantID(), email, "not-a-real-digest"); err != nil {
 		t.Fatalf("inserting a user: %v", err)
 	}
 	if err := f.pool.QueryRow(f.ctx, `SELECT id FROM users WHERE email = $1`, email).Scan(&owner); err != nil {

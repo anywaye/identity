@@ -119,6 +119,7 @@ func (h *harness) signIn() sessions.Session {
 		h.t.Fatalf("NewToken: %v", err)
 	}
 	session, err := sessions.NewStore(h.pool).Create(h.t.Context(), h.pool, sessions.NewSession{
+		TenantID:    DefaultTenant(),
 		UserID:      h.user.ID,
 		TokenDigest: digest,
 		ExpiresAt:   h.now().Add(24 * time.Hour),

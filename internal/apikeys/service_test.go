@@ -16,6 +16,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/tenancy"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -115,8 +116,8 @@ func (f *serviceFixture) user(t *testing.T) id.UUID {
 	t.Helper()
 	userID := id.MustNew()
 	if _, err := f.pool.Exec(context.Background(),
-		`INSERT INTO users (id, email, password_digest) VALUES ($1, $2, $3)`,
-		userID, dbtest.UniqueEmail(t), testPasswordDigest); err != nil {
+		`INSERT INTO users (tenant_id, id, email, password_digest) VALUES ($1, $2, $3, $4)`,
+		tenants.DefaultTenantID(), userID, dbtest.UniqueEmail(t), testPasswordDigest); err != nil {
 		t.Fatalf("inserting a user: %v", err)
 	}
 	return userID

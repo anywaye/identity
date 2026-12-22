@@ -13,6 +13,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 // This file covers the diagnostics:read grant: a read-only, account-bound
@@ -182,8 +183,8 @@ func newDiagnosticsFixture(t *testing.T) diagnosticsFixture {
 
 	account, owner := id.MustNew(), id.MustNew()
 	if _, err := q.Queryer().Exec(ctx,
-		`INSERT INTO users (id, email, password_digest) VALUES ($1, $2, $3)`,
-		owner, dbtest.UniqueEmail(t), "digest"); err != nil {
+		`INSERT INTO users (tenant_id, id, email, password_digest) VALUES ($1, $2, $3, $4)`,
+		tenants.DefaultTenantID(), owner, dbtest.UniqueEmail(t), "digest"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := q.Queryer().Exec(ctx,

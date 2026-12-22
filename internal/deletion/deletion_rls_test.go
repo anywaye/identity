@@ -15,6 +15,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -45,8 +46,8 @@ func newUser(t *testing.T, pool db.Pool, email string) id.UUID {
 	mail := email + unq() + "@fixture.test"
 	seed(t, pool, id.UUID{}, func(ctx context.Context, q db.Querier) error {
 		_, err := q.Exec(ctx,
-			`INSERT INTO users (id, email, password_digest) VALUES ($1, $2, 'digest')`,
-			uid, mail)
+			`INSERT INTO users (tenant_id, id, email, password_digest) VALUES ($1, $2, $3, 'digest')`,
+			tenants.DefaultTenantID(), uid, mail)
 		return err
 	})
 	t.Cleanup(func() {
@@ -94,8 +95,8 @@ func newSession(t *testing.T, pool db.Pool, userID id.UUID, digest string) {
 
 	seed(t, pool, id.UUID{}, func(ctx context.Context, q db.Querier) error {
 		_, err := q.Exec(ctx,
-			`INSERT INTO sessions (user_id, token_digest, expires_at) VALUES ($1, $2, $3)`,
-			userID, digest, time.Now().Add(24*time.Hour))
+			`INSERT INTO sessions (tenant_id, user_id, token_digest, expires_at) VALUES ($1, $2, $3, $4)`,
+			tenants.DefaultTenantID(), userID, digest, time.Now().Add(24*time.Hour))
 		return err
 	})
 }
