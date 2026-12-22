@@ -600,7 +600,7 @@ func parseAllowedRedirectBases(raw, defaultBase string) ([]string, error) {
 	out := make([]string, 0, strings.Count(raw, ",")+1)
 	for _, field := range strings.Split(raw, ",") {
 		entry := strings.TrimSpace(field)
-		origin, err := parseRedirectOrigin(entry)
+		origin, err := ParseRedirectOrigin(entry)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %s: %q: %w", ErrInvalidOAuth, OAuthAllowedRedirectBasesVar, entry, err)
 		}
@@ -609,10 +609,15 @@ func parseAllowedRedirectBases(raw, defaultBase string) ([]string, error) {
 	return out, nil
 }
 
-// parseRedirectOrigin accepts a bare scheme://host[:port] and nothing else.
+// ParseRedirectOrigin accepts a bare scheme://host[:port] and nothing else.
 // A single trailing slash is tolerated because it is how people write an
 // origin; a second slash, a path, a query and a fragment are not.
-func parseRedirectOrigin(value string) (string, error) {
+//
+// Exported for the application registry's allowed_redirect_bases: the same rule
+// that keeps a social start redirect on a configured origin keeps an
+// application's own redirect bases bare, and two copies would be two chances
+// to drift.
+func ParseRedirectOrigin(value string) (string, error) {
 	normalized := strings.TrimSuffix(value, "/")
 	if normalized == "" || strings.HasSuffix(normalized, "/") {
 		return "", fmt.Errorf("an origin has no path")
@@ -692,7 +697,7 @@ func parseOAuthProjects(raw string) (map[string][]string, error) {
 
 		list := make([]string, 0, len(origins))
 		for _, origin := range origins {
-			parsed, err := parseRedirectOrigin(origin)
+			parsed, err := ParseRedirectOrigin(origin)
 			if err != nil {
 				return nil, fmt.Errorf("%w: %s: project %q origin %q: %w",
 					ErrInvalidOAuthProjects, OAuthProjectsVar, key, origin, err)

@@ -5,42 +5,35 @@ import (
 )
 
 // Create validates and inserts a new application.
-func (s *Service) Create(ctx context.Context, key, name, kind, domain string) (Application, error) {
-	if err := ValidateKey(key); err != nil {
+func (s *Service) Create(ctx context.Context, in CreateInput) (Application, error) {
+	in, err := ValidateCreateInput(in)
+	if err != nil {
 		return Application{}, err
-	}
-	if name == "" {
-		return Application{}, fieldErr("name", "required")
-	}
-	if kind == "" {
-		kind = "web"
-	}
-	if domain == "" {
-		return Application{}, fieldErr("domain", "required")
 	}
 	if s == nil || s.store == nil || s.read == nil {
 		return Application{}, ErrNotFound
 	}
-	app := Application{Key: key, Name: name, Kind: kind, Domain: domain}
-	return s.store.Create(ctx, s.read.Queryer(), app)
+	q := s.read.Queryer()
+	exists, err := s.store.TenantExists(ctx, q, in.TenantID)
+	if err != nil {
+		return Application{}, err
+	}
+	if !exists {
+		return Application{}, ErrUnknownTenant
+	}
+	return s.store.Create(ctx, q, in)
 }
 
 // Update modifies an existing application.
-func (s *Service) Update(ctx context.Context, key, name, kind, domain string) (Application, error) {
-	if name == "" {
-		return Application{}, fieldErr("name", "required")
-	}
-	if kind == "" {
-		kind = "web"
-	}
-	if domain == "" {
-		return Application{}, fieldErr("domain", "required")
+func (s *Service) Update(ctx context.Context, key string, in UpdateInput) (Application, error) {
+	in, err := ValidateUpdateInput(in)
+	if err != nil {
+		return Application{}, err
 	}
 	if s == nil || s.store == nil || s.read == nil {
 		return Application{}, ErrNotFound
 	}
-	app := Application{Key: key, Name: name, Kind: kind, Domain: domain}
-	return s.store.Update(ctx, s.read.Queryer(), key, app)
+	return s.store.Update(ctx, s.read.Queryer(), key, in)
 }
 
 // Delete removes an application by key.

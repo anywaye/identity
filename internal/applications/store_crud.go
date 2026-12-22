@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -13,39 +12,35 @@ import (
 )
 
 // Create inserts a new application.
-func (s *Store) Create(ctx context.Context, q db.Querier, a Application) (Application, error) {
-	const query = `INSERT INTO applications (key, name, kind, domain) VALUES ($1, $2, $3, $4) RETURNING ` + applicationColumns
-	var out Application
-	var createdAt time.Time
-	err := q.QueryRow(ctx, query, a.Key, a.Name, a.Kind, a.Domain).Scan(
-		&out.ID, &out.Key, &out.Name, &out.Kind, &out.Domain, &createdAt,
-	)
+func (s *Store) Create(ctx context.Context, q db.Querier, in CreateInput) (Application, error) {
+	const query = `INSERT INTO applications (tenant_id, key, name, kind, domain, allowed_redirect_bases)
+	               VALUES ($1, $2, $3, $4, $5, $6) RETURNING ` + applicationColumns
+	a, err := scanApplication(q.QueryRow(ctx, query,
+		in.TenantID, in.Key, in.Name, in.Kind, in.Domain, in.AllowedRedirectBases).Scan)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return Application{}, ErrKeyTaken
 		}
 		return Application{}, fmt.Errorf("creating application: %w", err)
 	}
-	out.CreatedAt = createdAt.UTC().Format(time.RFC3339)
-	return out, nil
+	return a, nil
 }
 
-// Update modifies name, kind, and domain for the application with the given key.
-func (s *Store) Update(ctx context.Context, q db.Querier, key string, a Application) (Application, error) {
-	const query = `UPDATE applications SET name = $2, kind = $3, domain = $4 WHERE key = $1 RETURNING ` + applicationColumns
-	var out Application
-	var createdAt time.Time
-	err := q.QueryRow(ctx, query, key, a.Name, a.Kind, a.Domain).Scan(
-		&out.ID, &out.Key, &out.Name, &out.Kind, &out.Domain, &createdAt,
-	)
+// Update modifies name, kind, domain and allowed_redirect_bases for the
+// application with the given key. Its tenant_id is deliberately not writable.
+func (s *Store) Update(ctx context.Context, q db.Querier, key string, in UpdateInput) (Application, error) {
+	const query = `UPDATE applications
+	                  SET name = $2, kind = $3, domain = $4, allowed_redirect_bases = $5
+	                WHERE key = $1 RETURNING ` + applicationColumns
+	a, err := scanApplication(q.QueryRow(ctx, query,
+		key, in.Name, in.Kind, in.Domain, in.AllowedRedirectBases).Scan)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Application{}, ErrNotFound
 		}
 		return Application{}, fmt.Errorf("updating application %q: %w", key, err)
 	}
-	out.CreatedAt = createdAt.UTC().Format(time.RFC3339)
-	return out, nil
+	return a, nil
 }
 
 // Delete removes the application with the given key.

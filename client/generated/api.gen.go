@@ -989,11 +989,19 @@ type AgentToken struct {
 	RevokedAt    *time.Time         `json:"revoked_at,omitempty"`
 }
 
-// Application A platform-owned application that consumes identity, such as anywaye.com
-// or boat.dev. The registry is public and carries no secret: it exists so
-// other services can validate an `application` key before storing it as
-// attribution metadata on their own rows.
+// Application A registered application that consumes identity, such as anywaye.com,
+// boat.dev or kawibot.com. Every project — own or external — is an equal
+// tenant, and `tenant_id` names the isolation boundary this application
+// and its users, sessions and connected accounts belong to. The registry
+// is public and carries no secret: it exists so other services can
+// validate an `application` key and read the bare redirect origins that
+// belong to it.
 type Application struct {
+	// AllowedRedirectBases Bare `scheme://host[:port]` origins this application may redirect
+	// to, with no path, query, fragment or userinfo. `[]` when none are
+	// configured. Staff writes validate every entry.
+	AllowedRedirectBases []string `json:"allowed_redirect_bases"`
+
 	// Domain The application's primary domain.
 	Domain string `json:"domain"`
 
@@ -1008,6 +1016,10 @@ type Application struct {
 
 	// Name The human-readable name.
 	Name string `json:"name"`
+
+	// TenantID The tenant this application belongs to. Fixed at creation: an
+	// application cannot be moved between tenants by a PATCH.
+	TenantID openapi_types.UUID `json:"tenant_id"`
 }
 
 // AuditLogEntry One admin action.

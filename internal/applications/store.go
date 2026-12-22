@@ -21,24 +21,33 @@ type Store struct {
 // NewStore returns a Store backed by pool.
 func NewStore(pool db.Pool) *Store { return &Store{pool: pool} }
 
-const applicationColumns = "id, key, name, kind, domain, created_at"
+const applicationColumns = "id, tenant_id, key, name, kind, domain, allowed_redirect_bases, created_at"
+
+func scanApplication(scan func(...any) error) (Application, error) {
+	var a Application
+	var createdAt time.Time
+	if err := scan(&a.ID, &a.TenantID, &a.Key, &a.Name, &a.Kind, &a.Domain,
+		&a.AllowedRedirectBases, &createdAt); err != nil {
+		return Application{}, err
+	}
+	a.CreatedAt = createdAt.UTC().Format(time.RFC3339)
+	if a.AllowedRedirectBases == nil {
+		a.AllowedRedirectBases = []string{}
+	}
+	return a, nil
+}
 
 // ByKey looks an application up by its key. Returns ErrNotFound when absent.
 func (s *Store) ByKey(ctx context.Context, q db.Querier, key string) (Application, error) {
 	query := "SELECT " + applicationColumns + " FROM applications WHERE key = $1"
 
-	var a Application
-	var createdAt time.Time
-	err := q.QueryRow(ctx, query, key).Scan(
-		&a.ID, &a.Key, &a.Name, &a.Kind, &a.Domain, &createdAt,
-	)
+	a, err := scanApplication(q.QueryRow(ctx, query, key).Scan)
 	if err != nil {
 		if errors.Is(err, errNoRows) {
 			return Application{}, ErrNotFound
 		}
 		return Application{}, fmt.Errorf("looking up application %q: %w", key, err)
 	}
-	a.CreatedAt = createdAt.UTC().Format(time.RFC3339)
 	return a, nil
 }
 
@@ -53,12 +62,10 @@ func (s *Store) List(ctx context.Context, q db.Querier) ([]Application, error) {
 
 	var out []Application
 	for rows.Next() {
-		var a Application
-		var createdAt time.Time
-		if err := rows.Scan(&a.ID, &a.Key, &a.Name, &a.Kind, &a.Domain, &createdAt); err != nil {
+		a, err := scanApplication(rows.Scan)
+		if err != nil {
 			return nil, fmt.Errorf("scanning application: %w", err)
 		}
-		a.CreatedAt = createdAt.UTC().Format(time.RFC3339)
 		out = append(out, a)
 	}
 	if err := rows.Err(); err != nil {
@@ -88,4 +95,13 @@ func (s *Store) ListKeys(ctx context.Context, q db.Querier) ([]string, error) {
 		return nil, fmt.Errorf("iterating application keys: %w", err)
 	}
 	return keys, nil
+}
+
+// TenantExists reports whether a tenant with this id exists.
+func (s *Store) TenantExists(ctx context.Context, q db.Querier, tenantID string) (bool, error) {
+	var exists bool
+	if err := q.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM tenants WHERE id = $1)", tenantID).Scan(&exists); err != nil {
+		return false, fmt.Errorf("checking tenant %s: %w", tenantID, err)
+	}
+	return exists, nil
 }

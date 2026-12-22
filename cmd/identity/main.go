@@ -425,7 +425,14 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger) (*app, 
 		events = outbox.NewStore(pool)
 	}
 
-	authSvc, tenancy, secondFactor, deletionSvc, mfaUsable, err := buildAuth(cfg, pool, hasher, logger, events)
+	// One application registry for the whole process: the staff /v1 surface and
+	// signup attribution read the same tenant_id and allowed_redirect_bases.
+	var appRegistry *applications.Service
+	if pool != nil {
+		appRegistry = applications.NewService(pool)
+	}
+
+	authSvc, tenancy, secondFactor, deletionSvc, mfaUsable, err := buildAuth(cfg, pool, hasher, logger, events, appRegistry)
 	if err != nil {
 		return nil, err
 	}
@@ -441,7 +448,7 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger) (*app, 
 			httpapi.WithDeletion(deletionSvc),
 			httpapi.WithConnectedAccounts(oauth.NewStore(pool)),
 			httpapi.WithAgents(agents.NewService(pool, agents.WithClaimUI(cfg.AgentClaimUIURL))),
-			httpapi.WithApplications(applications.NewService(pool)),
+			httpapi.WithApplications(appRegistry),
 		)
 		if mfaUsable {
 			opts = append(opts, httpapi.WithMFA(secondFactor))
@@ -539,7 +546,7 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger) (*app, 
 
 func buildAuth(
 	cfg config.Config, pool *pgxpool.Pool, hasher *users.Hasher, logger *slog.Logger,
-	events *outbox.Store,
+	events *outbox.Store, appRegistry auth.ApplicationResolver,
 ) (*auth.Service, *accounts.Service, *mfa.Service, *deletion.Service, bool, error) {
 	if pool == nil {
 		return nil, nil, nil, nil, false, nil
@@ -620,7 +627,7 @@ func buildAuth(
 		clock.System{},
 		auth.DefaultSessionTTL,
 		cfg.RequireEmailVerification,
-		applications.NewService(pool),
+		appRegistry,
 	)
 
 	return authSvc, tenancy, secondFactor, deletionSvc, mfaUsable, nil

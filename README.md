@@ -499,10 +499,10 @@ service quietly listening on the wrong port.
 | `DELETE /v1/agents/tokens/:tokenID` | `204` | Revoke one of the agent's own credentials. The row is kept. `403 agent_unclaimed` for a live credential whose principal no human has claimed (D4: an agent acting alone gets nothing), naming the remedy in the `detail`. `409 conflict` if already revoked, `404` for an id that is not this agent's. `401` with no credential, before the id is parsed. |
 | `POST /v1/agents/tokens/:tokenID/rotate` | `201 {id, name, expires_at, token}` | **Rotate a credential in place**: revoke the old and mint a new one of the same name in one call, so there is no window with no live token under that name. `403 agent_unclaimed` for a live credential whose principal no human has claimed (D4: an agent acting alone gets nothing), naming the remedy in the `detail`. `409` if the credential is already revoked, `404` for an id that is not this agent's. |
 | `GET /v1/accounts/:id/agents` | `200 [{id, name, username, status}]` | The account's claimed agents, newest first. Member. |
-| `POST /v1/applications` | `201 {…}` | Create a registered application. Platform-staff only. |
-| `GET /v1/applications` | `200 [{…}]` | List the registered applications. |
-| `GET /v1/applications/:key` | `200 {…}` | Look up one application by key. |
-| `PATCH /v1/applications/:key` | `200 {…}` | Update a registered application. Platform-staff only. |
+| `POST /v1/applications` | `201 {…}` | Create a registered application. Platform-staff only. Accepts `tenant_id` (optional, defaults to the `anywaye` tenant) and `allowed_redirect_bases` (bare origins, validated); `422` for a malformed id, unknown tenant or non-origin base. |
+| `GET /v1/applications` | `200 [{…}]` | List the registered applications, each with `tenant_id` and `allowed_redirect_bases`. |
+| `GET /v1/applications/:key` | `200 {…}` | Look up one application by key, including its `tenant_id` and `allowed_redirect_bases`. |
+| `PATCH /v1/applications/:key` | `200 {…}` | Update a registered application's `name`, `kind`, `domain` and `allowed_redirect_bases` (bare origins, validated). `tenant_id` is immutable (`422`). Platform-staff only. |
 | `DELETE /v1/applications/:key` | `204` | Delete a registered application. Platform-staff only. |
 | `GET /healthz` | `200 {"status":"ok"}` | Liveness. Always 200 while the process serves — it never touches a dependency, so a database outage cannot get the process restarted out from under in-flight work. |
 | `GET /readyz` | `200 {"status":"ok","deps":"postgres"}` | Readiness. 200 when every dependency answers, `503 {"status":"unavailable",...}` otherwise, with each probe bounded at 2s. |
