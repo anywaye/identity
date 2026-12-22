@@ -139,6 +139,20 @@ $ curl -s localhost:8080/readyz
 reflects what `readyz` is configured to verify, and Postgres is not in that
 set. Treat it as a liveness signal, not a dependency check.
 
+## Multi-tenant identity
+
+Every project — own or external — is an **equal tenant**, with no privileged
+internal flag. `migrations/00046_tenants.sql` and `00047_drop_tenant_defaults.sql`
+moved identity from global user uniqueness to per-tenant isolation on `users`,
+`connected_accounts`, `sessions`, `recovery_tokens` and `applications`;
+`internal/tenants.Resolver` plus `WithTenantResolver` resolves the tenant from
+an `application`/`client_id` or Origin/Host domain, with the seeded `anywaye`
+tenant as the backward-compatible fallback. Shared applications in one tenant
+give SSO; separate tenants give isolated directories. Provider credentials,
+branding and the OIDC issuer are still deployment-wide, not per-tenant. The
+hierarchy, resolution rules, social flow, operator how-to and honest list of
+what is not built yet are in [docs/multi-tenant-identity.md](docs/multi-tenant-identity.md).
+
 ## The BOAX tunnel client
 
 BOAX mints frp tunnel tokens as a machine identity, not as a user. Identity
