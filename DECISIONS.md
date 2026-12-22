@@ -32,6 +32,7 @@ and its entry here is deleted; the number is never reused.**
 | [D17](#d17-created_at-is-the-services-clock-in-every-table-including-account_invitations) | `api_keys` and `recovery_tokens` stamp `created_at` from the injected service clock; `account_invitations` let it default to the database's `now()`. Which is right, and what does the `expires_after_creation` CHECK actually compare? | RULED: the service's clock, in every table. `account_invitations` was the sole outlier and it was a latent 500 — the CHECK compared the caller's clock with the server's |
 | [D23](#d23-public-pkce-clients-and-the-scope-of-cors) | browser and native clients cannot keep a client secret, and a browser on another origin needs CORS to read a protocol response. Does "no CORS anywhere" survive, and what does a public client present at the token endpoint? | RULED: public `none` clients register with no secret and use S256 PKCE; CORS is a per-client exact-origin allowlist on OIDC protocol endpoints only, never wildcard, never credentialed, and absent from credential/session/login routes |
 | [D24](#d24-a-resource-audience-and-an-explicit-tenant-for-oidc-access-tokens) | an OIDC access token's `aud` is its client_id today, and a user is usually a member of several accounts. How does a desktop or web client get a gateway-audience, account-scoped JWT from the code flow without inventing a second token service? | RULED: an optional per-client `audience` and an optional per-authorization `account_id`. No audience keeps `aud = client_id`; account_id is named by the client and checked at issuance and on refresh, never inferred from memberships |
+| [D26](#d26-global-user-uniqueness-versus-per-tenant-isolation) | may one email or one Google/GitHub identity exist once across every product on this instance, as 00002/00008/00016 declared? | RULED: no. 00046/00047 make every project an equal tenant with per-tenant uniqueness and explicit `tenant_id` on every insert; documented in [docs/multi-tenant-identity.md](docs/multi-tenant-identity.md) |
 
 ## D1: twelve served operations are in no document
 
@@ -2320,3 +2321,38 @@ plus a regression test that runs against the real public schema as
 the five policies are exactly the original four plus this one and that the
 original four were not widened, so a future `USING(true)` is a red build rather
 than a quiet widening.
+
+## D26: global user uniqueness versus per-tenant isolation
+
+**Raised** by the multi-tenant model itself. `00002_users.sql` declared
+`users_email_key ON users (email)`, `00008_connected_accounts.sql` declared
+`connected_accounts_provider_uid_key ON connected_accounts (provider, provider_uid)`,
+and `00016_account_isolation.sql:55-62` recorded users, sessions,
+`recovery_tokens` and `mfa_*` as "GLOBAL BY CONSTRUCTION" because login had to
+find a person before any account was known. That was the right answer for one
+product, and it is the wrong answer for an identity service whose premise is
+that every project — own or external — is an equal tenant.
+
+**RULED: break with global uniqueness; isolation is per tenant.** `00046`
+drops both global unique indexes for `users_tenant_email_key ON users
+(tenant_id, email)` and `connected_accounts_tenant_provider_uid_key ON
+connected_accounts (tenant_id, provider, provider_uid)`, adds `NOT NULL
+tenant_id` to `applications`, `users`, `sessions`, `connected_accounts` and
+`recovery_tokens`, and backfills existing rows to the seeded `anywaye` tenant
+(`00000000-0000-4000-8000-000000000001`). It keeps that tenant id as a
+transitional column `DEFAULT` only so unscoped queries can keep inserting while
+resolution is threaded through the service. `00047` drops the five defaults:
+every insert must name the resolved tenant explicitly, so a missed query fails
+instead of silently creating a user in the default tenant.
+
+The cost of the other call was the Auth0 property itself: one deployment-wide
+directory lets one product recognise a person in another, and lets one Google
+uid link to one user across products. That is exactly what an equal-tenant
+service must not do. What did **not** change: `mfa_credentials` and
+`mfa_challenges` stay keyed by `user_id` and are reached only through a
+tenant-scoped lookup (`00047`'s header), and the `accounts`/`account_users`
+RLS layer from `00016` remains the workspace boundary inside a tenant.
+
+The implemented contract — resolution, social login, operator provisioning and
+the pieces still deployment-wide (provider credentials, branding, issuer) — is
+in [docs/multi-tenant-identity.md](docs/multi-tenant-identity.md).
