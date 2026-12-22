@@ -10,7 +10,7 @@ spec:
   source:
     repoURL: oci://ghcr.io/anywaye/charts/identity
     chart: identity
-    targetRevision: 0.1.28
+    targetRevision: 0.1.29
     # These are the values production runs with. They are applied to the
     # chart's own defaults, so only the production decisions are repeated
     # here; ingress.host, ingress.className and the clusterIssuer come
@@ -63,7 +63,7 @@ spec:
           AGENT_CLAIM_UI_URL: "https://anywaye.com"
           PORT: "8080"
           IDENTITY_ERROR_REPORTING_DSN: "http://c5342cbf-5a88-464e-9576-cc8b40d0730b@glitchtip.default.svc.cluster.local:8095/1"
-          IDENTITY_RELEASE: "0.1.28"
+          IDENTITY_RELEASE: "0.1.29"
           OTEL_EXPORTER_OTLP_ENDPOINT: "http://alloy.observability:4318"
           OTEL_SERVICE_NAME: "identity"
   destination:
