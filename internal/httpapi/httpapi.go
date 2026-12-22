@@ -50,6 +50,8 @@ type options struct {
 	agents       Agents
 	applications Applications
 
+	tenantResolver TenantResolver
+
 	rateLimiter *ratelimit.Limiter
 
 	panicOnRoute string
@@ -132,7 +134,11 @@ func New(checks []Check, opts ...Option) http.Handler {
 		opt(&o)
 	}
 
-	handler := telemetryMiddleware(traceMiddleware(recoverPanics(o.logger, newMux(checks, o))))
+	var inner http.Handler = newMux(checks, o)
+	if o.tenantResolver != nil {
+		inner = tenantMiddleware(o.tenantResolver, o.logger)(inner)
+	}
+	handler := telemetryMiddleware(traceMiddleware(recoverPanics(o.logger, inner)))
 	if o.corsOrigins != nil {
 		// Outside the router on purpose: an OPTIONS preflight has no chi route,
 		// so a middleware mounted inside the tree would never see it and would

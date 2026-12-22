@@ -29,13 +29,13 @@ func (wiringExchanger) Identity(context.Context, oauth.Provider, oauth.Tokens) (
 
 type wiringAccounts struct{}
 
-func (wiringAccounts) ByProviderUID(context.Context, db.Querier, string, string) (oauth.Account, error) {
+func (wiringAccounts) ByProviderUID(context.Context, db.Querier, id.UUID, string, string) (oauth.Account, error) {
 	return oauth.Account{}, oauth.ErrNotFound
 }
 func (wiringAccounts) Create(context.Context, db.Querier, oauth.NewAccount) (oauth.Account, error) {
 	return oauth.Account{}, oauth.ErrAlreadyLinked
 }
-func (wiringAccounts) RefreshTokens(context.Context, db.Querier, id.UUID, oauth.StoredTokens) error {
+func (wiringAccounts) RefreshTokens(context.Context, db.Querier, id.UUID, id.UUID, oauth.StoredTokens) error {
 	return nil
 }
 
@@ -63,7 +63,7 @@ func newRealWiring(t *testing.T) Social {
 		wiringSealer{},
 	)
 
-	return NewSocial(registry, service)
+	return NewSocial(registry, service, nil)
 }
 
 func TestARealRegistryAndUseCaseSatisfySocial(t *testing.T) {
@@ -151,7 +151,7 @@ func TestNewSocialIsNilExactlyWhenThereIsNothingToServe(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			got := NewSocial(tc.registry, tc.service)
+			got := NewSocial(tc.registry, tc.service, nil)
 			if (got == nil) != tc.wantNil {
 				t.Fatalf("NewSocial returned nil=%v, want nil=%v", got == nil, tc.wantNil)
 			}
@@ -180,7 +180,7 @@ func TestANilRegistryDoesNotPanicOnEmpty(t *testing.T) {
 		}
 	}()
 
-	if got := NewSocial(nil, mustService(t, mustRegistry(t, "https://identity.test"))); got != nil {
+	if got := NewSocial(nil, mustService(t, mustRegistry(t, "https://identity.test")), nil); got != nil {
 		t.Error("NewSocial(nil, service) returned a non-nil Social")
 	}
 }

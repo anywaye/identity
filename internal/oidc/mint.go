@@ -55,6 +55,7 @@ type accountTokenClaims struct {
 	ExpiresAt int64  `json:"exp"`
 	JWTID     string `json:"jti"`
 	AccountID string `json:"account_id"`
+	TenantID  string `json:"tenant_id,omitempty"`
 	RunID     string `json:"run_id,omitempty"`
 	Scopes    string `json:"scopes,omitempty"`
 	Scope     string `json:"scope,omitempty"`
@@ -84,8 +85,8 @@ type accountTokenClaims struct {
 // instant the caller already established — the same rule every store in this
 // service follows (see httpapi's `clk`), and the reason a test can mint a token
 // whose whole life is in a frozen second.
-func (p *Provider) MintAccountToken(subject, accountID id.UUID, audience string, now time.Time) (MintedToken, error) {
-	return p.mintAccountToken(subject, accountID, audience, "", "", now)
+func (p *Provider) MintAccountToken(subject, accountID, tenantID id.UUID, audience string, now time.Time) (MintedToken, error) {
+	return p.mintAccountToken(subject, accountID, tenantID, audience, "", "", now)
 }
 
 // MintHarnessRunToken signs a short-lived access token for one harness run.
@@ -101,7 +102,7 @@ func (p *Provider) MintAccountToken(subject, accountID id.UUID, audience string,
 // claim names the fleet reads. This method does not validate it: the HTTP
 // layer resolves the scope vocabulary before asking for a signature, just as
 // it resolves membership before asking for an account.
-func (p *Provider) MintHarnessRunToken(subject, accountID id.UUID, runID, scope string, now time.Time) (MintedToken, error) {
+func (p *Provider) MintHarnessRunToken(subject, accountID, tenantID id.UUID, runID, scope string, now time.Time) (MintedToken, error) {
 	switch {
 	case accountID.IsZero():
 		return MintedToken{}, ErrNoAccountID
@@ -110,10 +111,10 @@ func (p *Provider) MintHarnessRunToken(subject, accountID id.UUID, runID, scope 
 	case scope == "":
 		return MintedToken{}, ErrCapabilityRequired
 	}
-	return p.mintAccountToken(subject, accountID, harnessRunAudience, runID, scope, now)
+	return p.mintAccountToken(subject, accountID, tenantID, harnessRunAudience, runID, scope, now)
 }
 
-func (p *Provider) mintAccountToken(subject, accountID id.UUID, audience, runID, scope string, now time.Time) (MintedToken, error) {
+func (p *Provider) mintAccountToken(subject, accountID, tenantID id.UUID, audience, runID, scope string, now time.Time) (MintedToken, error) {
 	key := p.storage.key
 	if key == nil {
 		return MintedToken{}, ErrNoSigningKey
@@ -141,6 +142,7 @@ func (p *Provider) mintAccountToken(subject, accountID id.UUID, audience, runID,
 		ExpiresAt: expiresAt.Unix(),
 		JWTID:     jwtID.String(),
 		AccountID: accountID.String(),
+		TenantID:  tenantID.String(),
 		RunID:     runID,
 		Scopes:    scope,
 		Scope:     scope,

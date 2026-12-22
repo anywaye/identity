@@ -11,6 +11,7 @@ import (
 
 	"github.com/anywaye/identity/internal/auth"
 	"github.com/anywaye/identity/internal/oauth"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -26,21 +27,21 @@ const (
 	oauthLinkCookieValue = "1"
 )
 
-// Social is this surface's dependency: the configured providers, and the use case
-// that finishes a round trip.
+// Social is this surface's dependency: the configured providers, the
+// application registry that decides a tenant and its allowed origins, and the
+// use case that finishes a round trip.
 //
-// One interface rather than two because a deployment that can build the redirect but
-// not finish it — or the reverse — is a half-mounted flow that fails at the browser
+// One interface rather than two because a deployment that can build the redirect
+// but not finish it — or the reverse — is a half-mounted flow that fails at the browser
 // with a 404 on the callback, and the two halves are constructed together from one
 // `oauth.Settings`.
 type Social interface {
 	Lookup(provider string) (oauth.Provider, error)
 	RedirectBase() string
-	AllowedRedirectBases() []string
-	// ProjectRedirectBases is the allow-list for a project named on the START
-	// leg. The false case means the project is unknown; the start route refuses
-	// rather than falling back to the global list.
-	ProjectRedirectBases(project string) ([]string, bool)
+	// ResolveApplication returns the tenant and application behind a key from
+	// the applications registry. An unknown key is refused, never mapped to
+	// the default tenant.
+	ResolveApplication(ctx context.Context, key string) (tenants.Resolution, error)
 	Callback(ctx context.Context, in auth.SocialCallbackInput) (auth.LoginResult, error)
 
 	// ConfirmSocialLink spends the emailed proof and mints its session. It is on
@@ -120,6 +121,28 @@ type socialLinkedResponse struct {
 	Provider string `json:"linked_provider"`
 }
 
+// applicationParam reads the application key from the START leg. `application`
+// is the contract; `project` and `client_id` remain aliases while deployed apps
+// migrate, mapping to the same applications registry key.
+func applicationParam(r *http.Request) (string, error) {
+	q := r.URL.Query()
+	var found string
+	for _, name := range []string{"application", "project", "client_id"} {
+		values, present := q[name]
+		if !present {
+			continue
+		}
+		if len(values) != 1 || strings.TrimSpace(values[0]) == "" {
+			return "", errors.New("application must name exactly one application")
+		}
+		if found != "" && found != values[0] {
+			return "", errors.New("conflicting application names in one request")
+		}
+		found = values[0]
+	}
+	return found, nil
+}
+
 func (o options) handleSocialStart(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "provider")
 
@@ -129,57 +152,57 @@ func (o options) handleSocialStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var project string
-	var projectBases []string
-	if requested, present := r.URL.Query()["project"]; present {
-		if len(requested) != 1 {
-			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
-				"project must name exactly one project")
-			return
-		}
-		project = requested[0]
-		var known bool
-		projectBases, known = o.social.ProjectRedirectBases(project)
-		if !known {
-			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
-				"project is not one this service knows")
-			return
-		}
+	key, err := applicationParam(r)
+	if err != nil {
+		problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest, err.Error())
+		return
 	}
 
+	var res tenants.Resolution
+	if key != "" {
+		res, err = o.social.ResolveApplication(r.Context(), key)
+		if err != nil {
+			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
+				"application is not one this service knows")
+			return
+		}
+	} else if o.tenantResolver != nil {
+		res, err = o.tenantResolver.ResolveRequest(r.Context(), nil, "", requestDomain(r))
+		if err != nil {
+			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
+				"application is not one this service knows")
+			return
+		}
+	} else {
+		res = tenants.DefaultResolution()
+	}
+
+	// redirect_base is validated ONLY against the resolved application's
+	// allowed_redirect_bases from migration 00046. The deprecated environment
+	// allow-lists are never consulted.
 	base := o.social.RedirectBase()
 	chosenBase := ""
 	if requested, present := r.URL.Query()["redirect_base"]; present {
-		if len(requested) != 1 {
+		if len(requested) != 1 || res.Application.Key == "" {
 			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
-				"redirect_base must name exactly one origin")
+				"redirect_base requires a known application")
 			return
 		}
-		allowed := o.social.AllowedRedirectBases()
-		if project != "" {
-			// A named project narrows the list: an origin that is only on the
-			// global list is NOT selectable for that project.
-			allowed = projectBases
-		}
-		chosen, ok := resolveRedirectBase(requested[0], allowed)
+		chosen, ok := resolveRedirectBase(requested[0], res.Application.AllowedRedirectBases)
 		if !ok {
 			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
-				"redirect_base is not an origin this service may redirect to")
+				"redirect_base is not an origin this application may redirect to")
 			return
 		}
 		base = chosen
 		chosenBase = chosen
 	}
 
-	var state string
-	switch {
-	case project != "":
-		state, err = oauth.NewStateWithProject(provider.Name, project, chosenBase)
-	case chosenBase != "":
-		state, err = oauth.NewStateWithBase(provider.Name, chosenBase)
-	default:
-		state, err = oauth.NewState(provider.Name)
+	tenantID := res.Tenant.ID
+	if tenantID.IsZero() {
+		tenantID = tenants.DefaultTenantID()
 	}
+	state, err := oauth.NewStateWithApplication(provider.Name, res.Application.Key, tenantID, chosenBase)
 	if err != nil {
 		unexpected(w, r, o.logger, err)
 		return
@@ -190,10 +213,10 @@ func (o options) handleSocialStart(w http.ResponseWriter, r *http.Request) {
 	o.oauthRedirect(w, provider.AuthCodeURL(state, provider.RedirectURI(base)))
 }
 
-// resolveRedirectBase matches a request's candidate against the configured
-// allow-list exactly. A single trailing slash is normalised away; any path,
-// query or other decoration is left to fail the comparison rather than being
-// stripped into a match, because the provider compares the whole URI.
+// resolveRedirectBase matches a request's candidate against the application's
+// allowed_redirect_bases exactly. A single trailing slash is normalised away;
+// any path, query or other decoration is left to fail the comparison rather
+// than being stripped into a match, because the provider compares the whole URI.
 func resolveRedirectBase(candidate string, allowed []string) (string, bool) {
 	normalized := strings.TrimSuffix(candidate, "/")
 	if normalized == "" || strings.HasSuffix(normalized, "/") {
@@ -236,7 +259,7 @@ func (o options) handleSocialCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	project, carried, ok := oauth.ProjectBaseFromState(sealedState)
+	key, tenantID, carried, ok := oauth.ApplicationStateFromState(sealedState)
 	if !ok {
 		o.clearOAuthStateCookies(w)
 		problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
@@ -244,18 +267,27 @@ func (o options) handleSocialCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	base := ""
-	allowed := o.social.AllowedRedirectBases()
-	if project != "" {
-		var known bool
-		allowed, known = o.social.ProjectRedirectBases(project)
-		if !known {
+	var res tenants.Resolution
+	allowed := []string{}
+	if key != "" {
+		res, err = o.social.ResolveApplication(r.Context(), key)
+		if err != nil || res.Tenant.ID != tenantID {
 			o.clearOAuthStateCookies(w)
 			problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
-				"the project this sign-in started on is no longer registered")
+				"the application this sign-in started on is no longer registered in that tenant")
 			return
 		}
+		allowed = res.Application.AllowedRedirectBases
+	} else if !tenantID.IsZero() && tenantID != tenants.DefaultTenantID() {
+		o.clearOAuthStateCookies(w)
+		problemFor(w, r, http.StatusBadRequest, CodeInvalidRequest,
+			"the tenant this sign-in started in is no longer known")
+		return
+	} else {
+		res = tenants.DefaultResolution()
 	}
+
+	base := ""
 	if carried != "" {
 		chosen, allowedBase := resolveRedirectBase(carried, allowed)
 		if !allowedBase {
@@ -274,12 +306,13 @@ func (o options) handleSocialCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	owner, ok := o.linkTarget(w, r)
+	ctx := tenants.WithResolution(r.Context(), res)
+	owner, ok := o.linkTarget(w, r.WithContext(ctx))
 	if !ok {
 		return
 	}
 
-	result, err := o.social.Callback(r.Context(), auth.SocialCallbackInput{
+	result, err := o.social.Callback(ctx, auth.SocialCallbackInput{
 		Provider:     provider.Name,
 		Code:         r.URL.Query().Get("code"),
 		RedirectBase: base,

@@ -37,8 +37,8 @@ type OIDC interface {
 	LoginBanner(ctx context.Context, requestID string) (oidc.LoginBanner, error)
 	LoginRedirect(params oidc.LoginRedirectParams) string
 	CompleteLogin(ctx context.Context, requestID string, subject id.UUID) error
-	MintAccountToken(subject, accountID id.UUID, audience string, now time.Time) (oidc.MintedToken, error)
-	MintHarnessRunToken(subject, accountID id.UUID, runID, scope string, now time.Time) (oidc.MintedToken, error)
+	MintAccountToken(subject, accountID, tenantID id.UUID, audience string, now time.Time) (oidc.MintedToken, error)
+	MintHarnessRunToken(subject, accountID, tenantID id.UUID, runID, scope string, now time.Time) (oidc.MintedToken, error)
 }
 
 // OIDCClients is the client registration use cases, for the admin routes.

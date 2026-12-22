@@ -12,6 +12,7 @@ import (
 
 	"github.com/anywaye/identity/internal/auth"
 	"github.com/anywaye/identity/internal/oauth"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 func socialMux(social Social) http.Handler {
@@ -46,7 +47,7 @@ func startSocial(t *testing.T, social Social, target string) (*httptest.Response
 	return rec, location, state
 }
 
-func TestAnAllowedBaseIsUsedForTheAuthorizeRedirectAndCarriedInTheState(t *testing.T) {
+func TestAnAllowedBaseForTheApplicationIsUsedAndCarriedInTheState(t *testing.T) {
 	t.Parallel()
 
 	for name, tc := range map[string]struct {
@@ -59,16 +60,16 @@ func TestAnAllowedBaseIsUsedForTheAuthorizeRedirectAndCarriedInTheState(t *testi
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			social := newFakeSocial()
+			social := applicationSocial()
 			_, location, state := startSocial(t, social,
-				socialLoginPrefix+"/google?redirect_base="+url.QueryEscape(tc.requested))
+				socialLoginPrefix+"/google?application=kawibot&redirect_base="+url.QueryEscape(tc.requested))
 
 			wantURI := tc.wantBase + "/v1/auth/oauth/google/callback"
 			if got := location.Query().Get("redirect_uri"); got != wantURI {
 				t.Errorf("redirect_uri = %q, want %q: the browser started on %s and the provider "+
 					"must send the code back to the same origin.", got, wantURI, tc.wantBase)
 			}
-			base, ok := oauth.BaseFromState(state)
+			_, _, base, ok := oauth.ApplicationStateFromState(state)
 			if !ok || base != tc.wantBase {
 				t.Errorf("the state carries %q (ok=%v), want %q. The callback reads its base "+
 					"out of this cookie, not out of the query string.", base, ok, tc.wantBase)
@@ -91,8 +92,8 @@ func TestADisallowedBaseIsRefusedWithoutARedirect(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			social := newFakeSocial()
-			target := socialLoginPrefix + "/google?redirect_base=" + url.QueryEscape(requested)
+			social := applicationSocial()
+			target := socialLoginPrefix + "/google?application=kawibot&redirect_base=" + url.QueryEscape(requested)
 			rec := httptest.NewRecorder()
 			socialMux(social).ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, target, nil))
 
@@ -115,36 +116,37 @@ func TestADisallowedBaseIsRefusedWithoutARedirect(t *testing.T) {
 			}
 			for _, cookie := range rec.Result().Cookies() {
 				if cookie.Name == OAuthStateCookieName {
-					t.Error("the refusal set a state cookie; nothing was started, so there is " +
-						"nothing for a callback to consume")
+					t.Error("the refusal set a state cookie; nothing was started")
 				}
 			}
 		})
 	}
 }
 
-func TestAnAbsentBaseLeavesTheExistingFlowUnchanged(t *testing.T) {
+func TestAnAbsentBaseAndApplicationLeavesTheExistingFlowUnchanged(t *testing.T) {
 	t.Parallel()
 
-	social := newFakeSocial()
+	social := applicationSocial()
 	_, location, state := startSocial(t, social, socialLoginPrefix+"/google")
 
 	if got, want := location.Query().Get("redirect_uri"), "https://identity.test/v1/auth/oauth/google/callback"; got != want {
 		t.Errorf("redirect_uri = %q, want %q: a deployment that never sends the new parameter "+
 			"must keep the redirect it had before it existed.", got, want)
 	}
-	if base, ok := oauth.BaseFromState(state); ok || base != "" {
-		t.Errorf("the default flow's state carries %q (ok=%v), want no base at all", base, ok)
+	application, tenantID, base, ok := oauth.ApplicationStateFromState(state)
+	if !ok || application != "" || tenantID != tenants.DefaultTenantID() || base != "" {
+		t.Errorf("the default flow's state carries app=%q tenant=%s base=%q ok=%v, want the default tenant and no app or base",
+			application, tenantID, base, ok)
 	}
 }
 
 func TestTheCallbackExchangesOnTheBaseFromTheCookieNotTheQuery(t *testing.T) {
 	t.Parallel()
 
-	social := newFakeSocial()
+	social := applicationSocial()
 	social.callbackResult = auth.LoginResult{Token: "session-token", ExpiresAt: time.Now().Add(time.Hour)}
 	_, location, state := startSocial(t, social,
-		socialLoginPrefix+"/google?redirect_base="+url.QueryEscape("https://kawibot.com"))
+		socialLoginPrefix+"/google?application=kawibot&redirect_base="+url.QueryEscape("https://kawibot.com"))
 
 	target := socialLoginPrefix + "/google/callback?code=real&state=" + url.QueryEscape(location.Query().Get("state")) +
 		"&redirect_base=" + url.QueryEscape("https://evil.com")
@@ -166,9 +168,10 @@ func TestTheCallbackExchangesOnTheBaseFromTheCookieNotTheQuery(t *testing.T) {
 func TestAForgedStateIsStillRefused(t *testing.T) {
 	t.Parallel()
 
-	forged, err := oauth.NewStateWithBase("google", "https://evil.com")
+	forged, err := oauth.NewStateWithApplication("google", "kawibot", applicationSocial().applications["kawibot"].Tenant.ID,
+		"https://evil.com")
 	if err != nil {
-		t.Fatalf("NewStateWithBase: %v", err)
+		t.Fatalf("NewStateWithApplication: %v", err)
 	}
 
 	for name, tc := range map[string]struct {
@@ -182,7 +185,7 @@ func TestAForgedStateIsStillRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			social := newFakeSocial()
+			social := applicationSocial()
 			target := socialLoginPrefix + "/google/callback?code=real&state=" + url.QueryEscape(tc.query)
 			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, target, nil)
 			if tc.cookie != "" {
@@ -192,7 +195,7 @@ func TestAForgedStateIsStillRefused(t *testing.T) {
 			socialMux(social).ServeHTTP(rec, req)
 
 			if rec.Code != http.StatusBadRequest {
-				t.Fatalf("the callback = %d, want 400; body: %s", rec.Code, rec.Body.String())
+				t.Errorf("the callback = %d, want 400; body: %s", rec.Code, rec.Body.String())
 			}
 			if len(social.callbackBases) != 0 {
 				t.Errorf("the callback reached the use case with bases %v. State verification "+
@@ -205,10 +208,12 @@ func TestAForgedStateIsStillRefused(t *testing.T) {
 func TestACallbackWhoseBaseIsNoLongerAllowedIsRefused(t *testing.T) {
 	t.Parallel()
 
-	social := newFakeSocial()
+	social := applicationSocial()
 	_, location, state := startSocial(t, social,
-		socialLoginPrefix+"/google?redirect_base="+url.QueryEscape("https://kawibot.com"))
-	social.allowed = []string{"https://identity.test"}
+		socialLoginPrefix+"/google?application=kawibot&redirect_base="+url.QueryEscape("https://kawibot.com"))
+	changed := social.applications["kawibot"]
+	changed.Application.AllowedRedirectBases = []string{"https://identity.test"}
+	social.applications["kawibot"] = changed
 
 	target := socialLoginPrefix + "/google/callback?code=real&state=" + url.QueryEscape(location.Query().Get("state"))
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, target, nil)
