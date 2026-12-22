@@ -3,6 +3,7 @@ package oauth
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -298,33 +299,36 @@ func TestConnectedAccountsHasExactlyOneApplicationUniqueIndex(t *testing.T) {
 	pool := dbtest.Schema(t)
 
 	rows, err := pool.Query(context.Background(), `
-		SELECT a.attname
+		SELECT ARRAY(
+			SELECT a.attname
+			FROM generate_subscripts(i.indkey, 1) AS s
+			JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[s]
+			ORDER BY s
+		)
 		FROM pg_index i
-		JOIN pg_class c ON c.oid = i.indexrelid
-		JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
-		WHERE i.indrelid = 'connected_accounts'::regclass AND i.indisunique AND NOT i.indisprimary
-		ORDER BY a.attname`)
+		WHERE i.indrelid = 'connected_accounts'::regclass AND i.indisunique AND NOT i.indisprimary`)
 	if err != nil {
 		t.Fatalf("listing unique indexes on connected_accounts: %v", err)
 	}
 	defer rows.Close()
 
-	var columns []string
+	var indexes [][]string
 	for rows.Next() {
-		var column string
-		if err := rows.Scan(&column); err != nil {
-			t.Fatalf("scanning an index column: %v", err)
+		var columns []string
+		if err := rows.Scan(&columns); err != nil {
+			t.Fatalf("scanning an index column list: %v", err)
 		}
-		columns = append(columns, column)
+		indexes = append(indexes, columns)
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatalf("reading the index list: %v", err)
 	}
 
-	if len(columns) != 1 || columns[0] != "provider" {
+	if len(indexes) != 1 || !slices.Equal(indexes[0], []string{"tenant_id", "provider", "provider_uid"}) {
 		t.Errorf("connected_accounts has application-level unique indexes on %v, want exactly one on "+
-			"provider. The duplicate detection matches on SQLSTATE 23505 alone and can no longer tell a "+
-			"re-linked provider identity from a violation of a new constraint", columns)
+			"(tenant_id, provider, provider_uid). The duplicate detection matches on SQLSTATE 23505 alone "+
+			"and can no longer tell a re-linked provider identity in one tenant from a collision with "+
+			"another tenant or a violation of a new constraint", indexes)
 	}
 }
 

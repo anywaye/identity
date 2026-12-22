@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 func TestTenancyTheProfileReadSeesOneUsersMembershipsAndNothingElse(t *testing.T) {
@@ -153,9 +155,9 @@ func seedProfileRows(ctx context.Context, t *testing.T, owner *pgx.Conn) (tenant
 		if err != nil {
 			t.Fatalf("beginning a transaction: %v", err)
 		}
-		if _, err := tx.Exec(ctx, `insert into users (id, email, password_digest)
-			values (gen_random_uuid(), 'profile-' || $1 || '@example.test', 'seed')`,
-			accountID); err != nil {
+		if _, err := tx.Exec(ctx, `insert into users (tenant_id, id, email, password_digest)
+			values ($1, gen_random_uuid(), 'profile-' || $2 || '@example.test', 'seed')`,
+			tenants.DefaultTenantID(), accountID); err != nil {
 			_ = tx.Rollback(ctx)
 			t.Fatalf("inserting a fixture user: %v", err)
 		}

@@ -9,6 +9,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 func (h *harness) disable(userID id.UUID) {
@@ -36,6 +37,7 @@ func (h *harness) mintEmailChangeTarget(userID id.UUID, target string) (string, 
 	var rowID id.UUID
 	err = db.TxRunner{Pool: h.pool}.Do(h.t.Context(), func(ctx context.Context, q db.Querier) error {
 		created, err := NewStore(h.pool).Create(ctx, q, NewToken{
+			TenantID:    tenants.DefaultTenantID(),
 			UserID:      userID,
 			Purpose:     PurposeEmailChange,
 			Digest:      digest,

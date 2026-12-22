@@ -13,6 +13,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/sessions"
 	"github.com/anywaye/identity/internal/tenancy"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 func TestAResetForAnUnknownAddressSendsNothingAndWritesNothing(t *testing.T) {
@@ -189,7 +190,7 @@ func TestAResetRevokesEverySessionAndEveryAccessToken(t *testing.T) {
 		t.Fatalf("minting a second session: %v", err)
 	}
 	if _, err := sessions.NewStore(h.pool).Create(t.Context(), h.pool, sessions.NewSession{
-		UserID: who.id, TokenDigest: second,
+		TenantID: tenants.DefaultTenantID(), UserID: who.id, TokenDigest: second,
 		ExpiresAt: h.now().Add(time.Hour),
 	}); err != nil {
 		t.Fatalf("creating a second session: %v", err)

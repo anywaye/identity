@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 func TestTenancyACredentialResolvesByTheDigestTheCallerPresentedAndNothingElse(t *testing.T) {
@@ -274,9 +276,9 @@ func seedCredentialRows(ctx context.Context, t *testing.T, conn *pgx.Conn) (tena
 		if err != nil {
 			t.Fatalf("beginning a transaction: %v", err)
 		}
-		if _, err := tx.Exec(ctx, `insert into users (id, email, password_digest)
-			values (gen_random_uuid(), $1 || '-' || gen_random_uuid()::text || '@example.test', $2)`,
-			accountID, credentialTestDigest); err != nil {
+		if _, err := tx.Exec(ctx, `insert into users (tenant_id, id, email, password_digest)
+			values ($1, gen_random_uuid(), $2 || '-' || gen_random_uuid()::text || '@example.test', $3)`,
+			tenants.DefaultTenantID(), accountID, credentialTestDigest); err != nil {
 			_ = tx.Rollback(ctx)
 			t.Fatalf("inserting a fixture user: %v", err)
 		}

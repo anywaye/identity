@@ -13,6 +13,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -152,8 +153,8 @@ func addUserWithEmail(t *testing.T, q db.Querier, email string) id.UUID {
 
 	uid := id.MustNew()
 	if _, err := q.Exec(t.Context(),
-		`INSERT INTO users (id, email, password_digest) VALUES ($1, $2, $3)`,
-		uid, email, "argon2id$stub"); err != nil {
+		`INSERT INTO users (tenant_id, id, email, password_digest) VALUES ($1, $2, $3, $4)`,
+		tenants.DefaultTenantID(), uid, email, "argon2id$stub"); err != nil {
 		t.Fatalf("inserting a user: %v", err)
 	}
 	return uid

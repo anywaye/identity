@@ -84,33 +84,25 @@ type settlingRow struct {
 	ctx context.Context
 }
 
+// Scan owns the connection lock from QueryRow until the row is consumed. A
+// pgx.Row holds the connection until Scan finishes, so a second statement on
+// the same txPool would report "conn busy" if it ran in between; and every
+// path, including ErrNoRows, must release the savepoint QueryRow armed or the
+// savepoint stack grows without bound across a test's lookups.
 func (r settlingRow) Scan(dest ...any) error {
-	r.p.mu.Lock()
 	defer r.p.mu.Unlock()
-	// QueryRow has already started the statement; wrap its Scan in a
-	// savepoint pair by re-running is impossible, so the row's error path
-	// rolls back to the top savepoint armed when the row was created.
 	err := r.Row.Scan(dest...)
-	if errors.Is(err, pgx.ErrNoRows) {
-		// Not a SQL error: the UPDATE ... RETURNING simply matched nothing.
-		// The statement's result is still being drained, so issuing a
-		// savepoint command here would report "conn busy". Release belongs
-		// after the caller has consumed the row.
-		return err
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		_, _ = r.p.tx.Exec(r.ctx, `ROLLBACK TO SAVEPOINT `+stmtSavepoint)
-		_, _ = r.p.tx.Exec(r.ctx, `RELEASE SAVEPOINT `+stmtSavepoint)
-	} else {
-		_, _ = r.p.tx.Exec(r.ctx, `RELEASE SAVEPOINT `+stmtSavepoint)
 	}
+	_, _ = r.p.tx.Exec(r.ctx, `RELEASE SAVEPOINT `+stmtSavepoint)
 	return err
 }
 
 func (p *txPool) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if _, err := p.tx.Exec(ctx, `SAVEPOINT `+stmtSavepoint); err != nil {
+		p.mu.Unlock()
 		return errorRow{err: err}
 	}
 	return settlingRow{Row: p.tx.QueryRow(ctx, sql, args...), p: p, ctx: ctx}

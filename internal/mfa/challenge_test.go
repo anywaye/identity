@@ -42,6 +42,7 @@ func (h *harness) complete(challenge NewChallenge, code string) (Claim, error) {
 			return err
 		}
 		_, err := sessions.NewStore(h.pool).Create(ctx, q, sessions.NewSession{
+			TenantID:    DefaultTenant(),
 			UserID:      claim.UserID(),
 			TokenDigest: digest,
 			ExpiresAt:   h.now().Add(24 * time.Hour),

@@ -20,6 +20,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -524,8 +525,9 @@ func TestAnAccountlessTokenCannotReachTheAdminSurface(t *testing.T) {
 
 		userID, accountID := id.MustNew(), id.MustNew()
 		if _, err := pool.Exec(ctx, `
-			INSERT INTO users (id, email, password_digest, created_at, updated_at)
-			VALUES ($1, $2, 'digest', now(), now())`, userID, "acctless-"+userID.String()[:8]+"@example.com"); err != nil {
+			INSERT INTO users (tenant_id, id, email, password_digest, created_at, updated_at)
+			VALUES ($1, $2, $3, 'digest', now(), now())`,
+			tenants.DefaultTenantID(), userID, "acctless-"+userID.String()[:8]+"@example.com"); err != nil {
 			t.Fatalf("seeding a user: %v", err)
 		}
 		if _, err := pool.Exec(ctx, `

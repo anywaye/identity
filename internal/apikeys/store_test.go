@@ -14,6 +14,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -46,15 +47,15 @@ func (f *fixture) seed(t *testing.T) {
 
 	f.user = id.MustNew()
 	if _, err := f.pool.Exec(ctx,
-		`INSERT INTO users (id, email, password_digest) VALUES ($1, $2, $3)`,
-		f.user, dbtest.UniqueEmail(t), testPasswordDigest); err != nil {
+		`INSERT INTO users (tenant_id, id, email, password_digest) VALUES ($1, $2, $3, $4)`,
+		tenants.DefaultTenantID(), f.user, dbtest.UniqueEmail(t), testPasswordDigest); err != nil {
 		t.Fatalf("inserting the user: %v", err)
 	}
 
 	f.owner = id.MustNew()
 	if _, err := f.pool.Exec(ctx,
-		`INSERT INTO users (id, email, password_digest) VALUES ($1, $2, $3)`,
-		f.owner, dbtest.UniqueEmail(t), testPasswordDigest); err != nil {
+		`INSERT INTO users (tenant_id, id, email, password_digest) VALUES ($1, $2, $3, $4)`,
+		tenants.DefaultTenantID(), f.owner, dbtest.UniqueEmail(t), testPasswordDigest); err != nil {
 		t.Fatalf("inserting the second user: %v", err)
 	}
 

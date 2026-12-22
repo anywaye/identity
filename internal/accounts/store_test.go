@@ -9,6 +9,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -518,8 +519,8 @@ func TestPersonalAccountAndUserInOneTransaction(t *testing.T) {
 	err := runner.Do(t.Context(), func(ctx context.Context, tx db.Querier) error {
 		uid := id.MustNew()
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO users (id, email, password_digest) VALUES ($1, $2, $3)`,
-			uid, email, "argon2id$stub"); err != nil {
+			`INSERT INTO users (tenant_id, id, email, password_digest) VALUES ($1, $2, $3, $4)`,
+			tenants.DefaultTenantID(), uid, email, "argon2id$stub"); err != nil {
 			return err
 		}
 
@@ -552,8 +553,8 @@ func TestPersonalAccountAndUserInOneTransaction(t *testing.T) {
 	rollbackErr := runner.Do(t.Context(), func(ctx context.Context, tx db.Querier) error {
 		uid := id.MustNew()
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO users (id, email, password_digest) VALUES ($1, $2, $3)`,
-			uid, dbtest.UniqueEmail(t), "argon2id$stub"); err != nil {
+			`INSERT INTO users (tenant_id, id, email, password_digest) VALUES ($1, $2, $3, $4)`,
+			tenants.DefaultTenantID(), uid, dbtest.UniqueEmail(t), "argon2id$stub"); err != nil {
 			return err
 		}
 		if _, err := store.Create(ctx, tx, CreateParams{

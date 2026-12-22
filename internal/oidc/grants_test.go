@@ -8,6 +8,7 @@ import (
 
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 // TestTheAppRoleCanWriteTheProtocolLedger is the regression proof for
@@ -45,8 +46,8 @@ func TestTheAppRoleCanWriteTheProtocolLedger(t *testing.T) {
 	defer func() { _ = tx.Rollback(context.Background()) }()
 
 	digest := dbtest.UniqueEmail(t)
-	if _, err := tx.Exec(ctx, `insert into applications (key, name, kind, domain) values ($1, $2, $3, $4)`,
-		"grant-probe-"+dbtest.UniqueEmail(t)[:8], "Grant probe", "web", "example.test"); err != nil {
+	if _, err := tx.Exec(ctx, `insert into applications (tenant_id, key, name, kind, domain) values ($1, $2, $3, $4, $5)`,
+		tenants.DefaultTenantID(), "grant-probe-"+dbtest.UniqueEmail(t)[:8], "Grant probe", "web", "example.test"); err != nil {
 		t.Fatalf("app role inserting an application: %v", err)
 	}
 
@@ -59,9 +60,9 @@ func TestTheAppRoleCanWriteTheProtocolLedger(t *testing.T) {
 	}
 	userID, accountID, clientID := id.MustNew(), id.MustNew(), id.MustNew()
 	for _, stmt := range []string{
-		`insert into users (id, email, password_digest) values ($1, $2, 'digest')`,
+		`insert into users (tenant_id, id, email, password_digest) values ($1, $2, $3, 'digest')`,
 	} {
-		if _, err := otx.Exec(ctx, stmt, userID, dbtest.UniqueEmail(t)); err != nil {
+		if _, err := otx.Exec(ctx, stmt, tenants.DefaultTenantID(), userID, dbtest.UniqueEmail(t)); err != nil {
 			t.Fatalf("owner inserting a user: %v", err)
 		}
 	}

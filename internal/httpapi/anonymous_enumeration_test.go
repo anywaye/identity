@@ -17,6 +17,7 @@ import (
 	"github.com/anywaye/identity/internal/apikeys"
 	"github.com/anywaye/identity/internal/auth"
 	"github.com/anywaye/identity/internal/deletion"
+	"github.com/anywaye/identity/internal/oauth"
 	"github.com/anywaye/identity/internal/outbox"
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
@@ -24,6 +25,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/recovery"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -794,6 +796,7 @@ func newAuditFixture(t *testing.T, opts ...Option) *auditFixture {
 		WithIntrospection(keys),
 		WithSignup(acceptsEveryPair()),
 		WithSocial(&fakeSocial{callbackErr: auth.ErrSocialLinkTokenNotFound}),
+		WithConnectedAccounts(oauth.NewStore(pool)),
 		WithLogger(slogLogger(&recordingHandler{})),
 	}
 	allOpts = append(allOpts, opts...)
@@ -801,8 +804,8 @@ func newAuditFixture(t *testing.T, opts ...Option) *auditFixture {
 
 	fixtureUser := id.MustNew()
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO users (id, email, password_digest) VALUES ($1, $2, $3)`,
-		fixtureUser, dbtest.UniqueEmail(t), auditPasswordDigest); err != nil {
+		`INSERT INTO users (tenant_id, id, email, password_digest) VALUES ($1, $2, $3, $4)`,
+		tenants.DefaultTenantID(), fixtureUser, dbtest.UniqueEmail(t), auditPasswordDigest); err != nil {
 		t.Fatalf("inserting the audit fixture's user: %v", err)
 	}
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 type sessionLinkFor struct {
@@ -25,6 +26,7 @@ func mintLink(t *testing.T, h *harness, who account, ttl time.Duration) sessionL
 		t.Fatalf("NewToken: %v", err)
 	}
 	created, err := NewStore(h.pool).Create(t.Context(), h.pool, NewToken{
+		TenantID:  tenants.DefaultTenantID(),
 		UserID:    who.id,
 		Purpose:   PurposeSessionLink,
 		Digest:    digest,
@@ -60,9 +62,18 @@ func TestASessionLinkIsOneRowOfTheMachineAndNothingElse(t *testing.T) {
 		t.Error("a freshly minted link is already spent")
 	}
 
+	var tenantID id.UUID
+	if err := h.pool.QueryRow(h.t.Context(),
+		`SELECT tenant_id FROM recovery_tokens WHERE id = $1`, link.rowID).Scan(&tenantID); err != nil {
+		t.Fatalf("reading the tenant_id: %v", err)
+	}
+	if tenantID != tenants.DefaultTenantID() {
+		t.Errorf("tenant_id = %s, want the default tenant %s", tenantID, tenants.DefaultTenantID())
+	}
+
 	for column := range row {
 		switch column {
-		case "id", "user_id", "purpose", "token_digest", "target_email",
+		case "id", "tenant_id", "user_id", "purpose", "token_digest", "target_email",
 			"target_token_digest", "created_at", "expires_at",
 			"token_consumed_at", "target_consumed_at",
 			// The social_link binding columns. A session link row leaves every one
@@ -189,7 +200,7 @@ func TestALinkAnswersIdenticallyForEveryWayOfBeingWrong(t *testing.T) {
 					t.Fatalf("NewToken: %v", err)
 				}
 				if _, err := NewStore(h.pool).Create(t.Context(), h.pool, NewToken{
-					UserID: who.id, Purpose: PurposePasswordReset, Digest: digest,
+					TenantID: tenants.DefaultTenantID(), UserID: who.id, Purpose: PurposePasswordReset, Digest: digest,
 					CreatedAt: h.now(), ExpiresAt: h.now().Add(PasswordResetTTL),
 				}); err != nil {
 					t.Fatalf("Create(password_reset): %v", err)
@@ -260,7 +271,7 @@ func TestTheSchemaKnowsTheLinkPurposeAndStillRefusesOneItDoesNot(t *testing.T) {
 		t.Fatalf("NewToken: %v", err)
 	}
 	if _, err := NewStore(h.pool).Create(t.Context(), h.pool, NewToken{
-		UserID: who.id, Purpose: PurposeSessionLink, Digest: digest,
+		TenantID: tenants.DefaultTenantID(), UserID: who.id, Purpose: PurposeSessionLink, Digest: digest,
 		CreatedAt: h.now(), ExpiresAt: h.now().Add(SessionLinkTTL),
 	}); err != nil {
 		t.Errorf("the schema refused a purpose this build implements: %v", err)
@@ -271,9 +282,9 @@ func TestTheSchemaKnowsTheLinkPurposeAndStillRefusesOneItDoesNot(t *testing.T) {
 		t.Fatalf("NewToken: %v", err)
 	}
 	if _, err := h.pool.Exec(t.Context(), `
-		INSERT INTO recovery_tokens (user_id, purpose, token_digest, created_at, expires_at)
-		VALUES ($1, 'open_the_vault', $2, $3, $4)`,
-		who.id, other, h.now(), h.now().Add(time.Hour)); err == nil {
+		INSERT INTO recovery_tokens (tenant_id, user_id, purpose, token_digest, created_at, expires_at)
+		VALUES ($1, $2, 'open_the_vault', $3, $4, $5)`,
+		tenants.DefaultTenantID(), who.id, other, h.now(), h.now().Add(time.Hour)); err == nil {
 		t.Error("the database accepted a purpose this build does not implement")
 	}
 }

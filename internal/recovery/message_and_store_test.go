@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 func TestNoSubjectCarriesAToken(t *testing.T) {
@@ -142,9 +143,9 @@ func TestTheSchemaRefusesAnUnknownPurpose(t *testing.T) {
 	}
 
 	if _, err := h.pool.Exec(t.Context(), `
-		INSERT INTO recovery_tokens (user_id, purpose, token_digest, created_at, expires_at)
-		VALUES ($1, 'sign_their_will', $2, $3, $4)`,
-		who.id, digest, h.now(), h.now().Add(time.Hour)); err == nil {
+		INSERT INTO recovery_tokens (tenant_id, user_id, purpose, token_digest, created_at, expires_at)
+		VALUES ($1, $2, 'sign_their_will', $3, $4, $5)`,
+		tenants.DefaultTenantID(), who.id, digest, h.now(), h.now().Add(time.Hour)); err == nil {
 		t.Error("the database accepted a purpose this build does not implement")
 	}
 }
@@ -159,9 +160,9 @@ func TestTheSchemaRefusesATokenWhoseExpiryIsItsOwnCreation(t *testing.T) {
 	}
 
 	if _, err := h.pool.Exec(t.Context(), `
-		INSERT INTO recovery_tokens (user_id, purpose, token_digest, created_at, expires_at)
-		VALUES ($1, 'password_reset', $2, $3, $3)`,
-		who.id, digest, h.now()); err == nil {
+		INSERT INTO recovery_tokens (tenant_id, user_id, purpose, token_digest, created_at, expires_at)
+		VALUES ($1, $2, 'password_reset', $3, $4, $4)`,
+		tenants.DefaultTenantID(), who.id, digest, h.now()); err == nil {
 		t.Error("the database accepted a token that expires the instant it was created")
 	}
 }
@@ -176,16 +177,16 @@ func TestTheSchemaRefusesATargetOnAFlowThatDoesNotMoveAddresses(t *testing.T) {
 	}
 
 	if _, err := h.pool.Exec(t.Context(), `
-		INSERT INTO recovery_tokens (user_id, purpose, token_digest, target_email, created_at, expires_at)
-		VALUES ($1, 'password_reset', $2, 'attacker@example.com', $3, $4)`,
-		who.id, digest, h.now(), h.now().Add(time.Hour)); err == nil {
+		INSERT INTO recovery_tokens (tenant_id, user_id, purpose, token_digest, target_email, created_at, expires_at)
+		VALUES ($1, $2, 'password_reset', $3, 'attacker@example.com', $4, $5)`,
+		tenants.DefaultTenantID(), who.id, digest, h.now(), h.now().Add(time.Hour)); err == nil {
 		t.Error("the database accepted a password reset token carrying a target address")
 	}
 
 	if _, err := h.pool.Exec(t.Context(), `
-		INSERT INTO recovery_tokens (user_id, purpose, token_digest, created_at, expires_at)
-		VALUES ($1, 'email_change', $2, $3, $4)`,
-		who.id, digest, h.now(), h.now().Add(time.Hour)); err == nil {
+		INSERT INTO recovery_tokens (tenant_id, user_id, purpose, token_digest, created_at, expires_at)
+		VALUES ($1, $2, 'email_change', $3, $4, $5)`,
+		tenants.DefaultTenantID(), who.id, digest, h.now(), h.now().Add(time.Hour)); err == nil {
 		t.Error("the database accepted an email change token with no target address")
 	}
 }
@@ -248,7 +249,7 @@ func TestTheStoredDigestIsTheOnlyCredential(t *testing.T) {
 		t.Fatalf("NewToken: %v", err)
 	}
 	created, err := NewStore(h.pool).Create(t.Context(), h.pool, NewToken{
-		UserID: who.id, Purpose: PurposePasswordReset,
+		TenantID: tenants.DefaultTenantID(), UserID: who.id, Purpose: PurposePasswordReset,
 		Digest: digest, CreatedAt: h.now(), ExpiresAt: h.now().Add(PasswordResetTTL),
 	})
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 type servicePrincipalFixture struct {
@@ -45,7 +46,8 @@ func (f servicePrincipalFixture) seed(t *testing.T, account, owner id.UUID) {
 	t.Helper()
 	email := dbtest.UniqueEmail(t)
 	if _, err := f.querier.Queryer().Exec(f.ctx,
-		`INSERT INTO users (id, email, password_digest) VALUES ($1, $2, $3)`, owner, email, "digest"); err != nil {
+		`INSERT INTO users (tenant_id, id, email, password_digest) VALUES ($1, $2, $3, $4)`,
+		tenants.DefaultTenantID(), owner, email, "digest"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.querier.Queryer().Exec(f.ctx,

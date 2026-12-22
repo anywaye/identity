@@ -12,6 +12,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 func TestTheDatabaseTierActuallyRan(t *testing.T) {
@@ -597,8 +598,9 @@ func seedPendingInvitation(t *testing.T, pool db.Pool) (id.UUID, id.UUID) {
 		t.Fatalf("seeding an account: %v", err)
 	}
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO users (id, email, password_digest, created_at, updated_at)
-		 VALUES ($1, $2, 'digest', now(), now())`, userID, "rollback-"+userID.String()[:8]+"@example.com"); err != nil {
+		`INSERT INTO users (tenant_id, id, email, password_digest, created_at, updated_at)
+		 VALUES ($1, $2, $3, 'digest', now(), now())`,
+		tenants.DefaultTenantID(), userID, "rollback-"+userID.String()[:8]+"@example.com"); err != nil {
 		t.Fatalf("seeding a user: %v", err)
 	}
 	if err := dbtest.BeginAccount(ctx, pool, accountID.String()); err != nil {

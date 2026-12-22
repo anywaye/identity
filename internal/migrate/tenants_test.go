@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/anywaye/identity/internal/applications"
+	"github.com/anywaye/identity/migrations"
 )
 
 // TestTheTenantBackfillAndPerTenantUniqueness runs against a freshly migrated
@@ -18,6 +19,14 @@ import (
 func TestTheTenantBackfillAndPerTenantUniqueness(t *testing.T) {
 	dsn := newScratchDatabase(t)
 	ctx := context.Background()
+
+	applied, err := Run(ctx, dsn, migrations.FS, testLogger(t))
+	if err != nil {
+		t.Fatalf("applying the embedded migrations to the scratch database: %v", err)
+	}
+	if len(applied) == 0 {
+		t.Fatal("the migration run applied nothing, so the schema assertions below would prove nothing")
+	}
 
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {
@@ -70,13 +79,13 @@ func TestTheTenantBackfillAndPerTenantUniqueness(t *testing.T) {
 		t.Errorf("applications in the default tenant = %d, want 4 (anywaye, boat, boax, kawibot)", appCount)
 	}
 
-	var bases []string
+	var bases string
 	if err := db.QueryRowContext(ctx,
-		`select allowed_redirect_bases from applications where key = 'anywaye'`).Scan(&bases); err != nil {
+		`select allowed_redirect_bases::text from applications where key = 'anywaye'`).Scan(&bases); err != nil {
 		t.Fatalf("reading anywaye's allowed_redirect_bases: %v", err)
 	}
-	if len(bases) != 2 || bases[0] != "https://anywaye.com" || bases[1] != "https://www.anywaye.com" {
-		t.Errorf("anywaye bases = %q, want the two anywaye origins", bases)
+	if want := "{https://anywaye.com,https://www.anywaye.com}"; bases != want {
+		t.Errorf("anywaye bases = %q, want %q", bases, want)
 	}
 
 	const otherTenant = "00000000-0000-4000-8000-000000000002"
@@ -84,13 +93,13 @@ func TestTheTenantBackfillAndPerTenantUniqueness(t *testing.T) {
 		`insert into tenants (id, key, name) values ($1, 'kawibot', 'Kawibot')`, otherTenant); err != nil {
 		t.Fatalf("creating a second equal tenant: %v", err)
 	}
-	var kawibotBases []string
+	var kawibotBases string
 	if err := db.QueryRowContext(ctx,
-		`select allowed_redirect_bases from applications where key = 'kawibot'`).Scan(&kawibotBases); err != nil {
+		`select allowed_redirect_bases::text from applications where key = 'kawibot'`).Scan(&kawibotBases); err != nil {
 		t.Fatalf("reading kawibot's allowed_redirect_bases: %v", err)
 	}
-	if len(kawibotBases) != 2 || kawibotBases[0] != "https://kawibot.com" || kawibotBases[1] != "https://www.kawibot.com" {
-		t.Errorf("kawibot bases = %q, want the two kawibot origins", kawibotBases)
+	if want := "{https://kawibot.com,https://www.kawibot.com}"; kawibotBases != want {
+		t.Errorf("kawibot bases = %q, want %q", kawibotBases, want)
 	}
 
 	// One email address may exist once per tenant, and once only per tenant.
