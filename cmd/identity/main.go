@@ -41,6 +41,7 @@ import (
 	"github.com/anywaye/identity/internal/sessions"
 	"github.com/anywaye/identity/internal/signup"
 	"github.com/anywaye/identity/internal/telemetry"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/useraudit"
 	"github.com/anywaye/identity/internal/users"
 
@@ -406,6 +407,9 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger) (*app, 
 	}
 
 	opts := []httpapi.Option{httpapi.WithLogger(logger)}
+	if pool != nil {
+		opts = append(opts, httpapi.WithTenantResolver(tenants.NewResolver(pool)))
+	}
 
 	opts = append(opts, httpapi.WithSignup(signup.New(cfg.SignupSigningKeyValue)))
 
@@ -460,7 +464,7 @@ func newApp(ctx context.Context, cfg config.Config, logger *slog.Logger) (*app, 
 		if recoverySvc != nil {
 			opts = append(opts, httpapi.WithRecovery(recoverySvc))
 		}
-		social, err := buildSocial(cfg, pool, authSvc, logger,
+		social, err := buildSocial(cfg, pool, tenants.NewResolver(pool), authSvc, logger,
 			socialLinkProof{recovery: recoverySvc}, recovery.NewStore(pool))
 		if err != nil {
 			return nil, err
@@ -634,7 +638,7 @@ func buildAuth(
 }
 
 func buildSocial(
-	cfg config.Config, pool *pgxpool.Pool, authSvc *auth.Service, logger *slog.Logger,
+	cfg config.Config, pool *pgxpool.Pool, resolver *tenants.Resolver, authSvc *auth.Service, logger *slog.Logger,
 	proof auth.SocialLinkProofSender, tokens auth.SocialLinkTokens,
 ) (httpapi.Social, error) {
 	if !cfg.OAuthEnabled() {
@@ -655,8 +659,16 @@ func buildSocial(
 		return nil, fmt.Errorf("building the OAuth token cipher: %w", err)
 	}
 
-	registry, err := oauth.NewRegistryWithProjectBases(
-		cfg.OAuth.RedirectBaseURL, cfg.OAuth.AllowedRedirectBases, cfg.OAuth.Projects, cfg.OAuth.Providers()...)
+	// OAUTH_ALLOWED_REDIRECT_BASES and OAUTH_PROJECTS are deprecated: they are
+	// still parsed at startup so existing deployments boot, but social login
+	// resolves applications and their allowed_redirect_bases from the
+	// applications registry instead. Pass empty lists here so no stale env
+	// value can widen a redirect origin.
+	if os.Getenv(config.OAuthAllowedRedirectBasesVar) != "" || os.Getenv(config.OAuthProjectsVar) != "" {
+		logger.Warn("OAUTH_ALLOWED_REDIRECT_BASES and OAUTH_PROJECTS are deprecated and ignored by social login; " +
+			"register allowed_redirect_bases on the application row instead")
+	}
+	registry, err := oauth.NewRegistry(cfg.OAuth.RedirectBaseURL, cfg.OAuth.Providers()...)
 	if err != nil {
 		return nil, fmt.Errorf("building the OAuth provider registry: %w", err)
 	}
@@ -675,7 +687,7 @@ func buildSocial(
 		"redirect_base", cfg.OAuth.RedirectBaseURL,
 	)
 
-	return httpapi.NewSocial(registry, service), nil
+	return httpapi.NewSocial(registry, service, resolver), nil
 }
 
 func buildRecovery(

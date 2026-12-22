@@ -16,7 +16,7 @@ func TestStoreCreateAndReadBack(t *testing.T) {
 	store := NewStore(pool)
 
 	ctx := context.Background()
-	want := CreateParams{Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$fake"}
+	want := CreateParams{TenantID: DefaultTenantID(), Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$fake"}
 
 	created, err := store.Create(ctx, pool, want)
 	if err != nil {
@@ -42,7 +42,7 @@ func TestStoreCreateAndReadBack(t *testing.T) {
 		t.Errorf("timestamps not set: created_at=%v updated_at=%v", created.CreatedAt, created.UpdatedAt)
 	}
 
-	byEmail, err := store.ByEmail(ctx, pool, NormalizeEmail(strings.ToUpper(want.Email)))
+	byEmail, err := store.ByEmail(ctx, pool, want.TenantID, NormalizeEmail(strings.ToUpper(want.Email)))
 	if err != nil {
 		t.Fatalf("ByEmail: %v", err)
 	}
@@ -67,7 +67,7 @@ func TestStoreCreateRejectsADuplicateEmail(t *testing.T) {
 	store := NewStore(pool)
 
 	ctx := context.Background()
-	params := CreateParams{Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$first"}
+	params := CreateParams{TenantID: DefaultTenantID(), Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$first"}
 
 	if _, err := store.Create(ctx, pool, params); err != nil {
 		t.Fatalf("first Create: %v", err)
@@ -87,7 +87,7 @@ func TestStoreLookupsMissCleanly(t *testing.T) {
 
 	ctx := context.Background()
 
-	if _, err := store.ByEmail(ctx, pool, "nobody@example.com"); !errors.Is(err, ErrNotFound) {
+	if _, err := store.ByEmail(ctx, pool, DefaultTenantID(), "nobody@example.com"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("ByEmail on a missing row = %v, want errors.Is(_, ErrNotFound)", err)
 	}
 
@@ -109,7 +109,7 @@ func TestStoreCreateRefusesAnUnnormalizedEmail(t *testing.T) {
 	pool := dbtest.Pool(t)
 	store := NewStore(pool)
 
-	_, err := store.Create(context.Background(), pool, CreateParams{
+	_, err := store.Create(context.Background(), pool, CreateParams{TenantID: DefaultTenantID(),
 		Email:          "Kaka@Example.com",
 		PasswordDigest: "$argon2id$fake",
 	})
@@ -123,7 +123,7 @@ func TestStoreRecordFailedLogin(t *testing.T) {
 	store := NewStore(pool)
 
 	ctx := context.Background()
-	user, err := store.Create(ctx, pool, CreateParams{Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$fake"})
+	user, err := store.Create(ctx, pool, CreateParams{TenantID: DefaultTenantID(), Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$fake"})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -150,7 +150,7 @@ func TestStoreRecordFailedLoginStoresNullForAnUnlockedAccount(t *testing.T) {
 	store := NewStore(pool)
 
 	ctx := context.Background()
-	user, err := store.Create(ctx, pool, CreateParams{Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$fake"})
+	user, err := store.Create(ctx, pool, CreateParams{TenantID: DefaultTenantID(), Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$fake"})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -173,7 +173,7 @@ func TestStoreRecordFailedLoginRejectsANegativeCount(t *testing.T) {
 	store := NewStore(pool)
 
 	ctx := context.Background()
-	user, err := store.Create(ctx, pool, CreateParams{Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$fake"})
+	user, err := store.Create(ctx, pool, CreateParams{TenantID: DefaultTenantID(), Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$fake"})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestStoreClearFailures(t *testing.T) {
 	store := NewStore(pool)
 
 	ctx := context.Background()
-	user, err := store.Create(ctx, pool, CreateParams{Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$fake"})
+	user, err := store.Create(ctx, pool, CreateParams{TenantID: DefaultTenantID(), Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$fake"})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -262,14 +262,14 @@ func TestStoreCreateInsideATransactionRollsBackWithIt(t *testing.T) {
 	}
 
 	email := dbtest.UniqueEmail(t)
-	if _, err := store.Create(ctx, tx, CreateParams{Email: email, PasswordDigest: "$argon2id$fake"}); err != nil {
+	if _, err := store.Create(ctx, tx, CreateParams{TenantID: DefaultTenantID(), Email: email, PasswordDigest: "$argon2id$fake"}); err != nil {
 		t.Fatalf("Create inside the transaction: %v", err)
 	}
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatalf("Rollback: %v", err)
 	}
 
-	if _, err := store.ByEmail(ctx, pool, email); !errors.Is(err, ErrNotFound) {
+	if _, err := store.ByEmail(ctx, pool, DefaultTenantID(), email); !errors.Is(err, ErrNotFound) {
 		t.Errorf("after Rollback the user is still readable: %v", err)
 	}
 }
@@ -279,7 +279,7 @@ func TestStoreCreateLeavesDisplayNameNull(t *testing.T) {
 	store := NewStore(pool)
 
 	ctx := context.Background()
-	created, err := store.Create(ctx, pool, CreateParams{
+	created, err := store.Create(ctx, pool, CreateParams{TenantID: DefaultTenantID(),
 		Email:          dbtest.UniqueEmail(t),
 		PasswordDigest: "$argon2id$fake",
 	})
@@ -304,7 +304,7 @@ func TestStoreUpdateNameSetsAndReadsBack(t *testing.T) {
 	store := NewStore(pool)
 
 	ctx := context.Background()
-	created, err := store.Create(ctx, pool, CreateParams{
+	created, err := store.Create(ctx, pool, CreateParams{TenantID: DefaultTenantID(),
 		Email:          dbtest.UniqueEmail(t),
 		PasswordDigest: "$argon2id$fake",
 	})
@@ -331,7 +331,7 @@ func TestStoreUpdateNameClearsWithNil(t *testing.T) {
 	store := NewStore(pool)
 
 	ctx := context.Background()
-	created, err := store.Create(ctx, pool, CreateParams{
+	created, err := store.Create(ctx, pool, CreateParams{TenantID: DefaultTenantID(),
 		Email:          dbtest.UniqueEmail(t),
 		PasswordDigest: "$argon2id$fake",
 	})
@@ -372,7 +372,7 @@ func TestStoreUpdateThemeSetsAndReadsBack(t *testing.T) {
 	store := NewStore(pool)
 
 	ctx := context.Background()
-	created, err := store.Create(ctx, pool, CreateParams{
+	created, err := store.Create(ctx, pool, CreateParams{TenantID: DefaultTenantID(),
 		Email:          dbtest.UniqueEmail(t),
 		PasswordDigest: "$argon2id$fake",
 	})
@@ -406,7 +406,7 @@ func TestStoreUpdateThemeClearsWithNil(t *testing.T) {
 	store := NewStore(pool)
 
 	ctx := context.Background()
-	created, err := store.Create(ctx, pool, CreateParams{
+	created, err := store.Create(ctx, pool, CreateParams{TenantID: DefaultTenantID(),
 		Email:          dbtest.UniqueEmail(t),
 		PasswordDigest: "$argon2id$fake",
 	})
@@ -447,7 +447,7 @@ func TestADisplayNameColumnExistsAndIsNullableWithNoDefault(t *testing.T) {
 
 	store := NewStore(pool)
 	ctx := context.Background()
-	created, err := store.Create(ctx, pool, CreateParams{
+	created, err := store.Create(ctx, pool, CreateParams{TenantID: DefaultTenantID(),
 		Email:          dbtest.UniqueEmail(t),
 		PasswordDigest: "$argon2id$fake",
 	})

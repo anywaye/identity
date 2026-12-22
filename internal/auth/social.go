@@ -15,6 +15,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/recovery"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -64,9 +65,9 @@ type SocialExchanger interface {
 // provider_uid) and never on an address. See internal/oauth.Store for why, and
 // oauth.ErrAlreadyLinked for the refusal a unique-index violation becomes.
 type SocialAccounts interface {
-	ByProviderUID(ctx context.Context, q db.Querier, provider, providerUID string) (oauth.Account, error)
+	ByProviderUID(ctx context.Context, q db.Querier, tenantID id.UUID, provider, providerUID string) (oauth.Account, error)
 	Create(ctx context.Context, q db.Querier, n oauth.NewAccount) (oauth.Account, error)
-	RefreshTokens(ctx context.Context, q db.Querier, accountID id.UUID, t oauth.StoredTokens) error
+	RefreshTokens(ctx context.Context, q db.Querier, tenantID, accountID id.UUID, t oauth.StoredTokens) error
 }
 
 // SocialSealer seals a provider token for storage. The cipher is an interface here
@@ -94,6 +95,7 @@ type SocialLinkProofSender interface {
 // are the tokens sealed during the callback and needed by the confirmation's
 // insert. Nothing here is a role or a permission.
 type SocialLinkProofInput struct {
+	TenantID               id.UUID
 	UserID                 id.UUID
 	Email                  string
 	Provider               string
@@ -109,8 +111,8 @@ type SocialLinkProofInput struct {
 // is testable without a database. The concrete *recovery.Store implements both
 // methods, so there is no adapter that could disagree about the purpose.
 type SocialLinkTokens interface {
-	Live(ctx context.Context, q db.Querier, digest string, purpose recovery.Purpose, now time.Time) (recovery.Token, error)
-	Consume(ctx context.Context, q db.Querier, tokenID id.UUID, at time.Time) (bool, error)
+	Live(ctx context.Context, q db.Querier, tenantID id.UUID, digest string, purpose recovery.Purpose, now time.Time) (recovery.Token, error)
+	Consume(ctx context.Context, q db.Querier, tenantID, tokenID id.UUID, at time.Time) (bool, error)
 }
 
 // SocialLinkConfirmInput is the credential from the emailed link and the browser
@@ -264,13 +266,13 @@ func (s *SocialService) signIn(
 ) (LoginResult, error) {
 	now := s.auth.clock.Now()
 
-	account, err := s.store.ByProviderUID(ctx, s.auth.read.Queryer(), provider.Name, identity.ProviderUID)
+	account, err := s.store.ByProviderUID(ctx, s.auth.read.Queryer(), tenants.TenantIDFromContext(ctx), provider.Name, identity.ProviderUID)
 	switch {
 	case err == nil:
 		return s.signInAs(ctx, account, sealed, in, now)
 
 	case errors.Is(err, oauth.ErrNotFound):
-		existing, err := s.auth.users.ByEmail(ctx, s.auth.read.Queryer(), identity.Email)
+		existing, err := s.auth.users.ByEmail(ctx, s.auth.read.Queryer(), tenants.TenantIDFromContext(ctx), identity.Email)
 		switch {
 		case err == nil:
 			return s.proveEmail(ctx, existing, provider, identity, sealed, in)
@@ -311,6 +313,7 @@ func (s *SocialService) proveEmail(
 	}
 
 	err := s.linkSender.SendSocialLinkProof(ctx, SocialLinkProofInput{
+		TenantID:               tenants.TenantIDFromContext(ctx),
 		UserID:                 existing.ID,
 		Email:                  identity.Email,
 		Provider:               provider.Name,
@@ -349,7 +352,7 @@ func (s *SocialService) ConfirmSocialLink(ctx context.Context, in SocialLinkConf
 	}
 
 	now := s.auth.clock.Now()
-	live, err := s.linkTokens.Live(ctx, s.auth.read.Queryer(),
+	live, err := s.linkTokens.Live(ctx, s.auth.read.Queryer(), tenants.TenantIDFromContext(ctx),
 		sessions.Digest(in.Token), recovery.PurposeSocialLink, now)
 	if err != nil {
 		if errors.Is(err, recovery.ErrTokenNotFound) {
@@ -391,7 +394,7 @@ func (s *SocialService) ConfirmSocialLink(ctx context.Context, in SocialLinkConf
 	}
 
 	err = s.auth.uow.Do(ctx, func(ctx context.Context, q db.Querier) error {
-		spent, err := s.linkTokens.Consume(ctx, q, live.ID, now)
+		spent, err := s.linkTokens.Consume(ctx, q, tenants.TenantIDFromContext(ctx), live.ID, now)
 		if err != nil {
 			return err
 		}
@@ -399,6 +402,7 @@ func (s *SocialService) ConfirmSocialLink(ctx context.Context, in SocialLinkConf
 			return ErrSocialLinkTokenNotFound
 		}
 		if _, err := s.store.Create(ctx, q, oauth.NewAccount{
+			TenantID:               tenants.TenantIDFromContext(ctx),
 			UserID:                 live.UserID,
 			Provider:               live.Provider,
 			ProviderUID:            live.ProviderUID,
@@ -433,7 +437,7 @@ func (s *SocialService) signInAs(
 			account.ID, err)
 	}
 
-	if err := s.store.RefreshTokens(ctx, s.auth.read.Queryer(), account.ID, sealed); err != nil {
+	if err := s.store.RefreshTokens(ctx, s.auth.read.Queryer(), tenants.TenantIDFromContext(ctx), account.ID, sealed); err != nil {
 		return LoginResult{}, fmt.Errorf("writing a refreshed provider credential: %w", err)
 	}
 
@@ -455,7 +459,11 @@ func (s *SocialService) createAndSignIn(
 
 	var created users.User
 	err = s.auth.uow.Do(ctx, func(ctx context.Context, q db.Querier) error {
-		u, err := s.auth.users.Create(ctx, q, users.CreateParams{Email: identity.Email, PasswordDigest: digest})
+		u, err := s.auth.users.Create(ctx, q, users.CreateParams{
+			TenantID:       tenants.TenantIDFromContext(ctx),
+			Email:          identity.Email,
+			PasswordDigest: digest,
+		})
 		if err != nil {
 			return err
 		}
@@ -470,6 +478,7 @@ func (s *SocialService) createAndSignIn(
 			return err
 		}
 		if _, err := s.store.Create(ctx, q, oauth.NewAccount{
+			TenantID:               tenants.TenantIDFromContext(ctx),
 			UserID:                 u.ID,
 			Provider:               provider.Name,
 			ProviderUID:            identity.ProviderUID,
@@ -498,19 +507,20 @@ func (s *SocialService) link(
 ) (LoginResult, error) {
 	owner := in.LinkTo
 
-	existing, err := s.store.ByProviderUID(ctx, s.auth.read.Queryer(), provider.Name, identity.ProviderUID)
+	existing, err := s.store.ByProviderUID(ctx, s.auth.read.Queryer(), tenants.TenantIDFromContext(ctx), provider.Name, identity.ProviderUID)
 	switch {
 	case err == nil:
 		if existing.UserID != owner.ID {
 			return LoginResult{}, oauth.ErrAlreadyLinked
 		}
-		if err := s.store.RefreshTokens(ctx, s.auth.read.Queryer(), existing.ID, sealed); err != nil {
+		if err := s.store.RefreshTokens(ctx, s.auth.read.Queryer(), tenants.TenantIDFromContext(ctx), existing.ID, sealed); err != nil {
 			return LoginResult{}, fmt.Errorf("writing a re-consented provider credential: %w", err)
 		}
 		return LoginResult{User: RegisteredUser{ID: owner.ID, Email: owner.Email}}, nil
 
 	case errors.Is(err, oauth.ErrNotFound):
 		_, err := s.store.Create(ctx, s.auth.read.Queryer(), oauth.NewAccount{
+			TenantID:               tenants.TenantIDFromContext(ctx),
 			UserID:                 owner.ID,
 			Provider:               provider.Name,
 			ProviderUID:            identity.ProviderUID,

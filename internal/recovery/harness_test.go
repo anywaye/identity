@@ -15,6 +15,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -163,7 +164,7 @@ func (h *harness) register(email, password string) account {
 
 	var user users.User
 	err = db.TxRunner{Pool: h.pool}.Do(h.t.Context(), func(ctx context.Context, q db.Querier) error {
-		created, err := h.users.Create(ctx, q, users.CreateParams{Email: email, PasswordDigest: digest})
+		created, err := h.users.Create(ctx, q, users.CreateParams{TenantID: tenants.DefaultTenantID(), Email: email, PasswordDigest: digest})
 		if err != nil {
 			return err
 		}
@@ -281,7 +282,7 @@ func (h *harness) hasTargetDigest(tokenID id.UUID) bool {
 }
 
 func dbCreate(email string) users.CreateParams {
-	return users.CreateParams{Email: email, PasswordDigest: "$argon2id$fixture-not-a-real-digest"}
+	return users.CreateParams{TenantID: tenants.DefaultTenantID(), Email: email, PasswordDigest: "$argon2id$fixture-not-a-real-digest"}
 }
 
 func (h *harness) newestTokenID(userID id.UUID, purpose Purpose) id.UUID {

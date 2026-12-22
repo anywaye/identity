@@ -11,6 +11,7 @@ import (
 
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -19,8 +20,7 @@ var issuedAt = time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
 func newTestUser(t *testing.T, pool *pgxpool.Pool) users.User {
 	t.Helper()
 
-	u, err := users.NewStore(pool).Create(context.Background(), pool, users.CreateParams{
-		Email:          dbtest.UniqueEmail(t),
+	u, err := users.NewStore(pool).Create(context.Background(), pool, users.CreateParams{TenantID: tenants.DefaultTenantID(), Email: dbtest.UniqueEmail(t),
 		PasswordDigest: "$argon2id$fake",
 	})
 	if err != nil {
@@ -70,7 +70,7 @@ func TestStoreCreateAndFindByToken(t *testing.T) {
 		t.Errorf("IP = %v, want %v", created.IP, ip)
 	}
 
-	found, err := store.ByToken(ctx, pool, token, issuedAt)
+	found, err := store.ByToken(ctx, pool, DefaultTenant(), token, issuedAt)
 	if err != nil {
 		t.Fatalf("ByToken: %v", err)
 	}
@@ -144,7 +144,7 @@ func TestStoreByTokenIgnoresAnExpiredSession(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := store.ByToken(ctx, pool, token, tt.now)
+			_, err := store.ByToken(ctx, pool, DefaultTenant(), token, tt.now)
 
 			if tt.wantErr {
 				if !errors.Is(err, ErrNotFound) {
@@ -182,7 +182,7 @@ func TestStoreByTokenMissesCleanly(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := store.ByToken(ctx, pool, tt.token, issuedAt); !errors.Is(err, ErrNotFound) {
+			if _, err := store.ByToken(ctx, pool, DefaultTenant(), tt.token, issuedAt); !errors.Is(err, ErrNotFound) {
 				t.Errorf("ByToken(%q) = %v, want errors.Is(_, ErrNotFound)", tt.name, err)
 			}
 		})
@@ -208,11 +208,11 @@ func TestStoreRevoke(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	if err := store.Revoke(ctx, pool, created.ID); err != nil {
+	if err := store.Revoke(ctx, pool, DefaultTenant(), created.ID); err != nil {
 		t.Fatalf("Revoke: %v", err)
 	}
 
-	if _, err := store.ByToken(ctx, pool, token, issuedAt); !errors.Is(err, ErrNotFound) {
+	if _, err := store.ByToken(ctx, pool, DefaultTenant(), token, issuedAt); !errors.Is(err, ErrNotFound) {
 		t.Errorf("ByToken after Revoke = %v, want errors.Is(_, ErrNotFound)", err)
 	}
 	var remaining int
@@ -228,7 +228,7 @@ func TestStoreRevokeIsIdempotent(t *testing.T) {
 	pool := dbtest.Pool(t)
 	store := NewStore(pool)
 
-	if err := store.Revoke(context.Background(), pool, id.MustNew()); err != nil {
+	if err := store.Revoke(context.Background(), pool, DefaultTenant(), id.MustNew()); err != nil {
 		t.Errorf("Revoke of a missing session = %v, want nil", err)
 	}
 }
@@ -256,14 +256,14 @@ func TestStoreSessionsAreIndependentPerToken(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	if err := store.Revoke(ctx, pool, first.ID); err != nil {
+	if err := store.Revoke(ctx, pool, DefaultTenant(), first.ID); err != nil {
 		t.Fatalf("Revoke: %v", err)
 	}
 
-	if _, err := store.ByToken(ctx, pool, firstToken, issuedAt); !errors.Is(err, ErrNotFound) {
+	if _, err := store.ByToken(ctx, pool, DefaultTenant(), firstToken, issuedAt); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the revoked token still resolves: %v", err)
 	}
-	if _, err := store.ByToken(ctx, pool, secondToken, issuedAt); err != nil {
+	if _, err := store.ByToken(ctx, pool, DefaultTenant(), secondToken, issuedAt); err != nil {
 		t.Errorf("the untouched token stopped resolving: %v", err)
 	}
 }
@@ -312,7 +312,7 @@ func TestSessionsAreRemovedWithTheirUser(t *testing.T) {
 		t.Fatalf("deleting the user: %v", err)
 	}
 
-	if _, err := store.ByToken(ctx, pool, token, issuedAt); !errors.Is(err, ErrNotFound) {
+	if _, err := store.ByToken(ctx, pool, DefaultTenant(), token, issuedAt); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a session outlived its user: %v", err)
 	}
 }
@@ -350,3 +350,5 @@ func TestStoreCreateRejectsADuplicateToken(t *testing.T) {
 		t.Error("Create accepted the same token twice, want sessions_token_digest_key to reject it")
 	}
 }
+
+func DefaultTenant() id.UUID { return tenants.DefaultTenantID() }

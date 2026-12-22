@@ -22,6 +22,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/recovery"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -55,8 +56,7 @@ func newRecoveryFlow(t *testing.T, mailer recovery.Mailer) *recoveryFlow {
 	email := "flow-" + hex.EncodeToString(sum[:6]) + "-" + hex.EncodeToString(noise[:]) +
 		"@example.com"
 
-	user, err := store.Create(context.Background(), pool, users.CreateParams{
-		Email:          email,
+	user, err := store.Create(context.Background(), pool, users.CreateParams{TenantID: tenants.DefaultTenantID(), Email: email,
 		PasswordDigest: testPasswordDigest(t),
 	})
 	if err != nil {

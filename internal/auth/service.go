@@ -15,6 +15,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/sessions"
 	"github.com/anywaye/identity/internal/tenancy"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/useraudit"
 	"github.com/anywaye/identity/internal/users"
 )
@@ -56,7 +57,7 @@ type UnitOfWork interface {
 // UserStore is the part of users.Store that login and registration need.
 type UserStore interface {
 	Create(ctx context.Context, q db.Querier, p users.CreateParams) (users.User, error)
-	ByEmail(ctx context.Context, q db.Querier, email string) (users.User, error)
+	ByEmail(ctx context.Context, q db.Querier, tenantID id.UUID, email string) (users.User, error)
 	ByID(ctx context.Context, q db.Querier, id id.UUID) (users.User, error)
 	RecordFailedLogin(ctx context.Context, q db.Querier, userID id.UUID, attempts int, lockedUntil *time.Time) error
 	ClearFailures(ctx context.Context, q db.Querier, userID id.UUID) error
@@ -72,11 +73,11 @@ type UserStore interface {
 // need.
 type SessionStore interface {
 	Create(ctx context.Context, q db.Querier, n sessions.NewSession) (sessions.Session, error)
-	ByToken(ctx context.Context, q db.Querier, token string, now time.Time) (sessions.Session, error)
-	Revoke(ctx context.Context, q db.Querier, sessionID id.UUID) error
-	RevokeAllForUser(ctx context.Context, q db.Querier, userID id.UUID) error
-	ListLiveForUser(ctx context.Context, q db.Querier, userID id.UUID, now time.Time) ([]sessions.Session, error)
-	RevokeOneForUser(ctx context.Context, q db.Querier, userID, sessionID id.UUID) (bool, error)
+	ByToken(ctx context.Context, q db.Querier, tenantID id.UUID, token string, now time.Time) (sessions.Session, error)
+	Revoke(ctx context.Context, q db.Querier, tenantID, sessionID id.UUID) error
+	RevokeAllForUser(ctx context.Context, q db.Querier, tenantID, userID id.UUID) error
+	ListLiveForUser(ctx context.Context, q db.Querier, tenantID, userID id.UUID, now time.Time) ([]sessions.Session, error)
+	RevokeOneForUser(ctx context.Context, q db.Querier, tenantID, userID, sessionID id.UUID) (bool, error)
 }
 
 // SecondFactor is the part of internal/mfa that login needs, and it is REQUIRED.
@@ -355,6 +356,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (RegisteredUse
 	}
 
 	now := s.clock.Now()
+	tenantID := tenants.TenantIDFromContext(ctx)
 
 	var created users.User
 	err = s.uow.Do(ctx, func(ctx context.Context, q db.Querier) error {
@@ -366,6 +368,7 @@ func (s *Service) Register(ctx context.Context, in RegisterInput) (RegisteredUse
 		}
 
 		u, err := s.users.Create(ctx, q, users.CreateParams{
+			TenantID:       tenantID,
 			Email:          email,
 			PasswordDigest: digest,
 			ApplicationID:  applicationID,
@@ -520,7 +523,7 @@ func (s *Service) Login(ctx context.Context, in LoginInput) (LoginResult, error)
 
 	now := s.clock.Now()
 
-	user, err := s.users.ByEmail(ctx, s.read.Queryer(), email)
+	user, err := s.users.ByEmail(ctx, s.read.Queryer(), tenants.TenantIDFromContext(ctx), email)
 	if err != nil {
 		if !errors.Is(err, users.ErrNotFound) {
 			return LoginResult{}, fmt.Errorf("looking up a user: %w", err)
@@ -668,6 +671,7 @@ func (s *Service) CompleteSecondFactor(ctx context.Context, in CompleteSecondFac
 		}
 
 		if _, err := s.sessions.Create(ctx, q, sessions.NewSession{
+			TenantID:    tenants.TenantIDFromContext(ctx),
 			UserID:      claim.UserID(),
 			TokenDigest: digest,
 			ExpiresAt:   expiresAt,
@@ -704,6 +708,7 @@ func (s *Service) startSession(ctx context.Context, user users.User, in LoginInp
 
 	err = s.uow.Do(ctx, func(ctx context.Context, q db.Querier) error {
 		if _, err := s.sessions.Create(ctx, q, sessions.NewSession{
+			TenantID:    tenants.TenantIDFromContext(ctx),
 			UserID:      user.ID,
 			TokenDigest: digest,
 			ExpiresAt:   expiresAt,
@@ -847,7 +852,7 @@ func (s *Service) Disable(ctx context.Context, in DisableInput) error {
 	}
 
 	return s.uow.Do(ctx, func(ctx context.Context, q db.Querier) error {
-		if err := s.sessions.RevokeAllForUser(ctx, q, in.UserID); err != nil {
+		if err := s.sessions.RevokeAllForUser(ctx, q, tenants.TenantIDFromContext(ctx), in.UserID); err != nil {
 			return fmt.Errorf("ending a disabled user's sessions: %w", err)
 		}
 		if err := s.access.RevokeAccessTokensForUser(ctx, q, in.UserID, in.At); err != nil {
@@ -962,12 +967,16 @@ func (s *Service) Authenticate(ctx context.Context, token string) (users.User, e
 		return users.User{}, ErrUnauthenticated
 	}
 
-	session, err := s.sessions.ByToken(ctx, s.read.Queryer(), token, s.clock.Now())
+	tenantID := tenants.TenantIDFromContext(ctx)
+	session, err := s.sessions.ByToken(ctx, s.read.Queryer(), tenantID, token, s.clock.Now())
 	if err != nil {
 		if errors.Is(err, sessions.ErrNotFound) {
 			return users.User{}, ErrUnauthenticated
 		}
 		return users.User{}, fmt.Errorf("resolving a session: %w", err)
+	}
+	if !session.TenantID.IsZero() && session.TenantID != tenantID {
+		return users.User{}, ErrUnauthenticated
 	}
 
 	user, err := s.users.ByID(ctx, s.read.Queryer(), session.UserID)
@@ -1068,7 +1077,7 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 		return nil
 	}
 
-	session, err := s.sessions.ByToken(ctx, s.read.Queryer(), token, s.clock.Now())
+	session, err := s.sessions.ByToken(ctx, s.read.Queryer(), tenants.TenantIDFromContext(ctx), token, s.clock.Now())
 	if err != nil {
 		if errors.Is(err, sessions.ErrNotFound) {
 			return nil
@@ -1076,7 +1085,7 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 		return fmt.Errorf("resolving a session to revoke: %w", err)
 	}
 
-	if err := s.sessions.Revoke(ctx, s.read.Queryer(), session.ID); err != nil {
+	if err := s.sessions.Revoke(ctx, s.read.Queryer(), tenants.TenantIDFromContext(ctx), session.ID); err != nil {
 		return fmt.Errorf("revoking a session: %w", err)
 	}
 	return nil
@@ -1131,7 +1140,7 @@ type Session struct {
 // and treating it as an empty list would answer a 200 to a credential that is
 // dead, which is a client told its session is fine.
 func (s *Service) ListSessions(ctx context.Context, token string) ([]Session, error) {
-	session, err := s.sessions.ByToken(ctx, s.read.Queryer(), token, s.clock.Now())
+	session, err := s.sessions.ByToken(ctx, s.read.Queryer(), tenants.TenantIDFromContext(ctx), token, s.clock.Now())
 	if err != nil {
 		if errors.Is(err, sessions.ErrNotFound) {
 			return nil, ErrUnauthenticated
@@ -1139,7 +1148,7 @@ func (s *Service) ListSessions(ctx context.Context, token string) ([]Session, er
 		return nil, fmt.Errorf("resolving the caller's own session: %w", err)
 	}
 
-	rows, err := s.sessions.ListLiveForUser(ctx, s.read.Queryer(), session.UserID, s.clock.Now())
+	rows, err := s.sessions.ListLiveForUser(ctx, s.read.Queryer(), tenants.TenantIDFromContext(ctx), session.UserID, s.clock.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -1202,7 +1211,7 @@ var ErrSessionNotFound = errors.New("session not found")
 // same 404 as somebody else's, and a session belonging to another user never
 // reaches a DELETE at all.
 func (s *Service) RevokeSession(ctx context.Context, token string, sessionID id.UUID) error {
-	present, err := s.sessions.ByToken(ctx, s.read.Queryer(), token, s.clock.Now())
+	present, err := s.sessions.ByToken(ctx, s.read.Queryer(), tenants.TenantIDFromContext(ctx), token, s.clock.Now())
 	if err != nil {
 		if errors.Is(err, sessions.ErrNotFound) {
 			return ErrUnauthenticated
@@ -1210,7 +1219,7 @@ func (s *Service) RevokeSession(ctx context.Context, token string, sessionID id.
 		return fmt.Errorf("resolving the caller's own session: %w", err)
 	}
 
-	revoked, err := s.sessions.RevokeOneForUser(ctx, s.read.Queryer(), present.UserID, sessionID)
+	revoked, err := s.sessions.RevokeOneForUser(ctx, s.read.Queryer(), tenants.TenantIDFromContext(ctx), present.UserID, sessionID)
 	if err != nil {
 		return err
 	}

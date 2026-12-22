@@ -110,14 +110,15 @@ func (f *fakeOIDC) CompleteLogin(context.Context, string, id.UUID) error { retur
 type mintRequest struct {
 	subject   id.UUID
 	accountID id.UUID
+	tenantID  id.UUID
 	audience  string
 	runID     string
 	scope     string
 	at        time.Time
 }
 
-func (f *fakeOIDC) MintAccountToken(subject, accountID id.UUID, audience string, now time.Time) (oidc.MintedToken, error) {
-	f.minted = append(f.minted, mintRequest{subject: subject, accountID: accountID, audience: audience, at: now})
+func (f *fakeOIDC) MintAccountToken(subject, accountID, tenantID id.UUID, audience string, now time.Time) (oidc.MintedToken, error) {
+	f.minted = append(f.minted, mintRequest{subject: subject, accountID: accountID, tenantID: tenantID, audience: audience, at: now})
 	if f.mintErr != nil {
 		return oidc.MintedToken{}, f.mintErr
 	}
@@ -125,8 +126,8 @@ func (f *fakeOIDC) MintAccountToken(subject, accountID id.UUID, audience string,
 	return oidc.MintedToken{Token: "fake-minted-token", ExpiresAt: expiresAt}, nil
 }
 
-func (f *fakeOIDC) MintHarnessRunToken(subject, accountID id.UUID, runID, scope string, now time.Time) (oidc.MintedToken, error) {
-	f.minted = append(f.minted, mintRequest{subject: subject, accountID: accountID, audience: "harness", runID: runID, scope: scope, at: now})
+func (f *fakeOIDC) MintHarnessRunToken(subject, accountID, tenantID id.UUID, runID, scope string, now time.Time) (oidc.MintedToken, error) {
+	f.minted = append(f.minted, mintRequest{subject: subject, accountID: accountID, tenantID: tenantID, audience: "harness", runID: runID, scope: scope, at: now})
 	if f.mintErr != nil {
 		return oidc.MintedToken{}, f.mintErr
 	}

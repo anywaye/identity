@@ -18,6 +18,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -39,12 +40,15 @@ func newFakeUsers() *fakeUsers {
 	return &fakeUsers{byEmail: map[string]users.User{}, byID: map[id.UUID]users.User{}, nextID: 1}
 }
 
+func emailKey(tenantID id.UUID, email string) string { return tenantID.String() + "|" + email }
+
 func (f *fakeUsers) Create(_ context.Context, _ db.Querier, p users.CreateParams) (users.User, error) {
 	f.creates++
 	if f.createErr != nil {
 		return users.User{}, f.createErr
 	}
-	if _, taken := f.byEmail[p.Email]; taken {
+	key := emailKey(p.TenantID, p.Email)
+	if _, taken := f.byEmail[key]; taken {
 		return users.User{}, users.ErrEmailTaken
 	}
 
@@ -52,14 +56,14 @@ func (f *fakeUsers) Create(_ context.Context, _ db.Querier, p users.CreateParams
 	raw[15] = byte(f.nextID)
 	f.nextID++
 
-	u := users.User{ID: raw, Email: p.Email, PasswordDigest: p.PasswordDigest}
-	f.byEmail[p.Email] = u
+	u := users.User{TenantID: p.TenantID, ID: raw, Email: p.Email, PasswordDigest: p.PasswordDigest}
+	f.byEmail[key] = u
 	f.byID[u.ID] = u
 	return u, nil
 }
 
-func (f *fakeUsers) ByEmail(_ context.Context, _ db.Querier, email string) (users.User, error) {
-	u, ok := f.byEmail[email]
+func (f *fakeUsers) ByEmail(_ context.Context, _ db.Querier, tenantID id.UUID, email string) (users.User, error) {
+	u, ok := f.byEmail[emailKey(tenantID, email)]
 	if !ok {
 		return users.User{}, users.ErrNotFound
 	}
@@ -85,7 +89,7 @@ func (f *fakeUsers) RecordFailedLogin(_ context.Context, _ db.Querier, userID id
 	u.FailedLoginAttempts = attempts
 	u.LockedUntil = lockedUntil
 	f.byID[userID] = u
-	f.byEmail[u.Email] = u
+	f.byEmail[emailKey(u.TenantID, u.Email)] = u
 	return nil
 }
 
@@ -96,7 +100,7 @@ func (f *fakeUsers) Disable(_ context.Context, _ db.Querier, userID id.UUID, at 
 	}
 	u.DisabledAt = &at
 	f.byID[userID] = u
-	f.byEmail[u.Email] = u
+	f.byEmail[emailKey(u.TenantID, u.Email)] = u
 	return nil
 }
 
@@ -107,7 +111,7 @@ func (f *fakeUsers) Enable(_ context.Context, _ db.Querier, userID id.UUID) erro
 	}
 	u.DisabledAt = nil
 	f.byID[userID] = u
-	f.byEmail[u.Email] = u
+	f.byEmail[emailKey(u.TenantID, u.Email)] = u
 	return nil
 }
 
@@ -118,7 +122,7 @@ func (f *fakeUsers) UpdateName(_ context.Context, _ db.Querier, userID id.UUID, 
 	}
 	u.DisplayName = name
 	f.byID[userID] = u
-	f.byEmail[u.Email] = u
+	f.byEmail[emailKey(u.TenantID, u.Email)] = u
 	return nil
 }
 
@@ -129,7 +133,7 @@ func (f *fakeUsers) UpdateTheme(_ context.Context, _ db.Querier, userID id.UUID,
 	}
 	u.Preferences.Theme = theme
 	f.byID[userID] = u
-	f.byEmail[u.Email] = u
+	f.byEmail[emailKey(u.TenantID, u.Email)] = u
 	return nil
 }
 
@@ -142,7 +146,7 @@ func (f *fakeUsers) ClearFailures(_ context.Context, _ db.Querier, userID id.UUI
 	u.FailedLoginAttempts = 0
 	u.LockedUntil = nil
 	f.byID[userID] = u
-	f.byEmail[u.Email] = u
+	f.byEmail[emailKey(u.TenantID, u.Email)] = u
 	return nil
 }
 
@@ -212,10 +216,11 @@ func (f *fakeSessions) Create(_ context.Context, _ db.Querier, n sessions.NewSes
 	f.nextID++
 	f.live[n.TokenDigest] = sid
 	f.owners[sid] = n.UserID
-	return sessions.Session{ID: sid, UserID: n.UserID, ExpiresAt: n.ExpiresAt, UserAgent: n.UserAgent, IP: n.IP}, nil
+	return sessions.Session{TenantID: n.TenantID, ID: sid, UserID: n.UserID,
+		ExpiresAt: n.ExpiresAt, UserAgent: n.UserAgent, IP: n.IP}, nil
 }
 
-func (f *fakeSessions) ByToken(_ context.Context, _ db.Querier, token string, now time.Time) (sessions.Session, error) {
+func (f *fakeSessions) ByToken(_ context.Context, _ db.Querier, tenantID id.UUID, token string, now time.Time) (sessions.Session, error) {
 	f.nowSeen = append(f.nowSeen, now)
 	if f.byTokenErr != nil {
 		return sessions.Session{}, f.byTokenErr
@@ -224,10 +229,15 @@ func (f *fakeSessions) ByToken(_ context.Context, _ db.Querier, token string, no
 	if !ok {
 		return sessions.Session{}, sessions.ErrNotFound
 	}
+	for _, m := range f.minted {
+		if m.TokenDigest == sessions.Digest(token) && m.TenantID != tenantID {
+			return sessions.Session{}, sessions.ErrNotFound
+		}
+	}
 	return sessions.Session{ID: sid, UserID: f.owners[sid]}, nil
 }
 
-func (f *fakeSessions) RevokeAllForUser(_ context.Context, _ db.Querier, userID id.UUID) error {
+func (f *fakeSessions) RevokeAllForUser(_ context.Context, _ db.Querier, _ id.UUID, userID id.UUID) error {
 	for digest, sid := range f.live {
 		if f.owners[sid] == userID {
 			delete(f.live, digest)
@@ -236,7 +246,7 @@ func (f *fakeSessions) RevokeAllForUser(_ context.Context, _ db.Querier, userID 
 	return nil
 }
 
-func (f *fakeSessions) Revoke(_ context.Context, _ db.Querier, sessionID id.UUID) error {
+func (f *fakeSessions) Revoke(_ context.Context, _ db.Querier, _ id.UUID, sessionID id.UUID) error {
 	f.revoked = append(f.revoked, sessionID)
 	for digest, sid := range f.live {
 		if sid == sessionID {
@@ -246,7 +256,7 @@ func (f *fakeSessions) Revoke(_ context.Context, _ db.Querier, sessionID id.UUID
 	return nil
 }
 
-func (f *fakeSessions) ListLiveForUser(_ context.Context, _ db.Querier, userID id.UUID, now time.Time) ([]sessions.Session, error) {
+func (f *fakeSessions) ListLiveForUser(_ context.Context, _ db.Querier, _ id.UUID, userID id.UUID, now time.Time) ([]sessions.Session, error) {
 	f.listedFor = append(f.listedFor, userID)
 	f.nowSeen = append(f.nowSeen, now)
 	if f.listErr != nil {
@@ -271,7 +281,7 @@ func (f *fakeSessions) ListLiveForUser(_ context.Context, _ db.Querier, userID i
 	return out, nil
 }
 
-func (f *fakeSessions) RevokeOneForUser(_ context.Context, _ db.Querier, userID, sessionID id.UUID) (bool, error) {
+func (f *fakeSessions) RevokeOneForUser(_ context.Context, _ db.Querier, _ id.UUID, userID, sessionID id.UUID) (bool, error) {
 	owner := f.owners[sessionID]
 	live := false
 	for _, sid := range f.live {
@@ -465,7 +475,7 @@ func (f *fixture) seedSession(userID id.UUID) {
 func (f *fixture) register(t *testing.T, email, password string) users.User {
 	t.Helper()
 
-	u, err := f.users.Create(context.Background(), f.uow.querier, users.CreateParams{
+	u, err := f.users.Create(context.Background(), f.uow.querier, users.CreateParams{TenantID: tenants.DefaultTenantID(),
 		Email:          email,
 		PasswordDigest: mustHash(t, password),
 	})
@@ -523,10 +533,10 @@ func TestRegisterCreatesTheUserAndTheEventInOneTransaction(t *testing.T) {
 	if got.Email != "kaka@example.com" {
 		t.Errorf("Email = %q, want the normalized kaka@example.com", got.Email)
 	}
-	if f.users.byEmail["kaka@example.com"].PasswordDigest == "" || f.users.byEmail["kaka@example.com"].PasswordDigest == "correct horse battery staple" {
-		t.Errorf("PasswordDigest = %q, want an argon2id digest", f.users.byEmail["kaka@example.com"].PasswordDigest)
+	if f.users.byEmail[emailKey(tenants.DefaultTenantID(), "kaka@example.com")].PasswordDigest == "" || f.users.byEmail[emailKey(tenants.DefaultTenantID(), "kaka@example.com")].PasswordDigest == "correct horse battery staple" {
+		t.Errorf("PasswordDigest = %q, want an argon2id digest", f.users.byEmail[emailKey(tenants.DefaultTenantID(), "kaka@example.com")].PasswordDigest)
 	}
-	if strings.Contains(f.users.byEmail["kaka@example.com"].PasswordDigest, "correct horse") {
+	if strings.Contains(f.users.byEmail[emailKey(tenants.DefaultTenantID(), "kaka@example.com")].PasswordDigest, "correct horse") {
 		t.Error("the digest contains the plaintext password")
 	}
 
@@ -546,7 +556,7 @@ func TestRegisterCreatesTheUserAndTheEventInOneTransaction(t *testing.T) {
 	if e.Subject != got.ID.String() {
 		t.Errorf("event subject = %q, want the user id %q", e.Subject, got.ID)
 	}
-	if strings.Contains(string(e.Data), f.users.byEmail["kaka@example.com"].PasswordDigest) {
+	if strings.Contains(string(e.Data), f.users.byEmail[emailKey(tenants.DefaultTenantID(), "kaka@example.com")].PasswordDigest) {
 		t.Error("the event payload contains the password digest")
 	}
 	if !strings.Contains(string(e.Data), `"email":"kaka@example.com"`) {
@@ -800,7 +810,7 @@ func TestLoginLockoutMatrix(t *testing.T) {
 			if !errors.Is(err, ErrInvalidCredentials) {
 				t.Fatalf("attempt %d = %v, want ErrInvalidCredentials", attempt, err)
 			}
-			u, _ := f.users.ByEmail(context.Background(), f.uow.querier, "kaka@example.com")
+			u, _ := f.users.ByEmail(context.Background(), f.uow.querier, tenants.DefaultTenantID(), "kaka@example.com")
 			if u.FailedLoginAttempts != attempt {
 				t.Errorf("after attempt %d the counter is %d, want %d", attempt, u.FailedLoginAttempts, attempt)
 			}
@@ -814,7 +824,7 @@ func TestLoginLockoutMatrix(t *testing.T) {
 			t.Fatalf("the fifth attempt = %v, want ErrInvalidCredentials", err)
 		}
 
-		u, _ := f.users.ByEmail(context.Background(), f.uow.querier, "kaka@example.com")
+		u, _ := f.users.ByEmail(context.Background(), f.uow.querier, tenants.DefaultTenantID(), "kaka@example.com")
 		if !u.IsLocked(f.clock.Now()) {
 			t.Fatal("not locked after five consecutive failures")
 		}
@@ -878,7 +888,7 @@ func TestLoginLockoutMatrix(t *testing.T) {
 			t.Fatalf("the interleaved success failed: %v", err)
 		}
 
-		u, _ := f.users.ByEmail(context.Background(), f.uow.querier, "kaka@example.com")
+		u, _ := f.users.ByEmail(context.Background(), f.uow.querier, tenants.DefaultTenantID(), "kaka@example.com")
 		if u.FailedLoginAttempts != 0 {
 			t.Errorf("FailedAttempts after a success = %d, want 0", u.FailedLoginAttempts)
 		}
@@ -891,7 +901,7 @@ func TestLoginLockoutMatrix(t *testing.T) {
 				t.Fatalf("Login = %v, want ErrInvalidCredentials", err)
 			}
 		}
-		u, _ = f.users.ByEmail(context.Background(), f.uow.querier, "kaka@example.com")
+		u, _ = f.users.ByEmail(context.Background(), f.uow.querier, tenants.DefaultTenantID(), "kaka@example.com")
 		if u.IsLocked(f.clock.Now()) {
 			t.Error("locked after 4 post-success failures")
 		}
@@ -935,7 +945,7 @@ func TestLoginChecksTheLockBeforeThePassword(t *testing.T) {
 		t.Error("a locked attempt minted a session")
 	}
 
-	u, _ := f.users.ByEmail(context.Background(), f.uow.querier, "kaka@example.com")
+	u, _ := f.users.ByEmail(context.Background(), f.uow.querier, tenants.DefaultTenantID(), "kaka@example.com")
 	var locked *LockedError
 	_, err := f.svc.Login(context.Background(), LoginInput{Email: "kaka@example.com", Password: "wrong"})
 	if !errors.As(err, &locked) {

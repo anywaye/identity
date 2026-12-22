@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"github.com/anywaye/identity/internal/platform/id"
 )
 
 // StateSeparator joins the provider name to the random token inside a state.
@@ -23,6 +25,10 @@ const stateBytes = 32
 // cannot collide with a base this service would ever issue, and a project state
 // can never be read back as a base-only one.
 const stateProjectMarker byte = 0x02
+
+// stateApplicationMarker is the payload marker for a sealed state that carries
+// the application key, its tenant id and the chosen redirect base together.
+const stateApplicationMarker byte = 0x03
 
 // maxStateProjectBytes is what the one-byte project length in the payload can
 // express. Configuration validates the key further; this is the encoding limit.
@@ -84,7 +90,7 @@ func BaseFromState(value string) (string, bool) {
 	if err != nil || len(decoded) <= stateBytes {
 		return "", false
 	}
-	if decoded[stateBytes] == stateProjectMarker {
+	if decoded[stateBytes] == stateProjectMarker || decoded[stateBytes] == stateApplicationMarker {
 		return "", false
 	}
 	return string(decoded[stateBytes:]), true
@@ -145,6 +151,80 @@ func ProjectBaseFromState(value string) (project, base string, ok bool) {
 	if decoded[stateBytes] != stateProjectMarker {
 		return "", string(decoded[stateBytes:]), true
 	}
+	if len(decoded) < stateBytes+3 {
+		return "", "", false
+	}
+	length := int(decoded[stateBytes+1])
+	if length == 0 || len(decoded) < stateBytes+2+length {
+		return "", "", false
+	}
+	return string(decoded[stateBytes+2 : stateBytes+2+length]), string(decoded[stateBytes+2+length:]), true
+}
+
+// NewStateWithApplication mints a state carrying the resolved application key,
+// its tenant id and the chosen redirect origin in one sealed value.
+//
+// The callback re-resolves the key through the applications registry and
+// refuses if the tenant or the allowed bases have changed since the browser
+// started the flow. A state is browser-carried data and never authority on its
+// own; VerifyState still compares the whole token byte-for-byte.
+func NewStateWithApplication(provider, application string, tenantID id.UUID, base string) (string, error) {
+	if provider == "" {
+		return "", fmt.Errorf("oauth state needs a provider, got %q", provider)
+	}
+	if len(application) > maxStateProjectBytes {
+		return "", fmt.Errorf("oauth state application is %d bytes, want at most %d", len(application), maxStateProjectBytes)
+	}
+
+	payload := make([]byte, stateBytes, stateBytes+2+len(application)+len(tenantID)+len(base))
+	if _, err := io.ReadFull(rand.Reader, payload); err != nil {
+		return "", fmt.Errorf("reading random bytes for an oauth state: %w", err)
+	}
+	payload = append(payload, stateApplicationMarker, byte(len(application)))
+	payload = append(payload, application...)
+	payload = append(payload, tenantID[:]...)
+	payload = append(payload, base...)
+
+	return provider + StateSeparator + base64.RawURLEncoding.EncodeToString(payload), nil
+}
+
+// ApplicationStateFromState reads the application key, tenant id and redirect
+// origin carried by NewStateWithApplication. Older state shapes return an empty
+// key and the zero tenant; a malformed application payload returns ok=false so
+// the callback refuses rather than guesses at its fields.
+func ApplicationStateFromState(value string) (application string, tenantID id.UUID, base string, ok bool) {
+	_, token, ok := splitState(value)
+	if !ok {
+		return "", id.UUID{}, "", false
+	}
+	decoded, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil {
+		return "", id.UUID{}, "", false
+	}
+	if len(decoded) <= stateBytes {
+		return "", id.UUID{}, "", true
+	}
+	if decoded[stateBytes] == stateProjectMarker {
+		project, legacyBase, valid := projectFromProjectState(decoded)
+		return project, id.UUID{}, legacyBase, valid
+	}
+	if decoded[stateBytes] != stateApplicationMarker {
+		return "", id.UUID{}, string(decoded[stateBytes:]), true
+	}
+	if len(decoded) < stateBytes+3 {
+		return "", id.UUID{}, "", false
+	}
+	length := int(decoded[stateBytes+1])
+	start := stateBytes + 2
+	end := start + length
+	if end+len(tenantID) > len(decoded) {
+		return "", id.UUID{}, "", false
+	}
+	copy(tenantID[:], decoded[end:end+len(tenantID)])
+	return string(decoded[start:end]), tenantID, string(decoded[end+len(tenantID):]), true
+}
+
+func projectFromProjectState(decoded []byte) (string, string, bool) {
 	if len(decoded) < stateBytes+3 {
 		return "", "", false
 	}

@@ -8,6 +8,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -73,6 +74,7 @@ func (s *Service) MintSocialLink(ctx context.Context, in MintSocialLinkInput) er
 
 	if err := s.uow.Do(ctx, func(ctx context.Context, q db.Querier) error {
 		_, err := s.tokens.Create(ctx, q, NewToken{
+			TenantID:               tenants.TenantIDFromContext(ctx),
 			UserID:                 in.UserID,
 			Purpose:                PurposeSocialLink,
 			Digest:                 digest,

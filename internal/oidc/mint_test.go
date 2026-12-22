@@ -20,7 +20,8 @@ func TestMintAccountTokenSignsTheAccountScopedClaimSet(t *testing.T) {
 	account := id.MustNew()
 	now := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
 
-	minted, err := provider.MintAccountToken(subject, account, "billing", now)
+	tenantID := id.MustNew()
+	minted, err := provider.MintAccountToken(subject, account, tenantID, "billing", now)
 	if err != nil {
 		t.Fatalf("MintAccountToken: %v", err)
 	}
@@ -48,6 +49,7 @@ func TestMintAccountTokenSignsTheAccountScopedClaimSet(t *testing.T) {
 	var claims struct {
 		jwt.Claims
 		AccountID string `json:"account_id"`
+		TenantID  string `json:"tenant_id"`
 		Accounts  []any  `json:"accounts"`
 	}
 	if err := parsed.Claims(set.Keys[0].Key, &claims); err != nil {
@@ -62,6 +64,9 @@ func TestMintAccountTokenSignsTheAccountScopedClaimSet(t *testing.T) {
 	}
 	if claims.AccountID != account.String() {
 		t.Errorf("account_id = %q, want %q — singular, and the one that was asked for", claims.AccountID, account)
+	}
+	if claims.TenantID != tenantID.String() {
+		t.Errorf("tenant_id = %q, want %q — the tenant whose session minted this token", claims.TenantID, tenantID)
 	}
 	if len(claims.Accounts) != 0 {
 		t.Errorf("the token carries %d accounts; it must name exactly one account and no array", len(claims.Accounts))
@@ -86,11 +91,11 @@ func TestMintAccountTokenIsUniquePerCall(t *testing.T) {
 	provider := newTestProvider(t)
 	now := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
 
-	first, err := provider.MintAccountToken(id.MustNew(), id.MustNew(), "billing", now)
+	first, err := provider.MintAccountToken(id.MustNew(), id.MustNew(), id.MustNew(), "billing", now)
 	if err != nil {
 		t.Fatalf("first mint: %v", err)
 	}
-	second, err := provider.MintAccountToken(id.MustNew(), id.MustNew(), "billing", now)
+	second, err := provider.MintAccountToken(id.MustNew(), id.MustNew(), id.MustNew(), "billing", now)
 	if err != nil {
 		t.Fatalf("second mint: %v", err)
 	}
@@ -144,7 +149,7 @@ func TestMintHarnessRunTokenCarriesTheRunClaimsAndABoundedExpiry(t *testing.T) {
 	subject, account := id.MustNew(), id.MustNew()
 	now := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
 
-	minted, err := provider.MintHarnessRunToken(subject, account, "run-42", "accounts:read sessions:write", now)
+	minted, err := provider.MintHarnessRunToken(subject, account, id.MustNew(), "run-42", "accounts:read sessions:write", now)
 	if err != nil {
 		t.Fatalf("MintHarnessRunToken: %v", err)
 	}
@@ -192,7 +197,7 @@ func TestMintAccountTokenStillCarriesNoRunClaims(t *testing.T) {
 
 	provider := newTestProvider(t)
 	now := time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
-	minted, err := provider.MintAccountToken(id.MustNew(), id.MustNew(), "billing", now)
+	minted, err := provider.MintAccountToken(id.MustNew(), id.MustNew(), id.MustNew(), "billing", now)
 	if err != nil {
 		t.Fatalf("MintAccountToken: %v", err)
 	}
@@ -230,7 +235,7 @@ func TestMintHarnessRunTokenRefusesTheThreeMissingPieces(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			if _, err := provider.MintHarnessRunToken(id.MustNew(), tt.account, tt.runID, tt.scope, now); !errors.Is(err, tt.want) {
+			if _, err := provider.MintHarnessRunToken(id.MustNew(), tt.account, id.MustNew(), tt.runID, tt.scope, now); !errors.Is(err, tt.want) {
 				t.Fatalf("MintHarnessRunToken = %v, want %v. A run token without an account, a run id, or an explicit capability is not a harness credential", err, tt.want)
 			}
 		})

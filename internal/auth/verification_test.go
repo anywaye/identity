@@ -10,6 +10,7 @@ import (
 
 	"github.com/anywaye/identity/internal/oauth"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -46,7 +47,7 @@ func (f *fixture) verify(t *testing.T, userID id.UUID) {
 	}
 	u.EmailVerifiedAt = &at
 	f.users.byID[userID] = u
-	f.users.byEmail[u.Email] = u
+	f.users.byEmail[emailKey(tenants.DefaultTenantID(), u.Email)] = u
 }
 
 func TestAnUnverifiedAccountSignsInWhenTheFlagIsOff(t *testing.T) {

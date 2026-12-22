@@ -5,15 +5,18 @@ import (
 
 	"github.com/anywaye/identity/internal/auth"
 	"github.com/anywaye/identity/internal/oauth"
+	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 type fakeSocial struct {
-	base     string
-	allowed  []string
-	projects map[string][]string
+	base         string
+	applications map[string]tenants.Resolution
 
-	requested     []string
-	callbackBases []string
+	requested        []string
+	callbackBases    []string
+	callbackTenants  []id.UUID
+	callbackContexts []context.Context
 
 	callbackErr    error
 	callbackResult auth.LoginResult
@@ -22,13 +25,6 @@ type fakeSocial struct {
 func newFakeSocial() *fakeSocial {
 	return &fakeSocial{
 		base: "https://identity.test",
-		allowed: []string{
-			"https://identity.test",
-			"https://anywaye.com",
-			"https://www.anywaye.com",
-			"https://kawibot.com",
-			"https://www.kawibot.com",
-		},
 	}
 }
 
@@ -42,16 +38,19 @@ func (f *fakeSocial) Lookup(provider string) (oauth.Provider, error) {
 
 func (f *fakeSocial) RedirectBase() string { return f.base }
 
-func (f *fakeSocial) AllowedRedirectBases() []string { return f.allowed }
-
-func (f *fakeSocial) ProjectRedirectBases(project string) ([]string, bool) {
-	bases, ok := f.projects[project]
-	return bases, ok
+func (f *fakeSocial) ResolveApplication(_ context.Context, key string) (tenants.Resolution, error) {
+	res, ok := f.applications[key]
+	if !ok {
+		return tenants.Resolution{}, tenants.ErrUnknownApplication
+	}
+	return res, nil
 }
 
-func (f *fakeSocial) Callback(_ context.Context, in auth.SocialCallbackInput) (auth.LoginResult, error) {
+func (f *fakeSocial) Callback(ctx context.Context, in auth.SocialCallbackInput) (auth.LoginResult, error) {
 	f.requested = append(f.requested, in.Provider)
 	f.callbackBases = append(f.callbackBases, in.RedirectBase)
+	f.callbackTenants = append(f.callbackTenants, tenants.TenantIDFromContext(ctx))
+	f.callbackContexts = append(f.callbackContexts, ctx)
 	return f.callbackResult, f.callbackErr
 }
 

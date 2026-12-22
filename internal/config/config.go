@@ -130,7 +130,10 @@ type RateLimit struct {
 }
 
 const (
-	OAuthRedirectBaseURLVar       = "OAUTH_REDIRECT_BASE_URL"
+	OAuthRedirectBaseURLVar = "OAUTH_REDIRECT_BASE_URL"
+	// DEPRECATED: still parsed so existing deployments boot, but social login
+	// resolves allowed origins from applications.allowed_redirect_bases in the
+	// applications registry (migration 00046) rather than from these variables.
 	OAuthAllowedRedirectBasesVar  = "OAUTH_ALLOWED_REDIRECT_BASES"
 	OAuthProjectsVar              = "OAUTH_PROJECTS"
 	OAuthEncryptionKeyVar         = "OAUTH_ENCRYPTION_KEY"

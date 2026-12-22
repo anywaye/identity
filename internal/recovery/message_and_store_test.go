@@ -270,10 +270,10 @@ func TestTheStoredDigestIsTheOnlyCredential(t *testing.T) {
 		t.Error("Digest is not a function of its input; the lookup could not be an indexed equality")
 	}
 
-	if _, err := NewStore(h.pool).Live(t.Context(), h.pool, digest, PurposePasswordReset, h.now()); err != nil {
+	if _, err := NewStore(h.pool).Live(t.Context(), h.pool, DefaultTenant(), digest, PurposePasswordReset, h.now()); err != nil {
 		t.Fatalf("Live on a fresh token: %v", err)
 	}
-	if _, err := NewStore(h.pool).Live(t.Context(), h.pool, digest, PurposeVerifyEmail, h.now()); !errors.Is(err, ErrTokenNotFound) {
+	if _, err := NewStore(h.pool).Live(t.Context(), h.pool, DefaultTenant(), digest, PurposeVerifyEmail, h.now()); !errors.Is(err, ErrTokenNotFound) {
 		t.Errorf("Live for the wrong purpose = %v, want ErrTokenNotFound", err)
 	}
 }

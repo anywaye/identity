@@ -38,7 +38,7 @@ func TestAMintedLinkIsOneLiveRowAndThePlaintextIsOnlyTheReturnValue(t *testing.T
 			link.ExpiresAt, h.now().Add(SessionLinkTTL))
 	}
 
-	live, err := NewStore(h.pool).Live(t.Context(), h.pool, sessions.Digest(link.Token), PurposeSessionLink, h.now())
+	live, err := NewStore(h.pool).Live(t.Context(), h.pool, DefaultTenant(), sessions.Digest(link.Token), PurposeSessionLink, h.now())
 	if err != nil {
 		t.Fatalf("the minted link does not read back as live: %v", err)
 	}

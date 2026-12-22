@@ -12,6 +12,7 @@ import (
 	"github.com/anywaye/identity/internal/oidc"
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 type fixedClock struct{ now time.Time }
@@ -28,6 +29,39 @@ func sessionTokenRouter(t *testing.T, tenancy Tenancy, provider OIDC, now time.T
 		WithOIDC(provider),
 		WithClock(fixedClock{now: now}),
 	), auth
+}
+
+func TestMintSessionTokenBindsTheResolvedTenantIntoTheMintedToken(t *testing.T) {
+	tenantID := id.MustNew()
+	accountID := id.MustNew()
+	tenancy := newFakeTenancy()
+	tenancy.role = accounts.RoleMember
+	provider := newFakeOIDC()
+	resolver := &fakeTenantResolver{byKey: map[string]tenants.Resolution{
+		"kawibot": {Tenant: tenants.Tenant{ID: tenantID, Key: "kawibot"}},
+	}}
+	auth := newFakeAuth()
+	now := time.Date(2026, 10, 16, 9, 0, 0, 0, time.UTC)
+	handler := New(nil,
+		WithAuth(auth),
+		WithTenancy(tenancy),
+		WithOIDC(provider),
+		WithTenantResolver(resolver),
+		WithClock(fixedClock{now: now}),
+	)
+
+	rec := requestAs(t, handler, auth.token, http.MethodPost,
+		"/v1/session/tokens?application=kawibot",
+		`{"account_id":"`+accountID.String()+`","audience":"billing"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body: %s", rec.Code, rec.Body)
+	}
+	if len(provider.minted) != 1 || provider.minted[0].tenantID != tenantID {
+		t.Fatalf("minted tenant ids = %+v, want [%s]", provider.minted, tenantID)
+	}
+	if len(resolver.called) != 1 || resolver.called[0].key != "kawibot" {
+		t.Errorf("the resolver was called with %+v, want key kawibot", resolver.called)
+	}
 }
 
 func TestMintSessionTokenMintsForTheAccountTheCallerNamed(t *testing.T) {

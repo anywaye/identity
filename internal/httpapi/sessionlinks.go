@@ -88,7 +88,9 @@ func (o options) handleMintSessionLink(w http.ResponseWriter, r *http.Request) {
 }
 
 type redeemSessionLinkRequest struct {
-	Token string `json:"token"`
+	Token       string `json:"token"`
+	Application string `json:"application,omitempty"`
+	ClientID    string `json:"client_id,omitempty"`
 }
 
 func (o options) handleRedeemSessionLink(w http.ResponseWriter, r *http.Request) {

@@ -4,6 +4,8 @@ import (
 	"encoding/base64"
 	"strings"
 	"testing"
+
+	"github.com/anywaye/identity/internal/platform/id"
 )
 
 func TestNewStateWithProjectCarriesTheProjectAndTheBaseInOneSealedValue(t *testing.T) {
@@ -44,6 +46,46 @@ func TestAProjectStateWithoutARedirectBaseStillCarriesTheProject(t *testing.T) {
 		t.Errorf("ProjectBaseFromState = %q, %q, %v, want %q, %q, true. An app that "+
 			"names a project but not a redirect_base still gets the project checked "+
 			"at the callback.", project, base, ok, "anywaye", "")
+	}
+}
+
+func TestApplicationStateCarriesTheKeyTenantAndBaseInOneSealedValue(t *testing.T) {
+	t.Parallel()
+
+	tenantID := id.MustNew()
+	sealed, err := NewStateWithApplication("google", "kawibot", tenantID, "https://kawibot.com")
+	if err != nil {
+		t.Fatalf("NewStateWithApplication: %v", err)
+	}
+	if !VerifyState("google", sealed, sealed) {
+		t.Fatal("VerifyState rejected the state it issued")
+	}
+
+	app, gotTenant, base, ok := ApplicationStateFromState(sealed)
+	if !ok || app != "kawibot" || gotTenant != tenantID || base != "https://kawibot.com" {
+		t.Errorf("ApplicationStateFromState = %q, %s, %q, %v; want %q, %s, %q, true",
+			app, gotTenant, base, ok, "kawibot", tenantID, "https://kawibot.com")
+	}
+
+	// Tampering with any byte of the application, tenant or base invalidates
+	// the whole state: VerifyState compares the sealed token byte-for-byte.
+	if VerifyState("google", sealed, sealed+"x") {
+		t.Error("VerifyState accepted a modified application state")
+	}
+}
+
+func TestApplicationStateWithoutABaseStillCarriesTheTenant(t *testing.T) {
+	t.Parallel()
+
+	tenantID := id.MustNew()
+	sealed, err := NewStateWithApplication("google", "anywaye", tenantID, "")
+	if err != nil {
+		t.Fatalf("NewStateWithApplication: %v", err)
+	}
+	app, gotTenant, base, ok := ApplicationStateFromState(sealed)
+	if !ok || app != "anywaye" || gotTenant != tenantID || base != "" {
+		t.Errorf("ApplicationStateFromState = %q, %s, %q, %v; want anywaye, %s, empty base, true",
+			app, gotTenant, base, ok, tenantID)
 	}
 }
 

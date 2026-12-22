@@ -5,11 +5,20 @@ import (
 
 	"github.com/anywaye/identity/internal/auth"
 	"github.com/anywaye/identity/internal/oauth"
+	"github.com/anywaye/identity/internal/platform/db"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 type socialWiring struct {
 	registry *oauth.Registry
 	service  *auth.SocialService
+	resolver ApplicationResolver
+}
+
+// ApplicationResolver resolves an application key to its tenant and application
+// from the applications registry.
+type ApplicationResolver interface {
+	ResolveByApplicationKey(ctx context.Context, q db.Querier, key string) (tenants.Resolution, error)
 }
 
 var _ Social = (*socialWiring)(nil)
@@ -47,11 +56,11 @@ var _ Social = (*socialWiring)(nil)
 //   - service == nil — there is no use case. A `cmd` wiring mistake rather than a
 //     configuration, and a nil check turns it into "routes absent" rather than a
 //     dereference on the first callback.
-func NewSocial(registry *oauth.Registry, service *auth.SocialService) Social {
+func NewSocial(registry *oauth.Registry, service *auth.SocialService, resolver ApplicationResolver) Social {
 	if registry == nil || registry.Empty() || service == nil {
 		return nil
 	}
-	return &socialWiring{registry: registry, service: service}
+	return &socialWiring{registry: registry, service: service, resolver: resolver}
 }
 
 // Lookup resolves the provider named in the URL, through the same registry the
@@ -68,17 +77,13 @@ func (s *socialWiring) Lookup(provider string) (oauth.Provider, error) {
 // delivered wherever they asked.
 func (s *socialWiring) RedirectBase() string { return s.registry.RedirectBase() }
 
-// AllowedRedirectBases is the configured allow-list, not a request's Host or
-// a value read off the callback query. The start route checks the parameter
-// against it before minting a state, and the callback checks the state's copy
-// again before it reaches the exchange.
-func (s *socialWiring) AllowedRedirectBases() []string { return s.registry.AllowedRedirectBases() }
-
-// ProjectRedirectBases is the named project's origins rather than the global
-// list. The start route uses it to narrow redirect_base, and the callback uses
-// it again to re-check what the sealed state carried.
-func (s *socialWiring) ProjectRedirectBases(project string) ([]string, bool) {
-	return s.registry.ProjectRedirectBases(project)
+// ResolveApplication reads the tenant and application behind a key from the
+// applications registry. The deprecated env allow-lists are never consulted.
+func (s *socialWiring) ResolveApplication(ctx context.Context, key string) (tenants.Resolution, error) {
+	if s.resolver == nil {
+		return tenants.Resolution{}, tenants.ErrUnknownApplication
+	}
+	return s.resolver.ResolveByApplicationKey(ctx, nil, key)
 }
 
 // Callback finishes the round trip.

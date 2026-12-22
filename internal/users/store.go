@@ -20,6 +20,7 @@ const uniqueViolation = "23505"
 // email and an already-hashed digest: this package does not decide what a valid
 // address is or how to hash a password, and the store does not try to help.
 type CreateParams struct {
+	TenantID       id.UUID
 	Email          string
 	PasswordDigest string
 	ApplicationID  *id.UUID
@@ -33,23 +34,31 @@ type Store struct {
 // NewStore returns a Store backed by pool.
 func NewStore(pool db.Pool) *Store { return &Store{pool: pool} }
 
-const userColumns = `id, email, display_name, preferences, password_digest, failed_login_attempts, locked_until, ` +
+const userColumns = `tenant_id, id, email, display_name, preferences, password_digest, failed_login_attempts, locked_until, ` +
 	`email_verified_at, disabled_at, is_staff, signup_application_id, created_at, updated_at`
 
-// Create inserts a user and returns the stored row.
+// Create inserts a user in p.TenantID and returns the stored row.
+//
+// A zero TenantID is refused before any query: since 00047 there is no column
+// DEFAULT to fall into, so an insert that forgot the tenant must fail loudly
+// rather than land in the default tenant.
 //
 // q is a db.Querier, not the pool, so the caller decides the transaction
 // boundary: registering a user also writes an outbox event, and those two writes
 // are one transaction or neither. See internal/outbox.
 func (s *Store) Create(ctx context.Context, q db.Querier, p CreateParams) (User, error) {
+	if p.TenantID.IsZero() {
+		return User{}, ErrTenantRequired
+	}
+
 	const query = `
-		INSERT INTO users (email, password_digest, signup_application_id)
-		VALUES ($1, $2, $3)
+		INSERT INTO users (tenant_id, email, password_digest, signup_application_id)
+		VALUES ($1, $2, $3, $4)
 		RETURNING ` + userColumns
 
 	var u User
-	err := q.QueryRow(ctx, query, p.Email, p.PasswordDigest, p.ApplicationID).Scan(
-		&u.ID, &u.Email, &u.DisplayName, &u.Preferences, &u.PasswordDigest, &u.FailedLoginAttempts, &u.LockedUntil,
+	err := q.QueryRow(ctx, query, p.TenantID, p.Email, p.PasswordDigest, p.ApplicationID).Scan(
+		&u.TenantID, &u.ID, &u.Email, &u.DisplayName, &u.Preferences, &u.PasswordDigest, &u.FailedLoginAttempts, &u.LockedUntil,
 		&u.EmailVerifiedAt, &u.DisabledAt, &u.IsStaff, &u.SignupApplicationID, &u.CreatedAt, &u.UpdatedAt,
 	)
 	if err != nil {
@@ -62,13 +71,19 @@ func (s *Store) Create(ctx context.Context, q db.Querier, p CreateParams) (User,
 	return u, nil
 }
 
-// ByEmail looks a user up by address. The email must already be normalized; the
-// store does not normalize on read, because a lookup that silently repairs its
-// argument hides the bug in whatever wrote the row.
-func (s *Store) ByEmail(ctx context.Context, q db.Querier, email string) (User, error) {
-	const query = `SELECT ` + userColumns + ` FROM users WHERE email = $1`
+// ByEmail looks a user up by address within tenantID. The email must already be
+// normalized; the store does not normalize on read, because a lookup that
+// silently repairs its argument hides the bug in whatever wrote the row.
+//
+// A zero tenantID is refused before querying: a lookup that treated it as a
+// wildcard would cross the isolation boundary.
+func (s *Store) ByEmail(ctx context.Context, q db.Querier, tenantID id.UUID, email string) (User, error) {
+	if tenantID.IsZero() {
+		return User{}, ErrNotFound
+	}
+	const query = `SELECT ` + userColumns + ` FROM users WHERE tenant_id = $1 AND email = $2`
 
-	return scanOne(q.QueryRow(ctx, query, email))
+	return scanOne(q.QueryRow(ctx, query, tenantID, email))
 }
 
 // ByID looks a user up by primary key. The zero id is rejected before the query
@@ -513,7 +528,7 @@ func (s *Store) MarkEmailVerified(ctx context.Context, q db.Querier, userID id.U
 func scanOne(row interface{ Scan(...any) error }) (User, error) {
 	var u User
 
-	err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.Preferences, &u.PasswordDigest, &u.FailedLoginAttempts, &u.LockedUntil,
+	err := row.Scan(&u.TenantID, &u.ID, &u.Email, &u.DisplayName, &u.Preferences, &u.PasswordDigest, &u.FailedLoginAttempts, &u.LockedUntil,
 		&u.EmailVerifiedAt, &u.DisabledAt, &u.IsStaff, &u.SignupApplicationID, &u.CreatedAt, &u.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNotFound

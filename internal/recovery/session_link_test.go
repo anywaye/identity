@@ -116,7 +116,7 @@ func TestASessionLinkIsSpentOnceUnderConcurrency(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			won, err := NewStore(h.pool).Consume(t.Context(), h.pool, rowID, h.now())
+			won, err := NewStore(h.pool).Consume(t.Context(), h.pool, DefaultTenant(), rowID, h.now())
 			results <- outcome{won: won, err: err}
 		}()
 	}
@@ -172,7 +172,7 @@ func TestALinkAnswersIdenticallyForEveryWayOfBeingWrong(t *testing.T) {
 			name: "a link that has been spent",
 			mint: func(t *testing.T, h *harness, who account) (string, Purpose) {
 				link := mintLink(t, h, who, SessionLinkTTL)
-				spent, err := NewStore(h.pool).Consume(t.Context(), h.pool, link.rowID, h.now())
+				spent, err := NewStore(h.pool).Consume(t.Context(), h.pool, DefaultTenant(), link.rowID, h.now())
 				if err != nil || !spent {
 					t.Fatalf("spending the link in its own fixture: won=%v err=%v", spent, err)
 				}
@@ -224,7 +224,7 @@ func TestALinkAnswersIdenticallyForEveryWayOfBeingWrong(t *testing.T) {
 				h.clk.Advance(tc.elapsed)
 			}
 
-			_, err := NewStore(h.pool).Live(t.Context(), h.pool, digest, tc.presented, h.now())
+			_, err := NewStore(h.pool).Live(t.Context(), h.pool, DefaultTenant(), digest, tc.presented, h.now())
 			switch {
 			case tc.wantLive && err != nil:
 				t.Fatalf("Live on a live link = %v, want the row", err)

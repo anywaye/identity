@@ -13,6 +13,7 @@ import (
 	"github.com/anywaye/identity/internal/oauth"
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -105,14 +106,16 @@ func newFakeAccounts() *fakeAccounts {
 	return &fakeAccounts{rows: map[string]oauth.Account{}}
 }
 
-func accountKey(provider, providerUID string) string { return provider + "\x00" + providerUID }
+func accountKey(tenantID id.UUID, provider, providerUID string) string {
+	return tenantID.String() + "|" + provider + "\x00" + providerUID
+}
 
-func (a *fakeAccounts) ByProviderUID(_ context.Context, q db.Querier, provider, providerUID string) (oauth.Account, error) {
+func (a *fakeAccounts) ByProviderUID(_ context.Context, q db.Querier, tenantID id.UUID, provider, providerUID string) (oauth.Account, error) {
 	a.readQueriers = append(a.readQueriers, q)
 	if a.lookupErr != nil {
 		return oauth.Account{}, a.lookupErr
 	}
-	row, ok := a.rows[accountKey(provider, providerUID)]
+	row, ok := a.rows[accountKey(tenantID, provider, providerUID)]
 	if !ok {
 		return oauth.Account{}, oauth.ErrNotFound
 	}
@@ -123,7 +126,7 @@ func (a *fakeAccounts) Create(_ context.Context, q db.Querier, n oauth.NewAccoun
 	a.createQueriers = append(a.createQueriers, q)
 	a.creates = append(a.creates, n)
 
-	key := accountKey(n.Provider, n.ProviderUID)
+	key := accountKey(n.TenantID, n.Provider, n.ProviderUID)
 	if _, taken := a.rows[key]; taken {
 		return oauth.Account{}, oauth.ErrAlreadyLinked
 	}
@@ -135,6 +138,7 @@ func (a *fakeAccounts) Create(_ context.Context, q db.Querier, n oauth.NewAccoun
 	var accountID id.UUID
 	accountID[13] = byte(a.nextID)
 	row := oauth.Account{
+		TenantID:               n.TenantID,
 		ID:                     accountID,
 		UserID:                 n.UserID,
 		Provider:               n.Provider,
@@ -149,7 +153,7 @@ func (a *fakeAccounts) Create(_ context.Context, q db.Querier, n oauth.NewAccoun
 	return row, nil
 }
 
-func (a *fakeAccounts) RefreshTokens(_ context.Context, q db.Querier, accountID id.UUID, t oauth.StoredTokens) error {
+func (a *fakeAccounts) RefreshTokens(_ context.Context, q db.Querier, _ id.UUID, accountID id.UUID, t oauth.StoredTokens) error {
 	a.refreshQueriers = append(a.refreshQueriers, q)
 	a.refreshed = append(a.refreshed, refreshCall{accountID: accountID, tokens: t})
 
@@ -309,7 +313,7 @@ func TestASeenProviderIdentitySignsInAsItsOwner(t *testing.T) {
 
 	owner := f.linkOwner("owner@example.com")
 
-	f.store.rows[accountKey(oauth.ProviderGoogle, "google-uid-1")] = oauth.Account{
+	f.store.rows[accountKey(tenants.DefaultTenantID(), oauth.ProviderGoogle, "google-uid-1")] = oauth.Account{
 		ID:          mustUUID(1),
 		UserID:      owner.ID,
 		Provider:    oauth.ProviderGoogle,
@@ -507,7 +511,7 @@ func TestTheFourOutcomesAreReachableAndAreTheOnesTheCodeNames(t *testing.T) {
 			name: "signIn, provider identity seen",
 			setup: func(f *socialFixture) users.User {
 				owner := f.linkOwner("owner@example.com")
-				f.store.rows[accountKey(oauth.ProviderGoogle, "uid-seen")] = oauth.Account{
+				f.store.rows[accountKey(tenants.DefaultTenantID(), oauth.ProviderGoogle, "uid-seen")] = oauth.Account{
 					ID: mustUUID(1), UserID: owner.ID,
 					Provider: oauth.ProviderGoogle, ProviderUID: "uid-seen",
 				}
@@ -545,7 +549,7 @@ func TestTheFourOutcomesAreReachableAndAreTheOnesTheCodeNames(t *testing.T) {
 			setup: func(f *socialFixture) users.User {
 				victim := f.linkOwner("victim@example.com")
 				attacker := f.linkOwner("attacker@example.com")
-				f.store.rows[accountKey(oauth.ProviderGitHub, "uid-theirs")] = oauth.Account{
+				f.store.rows[accountKey(tenants.DefaultTenantID(), oauth.ProviderGitHub, "uid-theirs")] = oauth.Account{
 					ID: mustUUID(1), UserID: victim.ID,
 					Provider: oauth.ProviderGitHub, ProviderUID: "uid-theirs",
 				}
@@ -638,7 +642,7 @@ func TestTheAddressCollisionRefusesRatherThanLinks(t *testing.T) {
 	if n := len(f.auth.users.byEmail); n != 1 {
 		t.Errorf("%d users exist, want 1 (the victim's). The refusal must not create anything.", n)
 	}
-	if _, taken := f.auth.users.byEmail["victim@example.com"]; !taken {
+	if _, taken := f.auth.users.byEmail[emailKey(tenants.DefaultTenantID(), "victim@example.com")]; !taken {
 		t.Error("the victim's account is gone, which no branch of this file does")
 	}
 	if got.User.ID.IsZero() == false || got.User.ID == victim.ID {
@@ -727,7 +731,7 @@ func TestLinkingARefusedIdentityWritesNothing(t *testing.T) {
 		ID: mustUUID(1), UserID: victim.ID,
 		Provider: oauth.ProviderGitHub, ProviderUID: "victim-uid",
 	}
-	f.store.rows[accountKey(oauth.ProviderGitHub, "victim-uid")] = victimRow
+	f.store.rows[accountKey(tenants.DefaultTenantID(), oauth.ProviderGitHub, "victim-uid")] = victimRow
 
 	got, err := f.link(oauth.ProviderGitHub, "c", "victim-uid", "attacker@example.com", attacker)
 	if !errors.Is(err, oauth.ErrAlreadyLinked) {
@@ -749,7 +753,7 @@ func TestLinkingARefusedIdentityWritesNothing(t *testing.T) {
 			"holding a usable provider credential on the victim's row.", n)
 	}
 
-	stored, lookupErr := f.store.ByProviderUID(context.Background(), markerQuerier{}, oauth.ProviderGitHub, "victim-uid")
+	stored, lookupErr := f.store.ByProviderUID(context.Background(), markerQuerier{}, tenants.DefaultTenantID(), oauth.ProviderGitHub, "victim-uid")
 	if lookupErr != nil {
 		t.Fatalf("reading the victim's row back: %v", lookupErr)
 	}
@@ -765,7 +769,7 @@ func TestRelinkingYourOwnIdentityRewritesTheCredentialAndMintsNothing(t *testing
 
 	caller := f.linkOwner("caller@example.com")
 
-	f.store.rows[accountKey(oauth.ProviderGoogle, "caller-uid")] = oauth.Account{
+	f.store.rows[accountKey(tenants.DefaultTenantID(), oauth.ProviderGoogle, "caller-uid")] = oauth.Account{
 		ID: mustUUID(1), UserID: caller.ID,
 		Provider:               oauth.ProviderGoogle,
 		ProviderUID:            "caller-uid",
@@ -806,7 +810,7 @@ func TestRelinkingYourOwnIdentityRewritesTheCredentialAndMintsNothing(t *testing
 			"else here would blank a column that holds a working credential.", got)
 	}
 
-	stored, err := f.store.ByProviderUID(context.Background(), markerQuerier{}, oauth.ProviderGoogle, "caller-uid")
+	stored, err := f.store.ByProviderUID(context.Background(), markerQuerier{}, tenants.DefaultTenantID(), oauth.ProviderGoogle, "caller-uid")
 	if err != nil {
 		t.Fatalf("reading the row back: %v", err)
 	}
@@ -1044,7 +1048,7 @@ func TestANewSocialAccountHasAPasswordNobodyCanLogInWith(t *testing.T) {
 		t.Fatalf("Callback: %v", err)
 	}
 
-	created, ok := f.auth.users.byEmail["person@example.com"]
+	created, ok := f.auth.users.byEmail[emailKey(tenants.DefaultTenantID(), "person@example.com")]
 	if !ok {
 		t.Fatal("no user was created")
 	}
@@ -1096,7 +1100,7 @@ func TestAConnectedAccountNamingAMissingUserIsReported(t *testing.T) {
 	f := newSocialFixture(t, oauth.ProviderGoogle)
 
 	orphan := mustUUID(9)
-	f.store.rows[accountKey(oauth.ProviderGoogle, "orphan-uid")] = oauth.Account{
+	f.store.rows[accountKey(tenants.DefaultTenantID(), oauth.ProviderGoogle, "orphan-uid")] = oauth.Account{
 		ID: mustUUID(1), UserID: orphan,
 		Provider: oauth.ProviderGoogle, ProviderUID: "orphan-uid",
 	}
@@ -1156,7 +1160,7 @@ func TestASocialSignInStillGetsAChallengeForATwoFactorAccount(t *testing.T) {
 		f := newSocialFixture(t, oauth.ProviderGoogle)
 
 		owner := f.linkOwner("owner@example.com")
-		f.store.rows[accountKey(oauth.ProviderGoogle, "uid")] = oauth.Account{
+		f.store.rows[accountKey(tenants.DefaultTenantID(), oauth.ProviderGoogle, "uid")] = oauth.Account{
 			ID: mustUUID(1), UserID: owner.ID,
 			Provider: oauth.ProviderGoogle, ProviderUID: "uid",
 		}

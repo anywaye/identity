@@ -451,8 +451,8 @@ service quietly listening on the wrong port.
 | `COURIER_BASE_URL` | *(unset)* | The mail service's base URL. With `COURIER_TOKEN` and a link template it makes recovery deliverable; unset, the recovery routes stay mounted and answer `503` with a sentence naming the problem. `http` is accepted for a compose stack. |
 | `COURIER_TOKEN` | *(unset)* | The service credential courier authenticates `POST /v1/messages` with. Never logged, never rendered. **This must hold the same identity-issued API key that courier holds as `COURIER_IDENTITY_TOKEN`** — courier introspects the token identity presented on the inbound request, and identity lets a token caller introspect only itself, so two distinct keys produce identity's `403` and courier's `503` with nothing in either repository to explain it. `docker-compose.yml` requires the variable from the host environment, and its failure message is that sentence. |
 | `OAUTH_REDIRECT_BASE_URL` | *(unset)* | **This service's own public base URL**, and every provider callback is built from it — never from a request's `Host`. Point it at the app's origin and not at identity's address unless identity *is* the origin the browser returns to. `http`/`https`, a path prefix is fine, no query and no fragment. |
-| `OAUTH_ALLOWED_REDIRECT_BASES` | *(unset — inherits the origin of `OAUTH_REDIRECT_BASE_URL`)* | Comma-separated **origins** (`scheme://host`, optional port, no path/query/fragment) that `GET /v1/auth/oauth/{provider}?redirect_base=…` may choose from. One trailing slash is trimmed when the list is read; a match must be exact, and it is carried into the sealed state cookie so the callback's token exchange uses the same origin as the authorize redirect. A present but malformed or unlisted value is a `400` with no redirect — never a silent fallback to the default. The production Application lists `https://anywaye.com,https://www.anywaye.com,https://kawibot.com,https://www.kawibot.com`. |
-| `OAUTH_PROJECTS` | *(unset — no per-project registry)* | Non-secret JSON object of `project key` → array of bare origins. `GET /v1/auth/oauth/{provider}?project=kawibot&redirect_base=…` matches the requested origin **only** against `kawibot`'s list; an unknown key is a `400` with no redirect and no state cookie, never a fallback to the global list. The key and base are sealed into the same `__Host-oauth-state` value and both are checked again at the callback. Keys are lowercase letters/digits with `-`/`_` (max 64 bytes); origins follow the same rules as `OAUTH_ALLOWED_REDIRECT_BASES`. Unset or `{}` leaves today's global behaviour byte-for-byte unchanged. A present value that is not an object, has a bad key, a bad origin or an empty list fails startup naming this variable. This is a redirect-origin registry, **not** user-pool isolation. |
+| `OAUTH_ALLOWED_REDIRECT_BASES` | *(deprecated; still parsed, ignored by social login)* | DEPRECATED. Social login validates `redirect_base` only against the resolved application's `allowed_redirect_bases` (migration 00046). The variable is still parsed so existing deployments boot without error. |
+| `OAUTH_PROJECTS` | *(deprecated; still parsed, ignored by social login)* | DEPRECATED. Applications are resolved from the `applications` registry by `application` (or the `project`/`client_id` aliases) via `tenants.Resolver`. The variable is still parsed so existing deployments boot without error. |
 | `OAUTH_ENCRYPTION_KEY` | *(unset)* | Standard base64 of exactly 32 raw bytes, sealing provider tokens at rest. Never generated. A value of the wrong length or the wrong alphabet fails the boot **even with no provider configured**. |
 | `OAUTH_GOOGLE_CLIENT_ID` / `OAUTH_GOOGLE_CLIENT_SECRET` | *(unset)* | The Google pair. **Both or neither**: one half is a startup failure, and a provider with no credentials is not mounted at all rather than mounted and 404. |
 | `OAUTH_GITHUB_CLIENT_ID` / `OAUTH_GITHUB_CLIENT_SECRET` | *(unset)* | The GitHub pair, with the same both-or-neither rule. |
@@ -593,16 +593,35 @@ falling back. **A test in this repository never needed them** — it builds a
 `Provider` literal — but a real process cannot build one, which is why they exist:
 an end-to-end run against a fake IdP needs a real identity to aim at one.
 
-**`?project=` narrows the redirect origin, not the user pool.** With
-`OAUTH_PROJECTS` configured, `GET /v1/auth/oauth/{provider}?project=kawibot&redirect_base=…`
-matches the origin only against kawibot's list from that variable, and an unknown
-key is a `400` before any redirect. The key and the chosen origin are sealed into
-the same state cookie the callback already verifies; there the project is
-re-resolved and the origin checked again, so a project removed from configuration
-between the two legs cannot still exchange a code at its old origin. No project
-parameter means the global `OAUTH_ALLOWED_REDIRECT_BASES` list exactly as before.
-Users, accounts, sessions and connected accounts are untouched by this — nothing
-here isolates people, only where a browser may come back.
+**`?application=` chooses the tenant, its redirect origins, and its people.**
+`GET /v1/auth/oauth/{provider}?application=kawibot&redirect_base=…` resolves
+`kawibot` through the applications registry (`tenants.Resolver`), so the tenant
+owning that application owns the user, the connected account and the session
+this flow mints. `redirect_base` is matched **only** against that application's
+`allowed_redirect_bases` from migration 00046; an unknown application, a base
+from another application, or a `redirect_base` with no resolvable application is
+a `400` before any redirect and before any state cookie. `project` and
+`client_id` remain accepted as aliases mapping to the same application key while
+deployed apps migrate to `application`. The application key, its tenant id and
+the chosen origin are sealed into the same `__Host-oauth-state` value; the
+callback re-resolves the application, checks that its tenant has not changed and
+re-checks the origin, so a change between the two legs cannot still exchange a
+code at the old origin.
+
+`OAUTH_PROJECTS` and `OAUTH_ALLOWED_REDIRECT_BASES` are **deprecated**: they are
+still parsed so existing deployments boot, but social login no longer reads them
+for application-scoped requests.
+
+Every entrypoint that looks up a user, session or token resolves its tenant the
+same way — from an `application`/`client_id` field or query parameter, or from
+the request's Origin/Host domain when absent, with the seeded default tenant
+`anywaye` as the backward-compatible fallback. An unknown or mismatched
+application is refused with `400`, never silently mapped to another tenant.
+Migration 00047 drops the transitional `tenant_id` DEFAULT, so no insert can
+silently fall into the default tenant. The same email address or the same Google
+uid in two tenants is two completely separate people, with two separate users,
+sessions, connected accounts and recovery tokens. A session or proof token from
+one tenant is refused in another.
 
 What they are **not** is a per-request switch. There is no route, header or query
 parameter that reaches them, because which endpoint this service dials is where an

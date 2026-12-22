@@ -47,6 +47,21 @@ func TestTheTenantBackfillAndPerTenantUniqueness(t *testing.T) {
 		}
 	}
 
+	// 00047 removes the transitional DEFAULT: an insert that omits tenant_id
+	// must be refused, not silently assigned to the default tenant.
+	for _, table := range []string{"applications", "users", "sessions", "connected_accounts", "recovery_tokens"} {
+		var columnDefault *string
+		if err := db.QueryRowContext(ctx,
+			`select column_default from information_schema.columns
+			  where table_schema = 'public' and table_name = $1 and column_name = 'tenant_id'`, table,
+		).Scan(&columnDefault); err != nil {
+			t.Fatalf("reading %s.tenant_id default: %v", table, err)
+		}
+		if columnDefault != nil {
+			t.Errorf("%s.tenant_id still has DEFAULT %q, want no default", table, *columnDefault)
+		}
+	}
+
 	var appCount int
 	if err := db.QueryRowContext(ctx, `select count(*) from applications where tenant_id = $1`, tenantID).Scan(&appCount); err != nil {
 		t.Fatalf("counting applications in the default tenant: %v", err)

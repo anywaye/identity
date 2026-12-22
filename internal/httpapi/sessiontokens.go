@@ -10,13 +10,16 @@ import (
 	"github.com/anywaye/identity/internal/apikeys"
 	"github.com/anywaye/identity/internal/oidc"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 type mintSessionTokenRequest struct {
-	AccountID string `json:"account_id"`
-	Audience  string `json:"audience"`
-	RunID     string `json:"run_id,omitempty"`
-	Scope     string `json:"scope,omitempty"`
+	AccountID   string `json:"account_id"`
+	Audience    string `json:"audience"`
+	RunID       string `json:"run_id,omitempty"`
+	Scope       string `json:"scope,omitempty"`
+	Application string `json:"application,omitempty"`
+	ClientID    string `json:"client_id,omitempty"`
 }
 
 type mintedSessionTokenResponse struct {
@@ -85,9 +88,9 @@ func (o options) handleMintSessionToken(w http.ResponseWriter, r *http.Request) 
 
 	var minted oidc.MintedToken
 	if body.Audience == harnessAudience {
-		minted, err = o.oidc.MintHarnessRunToken(user.ID, accountID, runID, scope, o.clk.Now())
+		minted, err = o.oidc.MintHarnessRunToken(user.ID, accountID, tenants.TenantIDFromContext(r.Context()), runID, scope, o.clk.Now())
 	} else {
-		minted, err = o.oidc.MintAccountToken(user.ID, accountID, body.Audience, o.clk.Now())
+		minted, err = o.oidc.MintAccountToken(user.ID, accountID, tenants.TenantIDFromContext(r.Context()), body.Audience, o.clk.Now())
 	}
 	if err != nil {
 		unexpected(w, r, o.logger, err)

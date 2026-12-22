@@ -11,6 +11,7 @@ import (
 	"github.com/anywaye/identity/internal/auth"
 	"github.com/anywaye/identity/internal/oauth"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 // ConnectedAccounts is the user-facing half of the connected_accounts table.
@@ -21,8 +22,8 @@ import (
 // The store's projection carries no token, digest, email or provider uid, so
 // there is nothing on the response path that could leak one by accident.
 type ConnectedAccounts interface {
-	ListForUser(ctx context.Context, userID id.UUID) ([]oauth.ConnectedAccount, error)
-	DeleteForUser(ctx context.Context, accountID, userID id.UUID) error
+	ListForUser(ctx context.Context, tenantID, userID id.UUID) ([]oauth.ConnectedAccount, error)
+	DeleteForUser(ctx context.Context, tenantID, accountID, userID id.UUID) error
 }
 
 // WithConnectedAccounts mounts the connected-account management routes.
@@ -84,7 +85,7 @@ func (o options) handleListConnectedAccounts(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	links, err := o.connectedAccounts.ListForUser(r.Context(), user.ID)
+	links, err := o.connectedAccounts.ListForUser(r.Context(), tenants.TenantIDFromContext(r.Context()), user.ID)
 	if err != nil {
 		unexpected(w, r, o.logger, err)
 		return
@@ -124,7 +125,7 @@ func (o options) handleDeleteConnectedAccount(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if err := o.connectedAccounts.DeleteForUser(r.Context(), accountID, user.ID); err != nil {
+	if err := o.connectedAccounts.DeleteForUser(r.Context(), tenants.TenantIDFromContext(r.Context()), accountID, user.ID); err != nil {
 		switch {
 		case errors.Is(err, oauth.ErrNotFound):
 			notFound(w, r)

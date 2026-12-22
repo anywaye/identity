@@ -125,3 +125,32 @@ func TestTheTenantFoundationMigrationHasTheDeclaredShape(t *testing.T) {
 		}
 	}
 }
+
+const tenantDefaultsMigration = "00047_drop_tenant_defaults.sql"
+
+func TestTheTenantDefaultsAreDroppedSoNoInsertFallsIntoTheDefaultTenant(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join(repoRoot(t), "migrations", tenantDefaultsMigration))
+	if err != nil {
+		t.Fatalf("reading migrations/%s: %v", tenantDefaultsMigration, err)
+	}
+	sql := string(body)
+	up, down, ok := strings.Cut(sql, "-- +goose Down")
+	if !ok {
+		t.Fatalf("migrations/%s has no -- +goose Down section", tenantDefaultsMigration)
+	}
+	if !strings.Contains(up, "-- +goose Up") {
+		t.Errorf("migrations/%s has no -- +goose Up marker", tenantDefaultsMigration)
+	}
+
+	for _, table := range []string{"applications", "users", "sessions", "connected_accounts", "recovery_tokens"} {
+		drop := "ALTER TABLE " + table + " ALTER COLUMN tenant_id DROP DEFAULT;"
+		if !strings.Contains(up, drop) {
+			t.Errorf("migrations/%s Up is missing %q. With the default in place an insert "+
+				"that forgets the tenant silently lands in anywaye.", tenantDefaultsMigration, drop)
+		}
+		restore := "ALTER TABLE " + table + " ALTER COLUMN tenant_id SET DEFAULT '00000000-0000-4000-8000-000000000001';"
+		if !strings.Contains(down, restore) {
+			t.Errorf("migrations/%s Down is missing %q", tenantDefaultsMigration, restore)
+		}
+	}
+}

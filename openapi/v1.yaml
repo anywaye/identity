@@ -163,7 +163,10 @@ info:
   # 1.21.0 adds tenant_id and allowed_redirect_bases to the Application schema:
   # the tenant an application belongs to, and the bare origins it may redirect
   # to. No operation was added or removed.
-  version: 1.21.0
+  # 1.22.0 adds tenant resolution by `application` (with `project` and
+  # `client_id` aliases) to social login and to the anonymous auth/recovery
+  # request schemas. No operation was added or removed.
+  version: 1.22.0
   summary: Authentication, sessions, multi-factor authentication, account recovery, accounts, tenancy, scoped API tokens, the admin surface, the operator surface, the agent principal and OIDC registrations.
   description: |
     `identity` is the anywaye platform's security boundary: it is what every other
@@ -6502,20 +6505,45 @@ paths:
           schema:
             type: string
             enum: [google, github]
-        - name: project
+        - name: application
           in: query
           required: false
           description: |
-            An optional project key. When present, `redirect_base` is matched
-            ONLY against that project's origins from `OAUTH_PROJECTS`, never
-            against the global `OAUTH_ALLOWED_REDIRECT_BASES`. An unknown key is
-            a `400` with no redirect and no state cookie rather than a fallback
-            to the global list. The key and the chosen base travel together in
-            the sealed `__Host-oauth-state` value, so the callback re-resolves
-            the same project instead of trusting this query parameter.
+            The application key from the applications registry. When present,
+            `redirect_base` is matched ONLY against that application's
+            `allowed_redirect_bases`, and the resolved tenant owns the user,
+            connected account and session this flow mints. An unknown key is a
+            `400` with no redirect and no state cookie rather than a fallback
+            to another tenant. The application key, its tenant id and the chosen
+            base travel together in the sealed `__Host-oauth-state` value, so
+            the callback re-resolves all three instead of trusting this query
+            parameter.
 
-            Omitting it is the original flow: the global allow-list and the
-            configured redirect base are used unchanged.
+            `project` and `client_id` are accepted as aliases mapping to the
+            same application key until deployed apps send `application`.
+
+            Omitting all three is the original single-tenant flow: the
+            configured redirect base is used, and the seeded default tenant
+            owns the identity. A `redirect_base` without a resolvable
+            application is refused.
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          deprecated: true
+          description: |
+            Deprecated alias for `application`, kept while deployed apps migrate.
+            It resolves the same application key and tenant.
+          schema:
+            type: string
+        - name: client_id
+          in: query
+          required: false
+          deprecated: true
+          description: |
+            Deprecated alias for `application`. It resolves the same application
+            key and tenant.
           schema:
             type: string
       responses:
@@ -8266,6 +8294,17 @@ components:
             The ceiling is low because the link is not delivered to an inbox — the
             caller hands it to a browser somebody is already in front of — so the
             window has no delivery latency to absorb.
+        application:
+          type: string
+          description: |
+            Optional application key selecting the tenant for this request.
+            `client_id` is an alias; when both are present they must agree, and
+            an unknown key is refused with `400` rather than mapped to another
+            tenant. Omitting both falls back to the request's domain or the
+            seeded default tenant.
+        client_id:
+          type: string
+          description: Alias for `application`, selecting the same tenant.
 
     SessionLink:
       type: object
@@ -8348,6 +8387,17 @@ components:
             value is a `422` about the caller's own input rather than a `404` about a
             link, and a value longer than a token cannot be one — which is the whole
             of what there is to validate here.
+        application:
+          type: string
+          description: |
+            Optional application key selecting the tenant for this request.
+            `client_id` is an alias; when both are present they must agree, and
+            an unknown key is refused with `400` rather than mapped to another
+            tenant. Omitting both falls back to the request's domain or the
+            seeded default tenant.
+        client_id:
+          type: string
+          description: Alias for `application`, selecting the same tenant.
 
     ConfirmSocialLinkRequest:
       type: object
@@ -8365,6 +8415,17 @@ components:
           minLength: 1
           maxLength: 43
           description: The plaintext carried by the emailed link.
+        application:
+          type: string
+          description: |
+            Optional application key selecting the tenant for this request.
+            `client_id` is an alias; when both are present they must agree, and
+            an unknown key is refused with `400` rather than mapped to another
+            tenant. Omitting both falls back to the request's domain or the
+            seeded default tenant.
+        client_id:
+          type: string
+          description: Alias for `application`, selecting the same tenant.
 
     RevokeAPIKeyRequest:
       type: object
@@ -8651,6 +8712,17 @@ components:
             The upper bound is a DoS control, not a policy. argon2id's cost is
             fixed in memory but its input is not, so without it an unauthenticated
             caller chooses the size of every login's hashing work.
+        application:
+          type: string
+          description: |
+            Optional application key selecting the tenant for this request.
+            `client_id` is an alias; when both are present they must agree, and
+            an unknown key is refused with `400` rather than mapped to another
+            tenant. Omitting both falls back to the request's domain or the
+            seeded default tenant.
+        client_id:
+          type: string
+          description: Alias for `application`, selecting the same tenant.
 
     LoginRequest:
       type: object
@@ -8670,6 +8742,17 @@ components:
             refusing to check a short password would be a way to learn which
             passwords are in use, and an account may predate any rule. The upper
             bound still applies, because it bounds the hashing work.
+        application:
+          type: string
+          description: |
+            Optional application key selecting the tenant for this request.
+            `client_id` is an alias; when both are present they must agree, and
+            an unknown key is refused with `400` rather than mapped to another
+            tenant. Omitting both falls back to the request's domain or the
+            seeded default tenant.
+        client_id:
+          type: string
+          description: Alias for `application`, selecting the same tenant.
 
     Session:
       type: object
@@ -9413,6 +9496,17 @@ components:
           format: email
           maxLength: 320
           description: Normalized to lower case and trimmed before comparison.
+        application:
+          type: string
+          description: |
+            Optional application key selecting the tenant for this request.
+            `client_id` is an alias; when both are present they must agree, and
+            an unknown key is refused with `400` rather than mapped to another
+            tenant. Omitting both falls back to the request's domain or the
+            seeded default tenant.
+        client_id:
+          type: string
+          description: Alias for `application`, selecting the same tenant.
 
     RecoveryTokenRequest:
       type: object
@@ -9464,6 +9558,17 @@ components:
             carrying a field the endpoint does not accept — `{"token": "…",
             "emial": "…"}` — which is `decodeBody`'s rule and applies to every
             operation in this document.
+        application:
+          type: string
+          description: |
+            Optional application key selecting the tenant for this request.
+            `client_id` is an alias; when both are present they must agree, and
+            an unknown key is refused with `400` rather than mapped to another
+            tenant. Omitting both falls back to the request's domain or the
+            seeded default tenant.
+        client_id:
+          type: string
+          description: Alias for `application`, selecting the same tenant.
 
     ConfirmPasswordResetRequest:
       type: object
@@ -9487,6 +9592,17 @@ components:
             The upper bound is a DoS control on an unauthenticated route: argon2id's
             cost is fixed in memory but its input is not, so without it a caller
             with no session chooses the size of the hashing work.
+        application:
+          type: string
+          description: |
+            Optional application key selecting the tenant for this request.
+            `client_id` is an alias; when both are present they must agree, and
+            an unknown key is refused with `400` rather than mapped to another
+            tenant. Omitting both falls back to the request's domain or the
+            seeded default tenant.
+        client_id:
+          type: string
+          description: Alias for `application`, selecting the same tenant.
 
     Accepted:
       type: object
@@ -9708,6 +9824,17 @@ components:
             signed into `scopes` and `scope`. Required only for audience
             `harness`, and refused for every other audience. The two operator
             scopes are not mintable from a session.
+        application:
+          type: string
+          description: |
+            Optional application key selecting the tenant for this request.
+            `client_id` is an alias; when both are present they must agree, and
+            an unknown key is refused with `400` rather than mapped to another
+            tenant. Omitting both falls back to the request's domain or the
+            seeded default tenant.
+        client_id:
+          type: string
+          description: Alias for `application`, selecting the same tenant.
 
     MintedSessionToken:
       type: object

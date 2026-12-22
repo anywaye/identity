@@ -20,22 +20,22 @@ func (s *socialLinkTokenStore) Create(_ context.Context, _ db.Querier, n NewToke
 	s.created = append(s.created, n)
 	return Token{}, nil
 }
-func (s *socialLinkTokenStore) Live(context.Context, db.Querier, string, Purpose, time.Time) (Token, error) {
+func (s *socialLinkTokenStore) Live(context.Context, db.Querier, id.UUID, string, Purpose, time.Time) (Token, error) {
 	return Token{}, ErrTokenNotFound
 }
-func (s *socialLinkTokenStore) LiveTarget(context.Context, db.Querier, string, Purpose, time.Time) (Token, error) {
+func (s *socialLinkTokenStore) LiveTarget(context.Context, db.Querier, id.UUID, string, Purpose, time.Time) (Token, error) {
 	return Token{}, ErrTokenNotFound
 }
-func (s *socialLinkTokenStore) NewestLive(context.Context, db.Querier, id.UUID, Purpose, time.Time) (Token, error) {
+func (s *socialLinkTokenStore) NewestLive(context.Context, db.Querier, id.UUID, id.UUID, Purpose, time.Time) (Token, error) {
 	return Token{}, ErrTokenNotFound
 }
-func (s *socialLinkTokenStore) Consume(context.Context, db.Querier, id.UUID, time.Time) (bool, error) {
+func (s *socialLinkTokenStore) Consume(context.Context, db.Querier, id.UUID, id.UUID, time.Time) (bool, error) {
 	return false, nil
 }
-func (s *socialLinkTokenStore) MintTarget(context.Context, db.Querier, id.UUID, string, time.Time) (Token, error) {
+func (s *socialLinkTokenStore) MintTarget(context.Context, db.Querier, id.UUID, id.UUID, string, time.Time) (Token, error) {
 	return Token{}, ErrTokenNotFound
 }
-func (s *socialLinkTokenStore) ConsumeTarget(context.Context, db.Querier, id.UUID, time.Time) (Token, error) {
+func (s *socialLinkTokenStore) ConsumeTarget(context.Context, db.Querier, id.UUID, id.UUID, time.Time) (Token, error) {
 	return Token{}, ErrTokenNotFound
 }
 

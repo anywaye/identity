@@ -46,7 +46,7 @@ func TestListLiveForUserReturnsOnlyThatUsersSessions(t *testing.T) {
 	want, _ := mintSession(t, pool, store, mine.ID, "Mine/1.0")
 	stranger, _ := mintSession(t, pool, store, theirs.ID, "Theirs/1.0")
 
-	list, err := store.ListLiveForUser(ctx, pool, mine.ID, issuedAt)
+	list, err := store.ListLiveForUser(ctx, pool, DefaultTenant(), mine.ID, issuedAt)
 	if err != nil {
 		t.Fatalf("ListLiveForUser: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestListLiveForUserOmitsAnExpiredSession(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	list, err := store.ListLiveForUser(ctx, pool, user.ID, issuedAt)
+	list, err := store.ListLiveForUser(ctx, pool, DefaultTenant(), user.ID, issuedAt)
 	if err != nil {
 		t.Fatalf("ListLiveForUser: %v", err)
 	}
@@ -108,7 +108,7 @@ func TestListLiveForUserIsNewestFirstAndTotallyOrdered(t *testing.T) {
 		made = append(made, s)
 	}
 
-	list, err := store.ListLiveForUser(ctx, pool, user.ID, issuedAt)
+	list, err := store.ListLiveForUser(ctx, pool, DefaultTenant(), user.ID, issuedAt)
 	if err != nil {
 		t.Fatalf("ListLiveForUser: %v", err)
 	}
@@ -141,7 +141,7 @@ func TestRevokeOneForUserRefusesAnotherUsersSession(t *testing.T) {
 	_, myToken := mintSession(t, pool, store, caller.ID, "Mine/1.0")
 	theirs, theirToken := mintSession(t, pool, store, stranger.ID, "Theirs/1.0")
 
-	revoked, err := store.RevokeOneForUser(ctx, pool, caller.ID, theirs.ID)
+	revoked, err := store.RevokeOneForUser(ctx, pool, DefaultTenant(), caller.ID, theirs.ID)
 	if err != nil {
 		t.Fatalf("RevokeOneForUser: %v", err)
 	}
@@ -150,11 +150,11 @@ func TestRevokeOneForUserRefusesAnotherUsersSession(t *testing.T) {
 			"The owner has to be in the DELETE's WHERE clause; a check above it is a window.")
 	}
 
-	if _, err := store.ByToken(ctx, pool, theirToken, issuedAt); err != nil {
+	if _, err := store.ByToken(ctx, pool, DefaultTenant(), theirToken, issuedAt); err != nil {
 		t.Errorf("the other user's session no longer authenticates after a revoke aimed at it: %v", err)
 	}
 
-	if _, err := store.ByToken(ctx, pool, myToken, issuedAt); err != nil {
+	if _, err := store.ByToken(ctx, pool, DefaultTenant(), myToken, issuedAt); err != nil {
 		t.Errorf("the caller's own session was deleted by a revoke that named somebody else's: %v", err)
 	}
 }
@@ -168,7 +168,7 @@ func TestRevokeOneForUserRevokesTheCallersOwnSession(t *testing.T) {
 	target, targetToken := mintSession(t, pool, store, user.ID, "Target/1.0")
 	_, keepToken := mintSession(t, pool, store, user.ID, "Keep/1.0")
 
-	revoked, err := store.RevokeOneForUser(ctx, pool, user.ID, target.ID)
+	revoked, err := store.RevokeOneForUser(ctx, pool, DefaultTenant(), user.ID, target.ID)
 	if err != nil {
 		t.Fatalf("RevokeOneForUser: %v", err)
 	}
@@ -176,10 +176,10 @@ func TestRevokeOneForUserRevokesTheCallersOwnSession(t *testing.T) {
 		t.Fatal("RevokeOneForUser reported false for the caller's own live session")
 	}
 
-	if _, err := store.ByToken(ctx, pool, targetToken, issuedAt); !errors.Is(err, ErrNotFound) {
+	if _, err := store.ByToken(ctx, pool, DefaultTenant(), targetToken, issuedAt); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the revoked session still resolves: %v, want ErrNotFound", err)
 	}
-	if _, err := store.ByToken(ctx, pool, keepToken, issuedAt); err != nil {
+	if _, err := store.ByToken(ctx, pool, DefaultTenant(), keepToken, issuedAt); err != nil {
 		t.Errorf("revoking one session also revoked another of the same user's: %v", err)
 	}
 }
@@ -189,7 +189,7 @@ func TestRevokeOneForUserIsFalseForAMissingSession(t *testing.T) {
 	store := NewStore(pool)
 	user := newTestUser(t, pool)
 
-	revoked, err := store.RevokeOneForUser(context.Background(), pool, user.ID, id.MustNew())
+	revoked, err := store.RevokeOneForUser(context.Background(), pool, DefaultTenant(), user.ID, id.MustNew())
 	if err != nil {
 		t.Fatalf("RevokeOneForUser of a missing session = %v, want no error", err)
 	}
@@ -197,7 +197,7 @@ func TestRevokeOneForUserIsFalseForAMissingSession(t *testing.T) {
 		t.Error("RevokeOneForUser reported true for an id no row has")
 	}
 
-	revoked, err = store.RevokeOneForUser(context.Background(), pool, user.ID, id.UUID{})
+	revoked, err = store.RevokeOneForUser(context.Background(), pool, DefaultTenant(), user.ID, id.UUID{})
 	if err != nil {
 		t.Fatalf("RevokeOneForUser with the nil id = %v, want no error", err)
 	}
@@ -218,7 +218,7 @@ func TestSessionsAreRemovedWithTheirUserOnListing(t *testing.T) {
 		t.Fatalf("deleting the user: %v", err)
 	}
 
-	list, err := store.ListLiveForUser(ctx, pool, user.ID, issuedAt)
+	list, err := store.ListLiveForUser(ctx, pool, DefaultTenant(), user.ID, issuedAt)
 	if err != nil {
 		t.Fatalf("ListLiveForUser: %v", err)
 	}

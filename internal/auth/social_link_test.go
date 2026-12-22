@@ -10,6 +10,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/recovery"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -36,12 +37,15 @@ func newFakeSocialLinkTokens(t recovery.Token) *fakeSocialLinkTokens {
 	return &fakeSocialLinkTokens{live: t, spendOK: true}
 }
 
-func (f *fakeSocialLinkTokens) Live(_ context.Context, _ db.Querier, digest string, purpose recovery.Purpose, _ time.Time) (recovery.Token, error) {
+func (f *fakeSocialLinkTokens) Live(_ context.Context, _ db.Querier, tenantID id.UUID, digest string, purpose recovery.Purpose, _ time.Time) (recovery.Token, error) {
 	f.lookedUp = append(f.lookedUp, digest+"\x00"+string(purpose))
+	if !f.live.TenantID.IsZero() && f.live.TenantID != tenantID {
+		return recovery.Token{}, recovery.ErrTokenNotFound
+	}
 	return f.live, f.liveErr
 }
 
-func (f *fakeSocialLinkTokens) Consume(_ context.Context, _ db.Querier, _ id.UUID, _ time.Time) (bool, error) {
+func (f *fakeSocialLinkTokens) Consume(_ context.Context, _ db.Querier, _ id.UUID, _ id.UUID, _ time.Time) (bool, error) {
 	f.spends++
 	return f.spendOK, f.spendErr
 }
@@ -202,7 +206,7 @@ func TestAProofForAnotherAddressOrAlreadyLinkedIdentityIsRefused(t *testing.T) {
 		f := newSocialFixture(t, oauth.ProviderGoogle)
 		owner := f.linkOwner("owner@example.com")
 		other := f.linkOwner("other@example.com")
-		f.store.rows[accountKey(oauth.ProviderGoogle, "confirmed-uid")] = oauth.Account{
+		f.store.rows[accountKey(tenants.DefaultTenantID(), oauth.ProviderGoogle, "confirmed-uid")] = oauth.Account{
 			UserID: other.ID, Provider: oauth.ProviderGoogle, ProviderUID: "confirmed-uid",
 		}
 		tokens := newFakeSocialLinkTokens(confirmedToken(t, owner))
@@ -213,7 +217,7 @@ func TestAProofForAnotherAddressOrAlreadyLinkedIdentityIsRefused(t *testing.T) {
 			t.Fatalf("ConfirmSocialLink error = %v, want ErrSocialLinkTokenNotFound: the proof must "+
 				"not reassign an identity that already belongs to another account", err)
 		}
-		if row := f.store.rows[accountKey(oauth.ProviderGoogle, "confirmed-uid")]; row.UserID != other.ID {
+		if row := f.store.rows[accountKey(tenants.DefaultTenantID(), oauth.ProviderGoogle, "confirmed-uid")]; row.UserID != other.ID {
 			t.Errorf("the proof reassigned an identity that belongs to another user: %+v", row)
 		}
 		if f.sessionsMinted() != 0 {
