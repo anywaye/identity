@@ -160,7 +160,10 @@ info:
   # and `DELETE /v1/connected-accounts/{id}`. Both are session-only and additive;
   # no existing operation or shape changed. The list deliberately exposes only id,
   # provider and created_at — no token, digest, email or provider uid.
-  version: 1.20.0
+  # 1.21.0 adds tenant_id and allowed_redirect_bases to the Application schema:
+  # the tenant an application belongs to, and the bare origins it may redirect
+  # to. No operation was added or removed.
+  version: 1.21.0
   summary: Authentication, sessions, multi-factor authentication, account recovery, accounts, tenancy, scoped API tokens, the admin surface, the operator surface, the agent principal and OIDC registrations.
   description: |
     `identity` is the anywaye platform's security boundary: it is what every other
@@ -7141,17 +7144,26 @@ components:
     Application:
       type: object
       description: |
-        A platform-owned application that consumes identity, such as anywaye.com
-        or boat.dev. The registry is public and carries no secret: it exists so
-        other services can validate an `application` key before storing it as
-        attribution metadata on their own rows.
-      required: [id, key, name, kind, domain]
+        A registered application that consumes identity, such as anywaye.com,
+        boat.dev or kawibot.com. Every project — own or external — is an equal
+        tenant, and `tenant_id` names the isolation boundary this application
+        and its users, sessions and connected accounts belong to. The registry
+        is public and carries no secret: it exists so other services can
+        validate an `application` key and read the bare redirect origins that
+        belong to it.
+      required: [id, tenant_id, key, name, kind, domain, allowed_redirect_bases]
       additionalProperties: false
       properties:
         id:
           type: string
           format: uuid
           description: The application's primary key.
+        tenant_id:
+          type: string
+          format: uuid
+          description: |
+            The tenant this application belongs to. Fixed at creation: an
+            application cannot be moved between tenants by a PATCH.
         key:
           type: string
           description: The stable slug other services store as attribution metadata.
@@ -7164,6 +7176,14 @@ components:
         domain:
           type: string
           description: The application's primary domain.
+        allowed_redirect_bases:
+          type: array
+          items:
+            type: string
+          description: |
+            Bare `scheme://host[:port]` origins this application may redirect
+            to, with no path, query, fragment or userinfo. `[]` when none are
+            configured. Staff writes validate every entry.
     AccountRole:
       type: string
       description: |

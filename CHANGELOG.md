@@ -6,6 +6,24 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added (tenant schema foundation; contract 1.21.0)
+
+- Migration 00046 introduces `tenants` as the isolation boundary and backfills
+  all existing rows in `applications`, `users`, `sessions`, `connected_accounts`
+  and `recovery_tokens` to the seeded default tenant `anywaye`
+  (`00000000-0000-4000-8000-000000000001`). Email and `(provider, provider_uid)`
+  uniqueness become per-tenant. Existing auth queries are unchanged; the
+  transitional `tenant_id` default keeps new rows in the default tenant until
+  the next packet scopes the queries by the resolved tenant.
+- `applications` gains `tenant_id` and `allowed_redirect_bases` (bare origins,
+  validated with `config.ParseRedirectOrigin`). The anywaye and kawibot
+  applications carry their own redirect bases, and `tenants.Resolver` resolves
+  an application key to both its tenant and its application.
+- `GET`/`POST`/`PATCH /v1/applications` responses include `tenant_id` and
+  `allowed_redirect_bases`; staff writes validate them and cannot reassign an
+  application's tenant. The committed client is regenerated from the 1.21.0
+  document.
+
 ### Added (per-project social redirect origins)
 
 - `OAUTH_PROJECTS` maps a project key to its bare redirect origins. `GET /v1/auth/oauth/{provider}` accepts an optional `project` query parameter; when present, `redirect_base` is matched only against that project's list, and an unknown key is a `400` with no `Location` and no state cookie. Absent means the global `OAUTH_ALLOWED_REDIRECT_BASES` flow unchanged.
