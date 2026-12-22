@@ -21,8 +21,12 @@ var errNoRows = pgx.ErrNoRows
 // response time.
 var ErrNotFound = errors.New("session not found")
 
+// ErrTenantRequired means an insert named no tenant; there is no column DEFAULT.
+var ErrTenantRequired = errors.New("tenant_id is required")
+
 // Session is a row in the sessions table.
 type Session struct {
+	TenantID  id.UUID
 	ID        id.UUID
 	UserID    id.UUID
 	ExpiresAt time.Time
@@ -36,6 +40,7 @@ type Session struct {
 // TokenDigest, not Token. The store is given the hash and has no way to produce
 // the token, so the raw credential cannot be written by accident from here.
 type NewSession struct {
+	TenantID    id.UUID
 	UserID      id.UUID
 	TokenDigest string
 	ExpiresAt   time.Time
@@ -51,17 +56,21 @@ type Store struct {
 // NewStore returns a Store backed by pool.
 func NewStore(pool db.Pool) *Store { return &Store{pool: pool} }
 
-const sessionColumns = `id, user_id, expires_at, user_agent, ip, created_at`
+const sessionColumns = `tenant_id, id, user_id, expires_at, user_agent, ip, created_at`
 
 // Create inserts a session and returns the stored row.
 func (s *Store) Create(ctx context.Context, q db.Querier, n NewSession) (Session, error) {
+	if n.TenantID.IsZero() {
+		return Session{}, ErrTenantRequired
+	}
 	const query = `
-		INSERT INTO sessions (user_id, token_digest, expires_at, user_agent, ip)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO sessions (tenant_id, user_id, token_digest, expires_at, user_agent, ip)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING ` + sessionColumns
 
 	var out Session
-	if err := scanSession(q.QueryRow(ctx, query, n.UserID, n.TokenDigest, n.ExpiresAt, nullString(n.UserAgent), n.IP), &out); err != nil {
+	if err := scanSession(q.QueryRow(ctx, query, n.TenantID, n.UserID, n.TokenDigest, n.ExpiresAt,
+		nullString(n.UserAgent), n.IP), &out); err != nil {
 		return Session{}, fmt.Errorf("inserting a session: %w", err)
 	}
 
@@ -77,14 +86,17 @@ func (s *Store) Create(ctx context.Context, q db.Querier, n NewSession) (Session
 //
 // The expiry comparison happens in the WHERE clause, not after the row is read,
 // so an expired session is never returned even to be discarded by the caller.
-func (s *Store) ByToken(ctx context.Context, q db.Querier, token string, now time.Time) (Session, error) {
+func (s *Store) ByToken(ctx context.Context, q db.Querier, tenantID id.UUID, token string, now time.Time) (Session, error) {
+	if tenantID.IsZero() {
+		return Session{}, ErrNotFound
+	}
 	const query = `
 		SELECT ` + sessionColumns + `
 		FROM sessions
-		WHERE token_digest = $1 AND expires_at > $2`
+		WHERE token_digest = $1 AND expires_at > $2 AND tenant_id = $3`
 
 	var out Session
-	err := scanSession(q.QueryRow(ctx, query, Digest(token), now), &out)
+	err := scanSession(q.QueryRow(ctx, query, Digest(token), now, tenantID), &out)
 	if errors.Is(err, errNoRows) {
 		return Session{}, ErrNotFound
 	}
@@ -97,10 +109,10 @@ func (s *Store) ByToken(ctx context.Context, q db.Querier, token string, now tim
 
 // Revoke deletes a session. Revoking a session that is already gone succeeds: a
 // client retrying a logout should not get an error for having retried it.
-func (s *Store) Revoke(ctx context.Context, q db.Querier, sessionID id.UUID) error {
-	const query = `DELETE FROM sessions WHERE id = $1`
+func (s *Store) Revoke(ctx context.Context, q db.Querier, tenantID, sessionID id.UUID) error {
+	const query = `DELETE FROM sessions WHERE id = $1 AND tenant_id = $2`
 
-	if _, err := q.Exec(ctx, query, sessionID); err != nil {
+	if _, err := q.Exec(ctx, query, sessionID, tenantID); err != nil {
 		return fmt.Errorf("deleting a session: %w", err)
 	}
 	return nil
@@ -120,14 +132,14 @@ func (s *Store) Revoke(ctx context.Context, q db.Querier, sessionID id.UUID) err
 // "the list jitters" that gets reported as a bug and fixed by sorting in the
 // client. The id tiebreaker is free: it is the primary key, so it is already in
 // every index on this table.
-func (s *Store) ListLiveForUser(ctx context.Context, q db.Querier, userID id.UUID, now time.Time) ([]Session, error) {
+func (s *Store) ListLiveForUser(ctx context.Context, q db.Querier, tenantID, userID id.UUID, now time.Time) ([]Session, error) {
 	const query = `
 		SELECT ` + sessionColumns + `
 		FROM sessions
-		WHERE user_id = $1 AND expires_at > $2
+		WHERE user_id = $1 AND expires_at > $2 AND tenant_id = $3
 		ORDER BY created_at DESC, id DESC`
 
-	rows, err := q.Query(ctx, query, userID, now)
+	rows, err := q.Query(ctx, query, userID, now, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("listing a user's sessions: %w", err)
 	}
@@ -195,10 +207,10 @@ func (s *Store) ListLiveForUser(ctx context.Context, q db.Querier, userID id.UUI
 // answer, because they are one situation as far as the caller is concerned: there
 // is no session of yours with that id. Differentiating them would turn a uuid in a
 // URL into an oracle for whether that uuid is a live session at all.
-func (s *Store) RevokeOneForUser(ctx context.Context, q db.Querier, userID, sessionID id.UUID) (bool, error) {
-	const query = `DELETE FROM sessions WHERE id = $1 AND user_id = $2`
+func (s *Store) RevokeOneForUser(ctx context.Context, q db.Querier, tenantID, userID, sessionID id.UUID) (bool, error) {
+	const query = `DELETE FROM sessions WHERE id = $1 AND user_id = $2 AND tenant_id = $3`
 
-	tag, err := q.Exec(ctx, query, sessionID, userID)
+	tag, err := q.Exec(ctx, query, sessionID, userID, tenantID)
 	if err != nil {
 		return false, fmt.Errorf("deleting one of a user's sessions: %w", err)
 	}
@@ -217,10 +229,10 @@ func (s *Store) RevokeOneForUser(ctx context.Context, q db.Querier, userID, sess
 // Revoking zero sessions is a success, not an error. A user who has never signed
 // in, and a user whose last session expired an hour ago, are both in the state
 // this is called for and both are already where it wants them to be.
-func (s *Store) RevokeAllForUser(ctx context.Context, q db.Querier, userID id.UUID) error {
-	const query = `DELETE FROM sessions WHERE user_id = $1`
+func (s *Store) RevokeAllForUser(ctx context.Context, q db.Querier, tenantID, userID id.UUID) error {
+	const query = `DELETE FROM sessions WHERE user_id = $1 AND tenant_id = $2`
 
-	if _, err := q.Exec(ctx, query, userID); err != nil {
+	if _, err := q.Exec(ctx, query, userID, tenantID); err != nil {
 		return fmt.Errorf("deleting a user's sessions: %w", err)
 	}
 	return nil
@@ -236,7 +248,7 @@ func nullString(s string) any {
 func scanSession(row pgx.Row, out *Session) error {
 	var userAgent *string
 
-	if err := row.Scan(&out.ID, &out.UserID, &out.ExpiresAt, &userAgent, &out.IP, &out.CreatedAt); err != nil {
+	if err := row.Scan(&out.TenantID, &out.ID, &out.UserID, &out.ExpiresAt, &userAgent, &out.IP, &out.CreatedAt); err != nil {
 		return err
 	}
 	if userAgent != nil {

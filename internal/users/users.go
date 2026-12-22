@@ -10,9 +10,21 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 )
 
+// DefaultTenantID is the seeded 'anywaye' tenant from migration 00046. It is
+// what a direct store/service caller acts in when no request resolution was
+// supplied; HTTP requests always carry a resolved tenant in context.
+func DefaultTenantID() id.UUID {
+	u, err := id.Parse("00000000-0000-4000-8000-000000000001")
+	if err != nil {
+		panic("users: invalid seeded default tenant id: " + err.Error())
+	}
+	return u
+}
+
 var (
-	ErrNotFound   = errors.New("user not found")
-	ErrEmailTaken = errors.New("email already registered")
+	ErrNotFound       = errors.New("user not found")
+	ErrEmailTaken     = errors.New("email already registered")
+	ErrTenantRequired = errors.New("tenant_id is required")
 )
 
 const (
@@ -64,6 +76,7 @@ func fieldErr(field, code string) error {
 // login has to read it; it is never rendered and never leaves this package in a
 // response body.
 type User struct {
+	TenantID            id.UUID
 	ID                  id.UUID
 	Email               string
 	DisplayName         *string

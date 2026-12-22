@@ -18,6 +18,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/sessions"
 	"github.com/anywaye/identity/internal/useraudit"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -277,7 +278,7 @@ func TestIntegrationRegisterRollsBackTenancy(t *testing.T) {
 		t.Fatal("Register succeeded even though ownership could not be granted")
 	}
 
-	if _, err := users.NewStore(pool).ByEmail(ctx, pool, email); !errors.Is(err, users.ErrNotFound) {
+	if _, err := users.NewStore(pool).ByEmail(ctx, pool, tenants.DefaultTenantID(), email); !errors.Is(err, users.ErrNotFound) {
 		t.Errorf("the user survived: %v — registration is not atomic", err)
 	}
 

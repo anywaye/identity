@@ -13,6 +13,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/sessions"
 	"github.com/anywaye/identity/internal/users"
 )
@@ -270,7 +271,7 @@ func TestConfirmingRevokesEverySessionIssuedBeforeMFA(t *testing.T) {
 	if _, err := h.store.ConfirmedCredential(t.Context(), h.pool, h.user.ID); err != nil {
 		t.Fatalf("the credential went with the session: %v", err)
 	}
-	if _, err := sessions.NewStore(h.pool).ByToken(t.Context(), h.pool, token, h.now()); !errors.Is(err, sessions.ErrNotFound) {
+	if _, err := sessions.NewStore(h.pool).ByToken(t.Context(), h.pool, DefaultTenant(), token, h.now()); !errors.Is(err, sessions.ErrNotFound) {
 		t.Errorf("a session token resolved after the revocation: %v", err)
 	}
 	_ = before
@@ -768,3 +769,5 @@ func TestADeploymentWithNoKeyFailsClosed(t *testing.T) {
 		t.Fatalf("StatusFor: %v", err)
 	}
 }
+
+func DefaultTenant() id.UUID { return tenants.DefaultTenantID() }

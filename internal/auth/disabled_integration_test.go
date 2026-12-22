@@ -17,6 +17,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/useraudit"
 	"github.com/anywaye/identity/internal/users"
 )
@@ -229,7 +230,7 @@ func TestTheRevocationIsNotSomethingThatMerelyExpires(t *testing.T) {
 
 	store := sessions.NewStore(f.pool)
 
-	if _, err := store.ByToken(ctx, f.pool, f.token, f.now); err != nil {
+	if _, err := store.ByToken(ctx, f.pool, DefaultTenant(), f.token, f.now); err != nil {
 		t.Fatalf("ByToken before the disable = %v, want the live session", err)
 	}
 
@@ -237,12 +238,12 @@ func TestTheRevocationIsNotSomethingThatMerelyExpires(t *testing.T) {
 		t.Fatalf("Disable: %v", err)
 	}
 
-	if _, err := store.ByToken(ctx, f.pool, f.token, f.now); !errors.Is(err, sessions.ErrNotFound) {
+	if _, err := store.ByToken(ctx, f.pool, DefaultTenant(), f.token, f.now); !errors.Is(err, sessions.ErrNotFound) {
 		t.Fatalf("ByToken immediately after the disable = %v, want sessions.ErrNotFound", err)
 	}
 
 	muchLater := f.now.Add(365 * 24 * time.Hour)
-	if _, err := store.ByToken(ctx, f.pool, f.token, muchLater); !errors.Is(err, sessions.ErrNotFound) {
+	if _, err := store.ByToken(ctx, f.pool, DefaultTenant(), f.token, muchLater); !errors.Is(err, sessions.ErrNotFound) {
 		t.Errorf("ByToken a year after the disable = %v, want sessions.ErrNotFound: this is a "+
 			"revocation and not a lockout, and only one of those two answers this", err)
 	}
@@ -510,3 +511,5 @@ func countSessions(t *testing.T, pool dbtest.DBPool, userID id.UUID) int {
 	}
 	return n
 }
+
+func DefaultTenant() id.UUID { return tenants.DefaultTenantID() }

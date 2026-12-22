@@ -20,6 +20,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/sessions"
 	"github.com/anywaye/identity/internal/useraudit"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -70,7 +71,7 @@ func TestIntegrationRegisterCommitsTheUserAndTheEventTogether(t *testing.T) {
 	if got.Email != email {
 		t.Errorf("Email = %q, want the trimmed, lower-cased %q", got.Email, email)
 	}
-	stored, err := users.NewStore(pool).ByEmail(ctx, pool, email)
+	stored, err := users.NewStore(pool).ByEmail(ctx, pool, tenants.DefaultTenantID(), email)
 	if err != nil {
 		t.Fatalf("the user was not committed: %v", err)
 	}
@@ -305,7 +306,7 @@ func TestIntegrationRegisterIsAtomicWhenTheEventIsRejected(t *testing.T) {
 		t.Fatal("Register succeeded even though the event was rejected")
 	}
 
-	if _, err := userStore.ByEmail(ctx, pool, email); !errors.Is(err, users.ErrNotFound) {
+	if _, err := userStore.ByEmail(ctx, pool, tenants.DefaultTenantID(), email); !errors.Is(err, users.ErrNotFound) {
 		t.Errorf("the user survived a failed event write: %v — registration is not atomic", err)
 	}
 	var eventsForEmail int

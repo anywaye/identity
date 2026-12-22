@@ -11,6 +11,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -132,7 +133,7 @@ func (s *Service) MintSessionLink(ctx context.Context, in MintSessionLinkInput) 
 		if in.UserID.IsZero() == false {
 			return SessionLink{}, &users.FieldError{Field: "user_id", Code: users.CodeInvalidFormat}
 		}
-		user, err = s.resolveSubjectByEmail(ctx, in.Email, now)
+		user, err = s.resolveSubjectByEmail(ctx, tenants.TenantIDFromContext(ctx), in.Email, now)
 		if err != nil {
 			return SessionLink{}, err
 		}
@@ -175,6 +176,7 @@ func (s *Service) MintSessionLink(ctx context.Context, in MintSessionLinkInput) 
 	expiresAt := now.Add(window)
 	if err := s.uow.Do(ctx, func(ctx context.Context, q db.Querier) error {
 		_, err := s.tokens.Create(ctx, q, NewToken{
+			TenantID:  tenants.TenantIDFromContext(ctx),
 			UserID:    user.ID,
 			Purpose:   PurposeSessionLink,
 			Digest:    digest,
@@ -189,14 +191,14 @@ func (s *Service) MintSessionLink(ctx context.Context, in MintSessionLinkInput) 
 	return SessionLink{Token: token, ExpiresAt: expiresAt}, nil
 }
 
-func (s *Service) resolveSubjectByEmail(ctx context.Context, raw string, now time.Time) (users.User, error) {
+func (s *Service) resolveSubjectByEmail(ctx context.Context, tenantID id.UUID, raw string, now time.Time) (users.User, error) {
 	email := users.NormalizeEmail(raw)
 	if err := users.ValidateEmail(email); err != nil {
 		return users.User{}, &users.FieldError{Field: "email", Code: users.CodeInvalidFormat}
 	}
 
 	q := s.read.Queryer()
-	u, err := s.users.ByEmail(ctx, q, email)
+	u, err := s.users.ByEmail(ctx, q, tenantID, email)
 	if err == nil {
 		if u.IsDisabled() {
 			return users.User{}, ErrSubjectDisabled
@@ -214,10 +216,10 @@ func (s *Service) resolveSubjectByEmail(ctx context.Context, raw string, now tim
 
 	var created users.User
 	err = s.uow.Do(ctx, func(ctx context.Context, q db.Querier) error {
-		u, err := s.users.Create(ctx, q, users.CreateParams{Email: email, PasswordDigest: digest})
+		u, err := s.users.Create(ctx, q, users.CreateParams{TenantID: tenantID, Email: email, PasswordDigest: digest})
 		if err != nil {
 			if errors.Is(err, users.ErrEmailTaken) {
-				u2, err2 := s.users.ByEmail(ctx, q, email)
+				u2, err2 := s.users.ByEmail(ctx, q, tenantID, email)
 				if err2 != nil {
 					return fmt.Errorf("recovery: re-reading a concurrently created user: %w", err2)
 				}

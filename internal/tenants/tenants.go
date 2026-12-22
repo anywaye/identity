@@ -11,9 +11,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/anywaye/identity/internal/applications"
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/users"
 )
 
 var (
@@ -37,13 +37,7 @@ const DefaultKey = "anywaye"
 
 // DefaultTenantID is the id of the seeded 'anywaye' tenant from migration 00046.
 // It is parsed from applications.DefaultTenantID so the two cannot drift.
-func DefaultTenantID() id.UUID {
-	u, err := id.Parse(applications.DefaultTenantID)
-	if err != nil {
-		panic("tenants: invalid seeded default tenant id: " + err.Error())
-	}
-	return u
-}
+func DefaultTenantID() id.UUID { return users.DefaultTenantID() }
 
 // DefaultResolution is the backward-compatible resolution for a caller that
 // names no application and whose host matches no registered application. It is
@@ -88,9 +82,24 @@ type Tenant struct {
 // Resolution is the tenant an application belongs to, and the application
 // itself. Both sides of an application key's identity are read in one join so
 // a caller cannot resolve a key against one tenant and act in another.
+// Application is the tenant-owned application row needed for a resolution.
+// It is a local value type rather than applications.Application so that this
+// boundary package stays a leaf: internal/config reaches applications and
+// imports the packages that need tenant resolution.
+type Application struct {
+	ID                   id.UUID
+	TenantID             id.UUID
+	Key                  string
+	Name                 string
+	Kind                 string
+	Domain               string
+	AllowedRedirectBases []string
+	CreatedAt            string
+}
+
 type Resolution struct {
 	Tenant      Tenant
-	Application applications.Application
+	Application Application
 }
 
 // Resolver resolves application keys to their tenant and application.

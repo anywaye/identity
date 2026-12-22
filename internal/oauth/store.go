@@ -19,6 +19,8 @@ var (
 	ErrNotFound = errors.New("connected account not found")
 
 	ErrAlreadyLinked = errors.New("that provider identity is already linked to another user")
+
+	ErrTenantRequired = errors.New("tenant_id is required")
 )
 
 // Account is a row in connected_accounts: one provider identity, and the
@@ -28,6 +30,7 @@ var (
 // tokens. Nothing in this package decrypts one; that happens in the use case that
 // is about to make a provider call, and never on a path that renders a response.
 type Account struct {
+	TenantID               id.UUID
 	ID                     id.UUID
 	UserID                 id.UUID
 	Provider               string
@@ -41,6 +44,7 @@ type Account struct {
 
 // NewAccount is the input to Store.Create.
 type NewAccount struct {
+	TenantID               id.UUID
 	UserID                 id.UUID
 	Provider               string
 	ProviderUID            string
@@ -68,7 +72,7 @@ type Store struct {
 // NewStore returns a Store backed by pool.
 func NewStore(pool db.Pool) *Store { return &Store{pool: pool} }
 
-const accountColumns = `id, user_id, provider, provider_uid, access_token_ciphertext, refresh_token_ciphertext, expires_at, created_at, updated_at`
+const accountColumns = `tenant_id, id, user_id, provider, provider_uid, access_token_ciphertext, refresh_token_ciphertext, expires_at, created_at, updated_at`
 
 // Create inserts a connected account.
 //
@@ -76,19 +80,22 @@ const accountColumns = `id, user_id, provider, provider_uid, access_token_cipher
 // three things that are one transaction or none: the user, the connected account
 // and the event announcing the user.
 func (s *Store) Create(ctx context.Context, q db.Querier, n NewAccount) (Account, error) {
+	if n.TenantID.IsZero() {
+		return Account{}, ErrTenantRequired
+	}
 	const query = `
-		INSERT INTO connected_accounts (user_id, provider, provider_uid, access_token_ciphertext, refresh_token_ciphertext, expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO connected_accounts (tenant_id, user_id, provider, provider_uid, access_token_ciphertext, refresh_token_ciphertext, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		RETURNING ` + accountColumns
 
 	var out Account
 	var refreshToken *string
 
 	err := q.QueryRow(ctx, query,
-		n.UserID, n.Provider, n.ProviderUID, n.AccessTokenCiphertext,
+		n.TenantID, n.UserID, n.Provider, n.ProviderUID, n.AccessTokenCiphertext,
 		nullIfEmpty(n.RefreshTokenCiphertext), n.ExpiresAt,
 	).Scan(
-		&out.ID, &out.UserID, &out.Provider, &out.ProviderUID,
+		&out.TenantID, &out.ID, &out.UserID, &out.Provider, &out.ProviderUID,
 		&out.AccessTokenCiphertext, &refreshToken,
 		&out.ExpiresAt, &out.CreatedAt, &out.UpdatedAt,
 	)
@@ -172,14 +179,17 @@ func (s *Store) GitHubIDForUser(ctx context.Context, q db.Querier, userID id.UUI
 // email: an address can be changed at the provider and two provider accounts can
 // share one, so an email-keyed lookup is both a takeover and a duplicate waiting
 // to happen.
-func (s *Store) ByProviderUID(ctx context.Context, q db.Querier, provider, providerUID string) (Account, error) {
-	const query = `SELECT ` + accountColumns + ` FROM connected_accounts WHERE provider = $1 AND provider_uid = $2`
+func (s *Store) ByProviderUID(ctx context.Context, q db.Querier, tenantID id.UUID, provider, providerUID string) (Account, error) {
+	if tenantID.IsZero() {
+		return Account{}, ErrNotFound
+	}
+	const query = `SELECT ` + accountColumns + ` FROM connected_accounts WHERE tenant_id = $1 AND provider = $2 AND provider_uid = $3`
 
 	var out Account
 	var refreshToken *string
 
-	err := q.QueryRow(ctx, query, provider, providerUID).Scan(
-		&out.ID, &out.UserID, &out.Provider, &out.ProviderUID,
+	err := q.QueryRow(ctx, query, tenantID, provider, providerUID).Scan(
+		&out.TenantID, &out.ID, &out.UserID, &out.Provider, &out.ProviderUID,
 		&out.AccessTokenCiphertext, &refreshToken,
 		&out.ExpiresAt, &out.CreatedAt, &out.UpdatedAt,
 	)
@@ -215,14 +225,14 @@ type ConnectedAccount struct {
 // request: no caller, authenticated or not, names whose links they may read.
 // The order is created_at DESC, id DESC so two links made in the same instant
 // still have a stable order.
-func (s *Store) ListForUser(ctx context.Context, userID id.UUID) ([]ConnectedAccount, error) {
+func (s *Store) ListForUser(ctx context.Context, tenantID, userID id.UUID) ([]ConnectedAccount, error) {
 	const query = `
 		SELECT id, user_id, provider, created_at
 		FROM connected_accounts
-		WHERE user_id = $1
+		WHERE user_id = $1 AND tenant_id = $2
 		ORDER BY created_at DESC, id DESC`
 
-	rows, err := s.pool.Query(ctx, query, userID)
+	rows, err := s.pool.Query(ctx, query, userID, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("listing a user's connected accounts: %w", err)
 	}
@@ -248,10 +258,10 @@ func (s *Store) ListForUser(ctx context.Context, userID id.UUID) ([]ConnectedAcc
 // two questions separated by an interval, and a row belonging to somebody else
 // is the same ErrNotFound as a row that never existed — no handler can turn the
 // answer into an ownership oracle.
-func (s *Store) DeleteForUser(ctx context.Context, accountID, userID id.UUID) error {
-	const query = `DELETE FROM connected_accounts WHERE id = $1 AND user_id = $2`
+func (s *Store) DeleteForUser(ctx context.Context, tenantID, accountID, userID id.UUID) error {
+	const query = `DELETE FROM connected_accounts WHERE id = $1 AND user_id = $2 AND tenant_id = $3`
 
-	tag, err := s.pool.Exec(ctx, query, accountID, userID)
+	tag, err := s.pool.Exec(ctx, query, accountID, userID, tenantID)
 	if err != nil {
 		return fmt.Errorf("unlinking a connected account: %w", err)
 	}
@@ -267,16 +277,17 @@ func (s *Store) DeleteForUser(ctx context.Context, accountID, userID id.UUID) er
 // on some flows and not others, and treating "absent from this response" as
 // "clear the stored one" would quietly leave the account holding a credential
 // that expires in an hour with no way to renew it.
-func (s *Store) RefreshTokens(ctx context.Context, q db.Querier, accountID id.UUID, t StoredTokens) error {
+func (s *Store) RefreshTokens(ctx context.Context, q db.Querier, tenantID, accountID id.UUID, t StoredTokens) error {
 	const query = `
 		UPDATE connected_accounts
-		SET access_token_ciphertext = $2,
-		    refresh_token_ciphertext = COALESCE($3, refresh_token_ciphertext),
-		    expires_at = $4,
+		SET access_token_ciphertext = $3,
+		    refresh_token_ciphertext = COALESCE($4, refresh_token_ciphertext),
+		    expires_at = $5,
 		    updated_at = now()
-		WHERE id = $1`
+		WHERE id = $1 AND tenant_id = $2`
 
-	tag, err := q.Exec(ctx, query, accountID, t.AccessTokenCiphertext, nullIfEmpty(t.RefreshTokenCiphertext), t.ExpiresAt)
+	tag, err := q.Exec(ctx, query, accountID, tenantID, t.AccessTokenCiphertext,
+		nullIfEmpty(t.RefreshTokenCiphertext), t.ExpiresAt)
 	if err != nil {
 		return fmt.Errorf("refreshing a connected account's tokens: %w", err)
 	}

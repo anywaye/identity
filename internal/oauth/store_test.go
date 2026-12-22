@@ -9,14 +9,14 @@ import (
 
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
 func newAccountUser(t *testing.T, pool dbtest.DBPool) id.UUID {
 	t.Helper()
 
-	u, err := users.NewStore(pool).Create(context.Background(), pool, users.CreateParams{
-		Email:          dbtest.UniqueEmail(t),
+	u, err := users.NewStore(pool).Create(context.Background(), pool, users.CreateParams{TenantID: tenants.DefaultTenantID(), Email:          dbtest.UniqueEmail(t),
 		PasswordDigest: "$argon2id$fake",
 	})
 	if err != nil {
@@ -33,7 +33,7 @@ func TestStoreCreateAndReadBack(t *testing.T) {
 	userID := newAccountUser(t, pool)
 	expiresAt := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 
-	created, err := store.Create(ctx, pool, NewAccount{
+	created, err := store.Create(ctx, pool, NewAccount{TenantID: DefaultTenant(),
 		UserID:                 userID,
 		Provider:               ProviderGoogle,
 		ProviderUID:            "107346492749283471920",
@@ -64,7 +64,7 @@ func TestStoreCreateAndReadBack(t *testing.T) {
 		t.Errorf("timestamps not set: created_at=%v updated_at=%v", created.CreatedAt, created.UpdatedAt)
 	}
 
-	found, err := store.ByProviderUID(ctx, pool, ProviderGoogle, "107346492749283471920")
+	found, err := store.ByProviderUID(ctx, pool, DefaultTenant(), ProviderGoogle, "107346492749283471920")
 	if err != nil {
 		t.Fatalf("ByProviderUID: %v", err)
 	}
@@ -80,7 +80,7 @@ func TestStoreCreateStoresNullForAMissingRefreshToken(t *testing.T) {
 
 	userID := newAccountUser(t, pool)
 
-	created, err := store.Create(ctx, pool, NewAccount{
+	created, err := store.Create(ctx, pool, NewAccount{TenantID: DefaultTenant(),
 		UserID:                userID,
 		Provider:              ProviderGitHub,
 		ProviderUID:           "583231",
@@ -93,7 +93,7 @@ func TestStoreCreateStoresNullForAMissingRefreshToken(t *testing.T) {
 		t.Errorf("RefreshTokenCiphertext = %q, want empty for SQL NULL", created.RefreshTokenCiphertext)
 	}
 
-	round, err := store.ByProviderUID(ctx, pool, ProviderGitHub, "583231")
+	round, err := store.ByProviderUID(ctx, pool, DefaultTenant(), ProviderGitHub, "583231")
 	if err != nil {
 		t.Fatalf("ByProviderUID: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestStoreCreateRejectsTheSameProviderIdentityTwice(t *testing.T) {
 	first := newAccountUser(t, pool)
 	second := newAccountUser(t, pool)
 
-	params := NewAccount{
+	params := NewAccount{TenantID: DefaultTenant(),
 		UserID:                first,
 		Provider:              ProviderGoogle,
 		ProviderUID:           "the-same-person",
@@ -129,7 +129,7 @@ func TestStoreCreateRejectsTheSameProviderIdentityTwice(t *testing.T) {
 		t.Fatalf("second Create = %v, want errors.Is(_, ErrAlreadyLinked)", err)
 	}
 
-	owner, err := store.ByProviderUID(ctx, pool, ProviderGoogle, "the-same-person")
+	owner, err := store.ByProviderUID(ctx, pool, DefaultTenant(), ProviderGoogle, "the-same-person")
 	if err != nil {
 		t.Fatalf("ByProviderUID: %v", err)
 	}
@@ -146,7 +146,7 @@ func TestStoreTheSameUIDOnTwoProvidersIsTwoAccounts(t *testing.T) {
 	userID := newAccountUser(t, pool)
 
 	for _, provider := range []string{ProviderGoogle, ProviderGitHub} {
-		if _, err := store.Create(ctx, pool, NewAccount{
+		if _, err := store.Create(ctx, pool, NewAccount{TenantID: DefaultTenant(),
 			UserID:                userID,
 			Provider:              provider,
 			ProviderUID:           "583231",
@@ -162,7 +162,7 @@ func TestStoreCreateRefusesAProviderOutsideTheEnum(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	_, err := store.Create(ctx, pool, NewAccount{
+	_, err := store.Create(ctx, pool, NewAccount{TenantID: DefaultTenant(),
 		UserID:                newAccountUser(t, pool),
 		Provider:              "netflix",
 		ProviderUID:           "001234",
@@ -181,7 +181,7 @@ func TestStoreLookupsMissCleanly(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	if _, err := store.ByProviderUID(ctx, pool, ProviderGoogle, "nobody"); !errors.Is(err, ErrNotFound) {
+	if _, err := store.ByProviderUID(ctx, pool, DefaultTenant(), ProviderGoogle, "nobody"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("ByProviderUID on a missing row = %v, want errors.Is(_, ErrNotFound)", err)
 	}
 }
@@ -192,7 +192,7 @@ func TestStoreRefreshTokens(t *testing.T) {
 	ctx := context.Background()
 
 	userID := newAccountUser(t, pool)
-	created, err := store.Create(ctx, pool, NewAccount{
+	created, err := store.Create(ctx, pool, NewAccount{TenantID: DefaultTenant(),
 		UserID:                userID,
 		Provider:              ProviderGoogle,
 		ProviderUID:           "107346492749283471920",
@@ -203,7 +203,7 @@ func TestStoreRefreshTokens(t *testing.T) {
 	}
 
 	expiresAt := time.Date(2026, 10, 1, 10, 0, 0, 0, time.UTC)
-	if err := store.RefreshTokens(ctx, pool, created.ID, StoredTokens{
+	if err := store.RefreshTokens(ctx, pool, DefaultTenant(), created.ID, StoredTokens{
 		AccessTokenCiphertext:  "v1.second-access",
 		RefreshTokenCiphertext: "v1.first-refresh",
 		ExpiresAt:              &expiresAt,
@@ -211,7 +211,7 @@ func TestStoreRefreshTokens(t *testing.T) {
 		t.Fatalf("RefreshTokens: %v", err)
 	}
 
-	got, err := store.ByProviderUID(ctx, pool, ProviderGoogle, "107346492749283471920")
+	got, err := store.ByProviderUID(ctx, pool, DefaultTenant(), ProviderGoogle, "107346492749283471920")
 	if err != nil {
 		t.Fatalf("ByProviderUID: %v", err)
 	}
@@ -234,7 +234,7 @@ func TestStoreRefreshTokensKeepsAnExistingRefreshTokenWhenNoneIsIssued(t *testin
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	created, err := store.Create(ctx, pool, NewAccount{
+	created, err := store.Create(ctx, pool, NewAccount{TenantID: DefaultTenant(),
 		UserID:                 newAccountUser(t, pool),
 		Provider:               ProviderGoogle,
 		ProviderUID:            "107346492749283471920",
@@ -245,11 +245,11 @@ func TestStoreRefreshTokensKeepsAnExistingRefreshTokenWhenNoneIsIssued(t *testin
 		t.Fatalf("Create: %v", err)
 	}
 
-	if err := store.RefreshTokens(ctx, pool, created.ID, StoredTokens{AccessTokenCiphertext: "v1.second-access"}); err != nil {
+	if err := store.RefreshTokens(ctx, pool, DefaultTenant(), created.ID, StoredTokens{AccessTokenCiphertext: "v1.second-access"}); err != nil {
 		t.Fatalf("RefreshTokens: %v", err)
 	}
 
-	got, err := store.ByProviderUID(ctx, pool, ProviderGoogle, "107346492749283471920")
+	got, err := store.ByProviderUID(ctx, pool, DefaultTenant(), ProviderGoogle, "107346492749283471920")
 	if err != nil {
 		t.Fatalf("ByProviderUID: %v", err)
 	}
@@ -262,7 +262,7 @@ func TestStoreRefreshTokensMissesCleanly(t *testing.T) {
 	pool := dbtest.Schema(t)
 	store := NewStore(pool)
 
-	err := store.RefreshTokens(context.Background(), pool, id.MustNew(), StoredTokens{
+	err := store.RefreshTokens(context.Background(), pool, DefaultTenant(), id.MustNew(), StoredTokens{
 		AccessTokenCiphertext: "v1.abcdef",
 	})
 	if !errors.Is(err, ErrNotFound) {
@@ -276,7 +276,7 @@ func TestStoreDeleteUserCascades(t *testing.T) {
 	ctx := context.Background()
 
 	userID := newAccountUser(t, pool)
-	if _, err := store.Create(ctx, pool, NewAccount{
+	if _, err := store.Create(ctx, pool, NewAccount{TenantID: DefaultTenant(),
 		UserID:                userID,
 		Provider:              ProviderGoogle,
 		ProviderUID:           "107346492749283471920",
@@ -289,7 +289,7 @@ func TestStoreDeleteUserCascades(t *testing.T) {
 		t.Fatalf("deleting the user: %v", err)
 	}
 
-	if _, err := store.ByProviderUID(ctx, pool, ProviderGoogle, "107346492749283471920"); !errors.Is(err, ErrNotFound) {
+	if _, err := store.ByProviderUID(ctx, pool, DefaultTenant(), ProviderGoogle, "107346492749283471920"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the connected account survived the user: %v", err)
 	}
 }
@@ -336,7 +336,7 @@ func TestStoreCreateEnforcesTheProviderUIDLength(t *testing.T) {
 	userID := newAccountUser(t, pool)
 
 	for _, uid := range []string{"", strings.Repeat("x", 256)} {
-		_, err := store.Create(ctx, pool, NewAccount{
+		_, err := store.Create(ctx, pool, NewAccount{TenantID: DefaultTenant(),
 			UserID:                userID,
 			Provider:              ProviderGoogle,
 			ProviderUID:           uid,
@@ -357,27 +357,27 @@ func TestStoreListForUserReturnsOnlyThatUsersLinks(t *testing.T) {
 	second := newAccountUser(t, pool)
 	third := newAccountUser(t, pool)
 
-	mine, err := store.Create(ctx, pool, NewAccount{
+	mine, err := store.Create(ctx, pool, NewAccount{TenantID: DefaultTenant(),
 		UserID: first, Provider: ProviderGoogle, ProviderUID: "mine-google",
 		AccessTokenCiphertext: "v1.abcdef",
 	})
 	if err != nil {
 		t.Fatalf("Create the first link: %v", err)
 	}
-	if _, err := store.Create(ctx, pool, NewAccount{
+	if _, err := store.Create(ctx, pool, NewAccount{TenantID: DefaultTenant(),
 		UserID: first, Provider: ProviderGitHub, ProviderUID: "mine-github",
 		AccessTokenCiphertext: "v1.abcdef",
 	}); err != nil {
 		t.Fatalf("Create the second link: %v", err)
 	}
-	if _, err := store.Create(ctx, pool, NewAccount{
+	if _, err := store.Create(ctx, pool, NewAccount{TenantID: DefaultTenant(),
 		UserID: second, Provider: ProviderGoogle, ProviderUID: "theirs-google",
 		AccessTokenCiphertext: "v1.abcdef",
 	}); err != nil {
 		t.Fatalf("Create somebody else's link: %v", err)
 	}
 
-	got, err := store.ListForUser(ctx, first)
+	got, err := store.ListForUser(ctx, DefaultTenant(), first)
 	if err != nil {
 		t.Fatalf("ListForUser: %v", err)
 	}
@@ -396,7 +396,7 @@ func TestStoreListForUserReturnsOnlyThatUsersLinks(t *testing.T) {
 		}
 	}
 
-	empty, err := store.ListForUser(ctx, third)
+	empty, err := store.ListForUser(ctx, DefaultTenant(), third)
 	if err != nil {
 		t.Fatalf("ListForUser for a user with no links: %v", err)
 	}
@@ -417,14 +417,14 @@ func TestStoreDeleteForUserIsScopedByIdAndOwnerInOneStatement(t *testing.T) {
 	owner := newAccountUser(t, pool)
 	stranger := newAccountUser(t, pool)
 
-	mine, err := store.Create(ctx, pool, NewAccount{
+	mine, err := store.Create(ctx, pool, NewAccount{TenantID: DefaultTenant(),
 		UserID: owner, Provider: ProviderGoogle, ProviderUID: "mine-google",
 		AccessTokenCiphertext: "v1.abcdef",
 	})
 	if err != nil {
 		t.Fatalf("Create the owner's link: %v", err)
 	}
-	theirs, err := store.Create(ctx, pool, NewAccount{
+	theirs, err := store.Create(ctx, pool, NewAccount{TenantID: DefaultTenant(),
 		UserID: stranger, Provider: ProviderGitHub, ProviderUID: "theirs-github",
 		AccessTokenCiphertext: "v1.abcdef",
 	})
@@ -442,7 +442,7 @@ func TestStoreDeleteForUserIsScopedByIdAndOwnerInOneStatement(t *testing.T) {
 		{"somebody else's row by this owner", theirs.ID, owner, ErrNotFound},
 		{"an id nobody owns", id.MustNew(), owner, ErrNotFound},
 	} {
-		if err := store.DeleteForUser(ctx, tc.id, tc.userID); !errors.Is(err, tc.wantErr) {
+		if err := store.DeleteForUser(ctx, DefaultTenant(), tc.id, tc.userID); !errors.Is(err, tc.wantErr) {
 			t.Errorf("DeleteForUser (%s) = %v, want errors.Is(_, %v)", tc.name, err, tc.wantErr)
 		}
 	}
@@ -456,19 +456,21 @@ func TestStoreDeleteForUserIsScopedByIdAndOwnerInOneStatement(t *testing.T) {
 		{"the owner's row survived the wrong-owner attempts", ProviderGoogle, "mine-google", nil},
 		{"the stranger's row survived the wrong-owner attempt", ProviderGitHub, "theirs-github", nil},
 	} {
-		_, err := store.ByProviderUID(ctx, pool, probe.provider, probe.uid)
+		_, err := store.ByProviderUID(ctx, pool, DefaultTenant(), probe.provider, probe.uid)
 		if probe.wantErr == nil && err != nil {
 			t.Errorf("%s: ByProviderUID = %v, want the row still present", probe.label, err)
 		}
 	}
 
-	if err := store.DeleteForUser(ctx, mine.ID, owner); err != nil {
+	if err := store.DeleteForUser(ctx, DefaultTenant(), mine.ID, owner); err != nil {
 		t.Fatalf("DeleteForUser with both keys correct: %v", err)
 	}
-	if _, err := store.ByProviderUID(ctx, pool, ProviderGoogle, "mine-google"); !errors.Is(err, ErrNotFound) {
+	if _, err := store.ByProviderUID(ctx, pool, DefaultTenant(), ProviderGoogle, "mine-google"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the owner's row survived a correctly scoped delete: %v", err)
 	}
-	if _, err := store.ByProviderUID(ctx, pool, ProviderGitHub, "theirs-github"); err != nil {
+	if _, err := store.ByProviderUID(ctx, pool, DefaultTenant(), ProviderGitHub, "theirs-github"); err != nil {
 		t.Errorf("deleting the owner's row also deleted the stranger's: %v", err)
 	}
 }
+
+func DefaultTenant() id.UUID { return tenants.DefaultTenantID() }

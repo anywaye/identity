@@ -81,7 +81,7 @@ func TestACorrectPasswordIsFollowedByAChallengeAndNotASession(t *testing.T) {
 		t.Error("a fresh challenge does not report itself as live")
 	}
 
-	if _, err := sessions.NewStore(h.pool).ByToken(t.Context(), h.pool, challenge.Token, h.now()); !errors.Is(err, sessions.ErrNotFound) {
+	if _, err := sessions.NewStore(h.pool).ByToken(t.Context(), h.pool, DefaultTenant(), challenge.Token, h.now()); !errors.Is(err, sessions.ErrNotFound) {
 		t.Errorf("a challenge token resolved as a session token: %v", err)
 	}
 }

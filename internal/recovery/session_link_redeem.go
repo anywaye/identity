@@ -10,6 +10,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 // RedeemedSessionTTL is how long a session minted by a link lives.
@@ -83,7 +84,7 @@ type SessionIssuer interface {
 func (s *Service) RedeemSessionLink(ctx context.Context, in RedeemSessionLinkInput) (RedeemedSession, error) {
 	now := s.clk.Now()
 
-	live, err := s.tokens.Live(ctx, s.read.Queryer(), sessions.Digest(in.Token), PurposeSessionLink, now)
+	live, err := s.tokens.Live(ctx, s.read.Queryer(), tenants.TenantIDFromContext(ctx), sessions.Digest(in.Token), PurposeSessionLink, now)
 	if err != nil {
 		return RedeemedSession{}, err
 	}
@@ -104,7 +105,7 @@ func (s *Service) RedeemSessionLink(ctx context.Context, in RedeemSessionLinkInp
 			return err
 		}
 
-		spent, err := s.tokens.Consume(ctx, q, live.ID, now)
+		spent, err := s.tokens.Consume(ctx, q, tenants.TenantIDFromContext(ctx), live.ID, now)
 		if err != nil {
 			return err
 		}
@@ -113,6 +114,7 @@ func (s *Service) RedeemSessionLink(ctx context.Context, in RedeemSessionLinkInp
 		}
 
 		if _, err := s.sessions.Create(ctx, q, sessions.NewSession{
+			TenantID:    tenants.TenantIDFromContext(ctx),
 			UserID:      live.UserID,
 			TokenDigest: digest,
 			ExpiresAt:   expiresAt,

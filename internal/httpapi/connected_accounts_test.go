@@ -35,14 +35,14 @@ type fakeConnectedAccounts struct {
 	deleted   []deleteForUserCall
 }
 
-func (f *fakeConnectedAccounts) ListForUser(_ context.Context, userID id.UUID) ([]oauth.ConnectedAccount, error) {
+func (f *fakeConnectedAccounts) ListForUser(_ context.Context, _ id.UUID, userID id.UUID) ([]oauth.ConnectedAccount, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.listedFor = append(f.listedFor, userID)
 	return f.list, f.listErr
 }
 
-func (f *fakeConnectedAccounts) DeleteForUser(_ context.Context, accountID, userID id.UUID) error {
+func (f *fakeConnectedAccounts) DeleteForUser(_ context.Context, _ id.UUID, accountID, userID id.UUID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.deleted = append(f.deleted, deleteForUserCall{accountID: accountID, userID: userID})

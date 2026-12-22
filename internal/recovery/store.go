@@ -14,6 +14,9 @@ import (
 
 var errNoRows = pgx.ErrNoRows
 
+// ErrTenantRequired means an insert named no tenant; there is no column DEFAULT.
+var ErrTenantRequired = errors.New("tenant_id is required")
+
 // Token is a row in the recovery_tokens table.
 //
 // TOKEN_DIGEST IS HERE BECAUSE THE ROW HOLDS IT, and it is the only part of a
@@ -29,6 +32,7 @@ var errNoRows = pgx.ErrNoRows
 // as on every other credential column here — the presented value is never stored,
 // so a database dump is not a set of passwords waiting to be redeemed.
 type Token struct {
+	TenantID         id.UUID
 	ID               id.UUID
 	UserID           id.UUID
 	Purpose          Purpose
@@ -59,6 +63,7 @@ type Token struct {
 // does: the store has no way to mint one, so the raw credential cannot be written
 // by accident from here. There is no field for it.
 type NewToken struct {
+	TenantID    id.UUID
 	UserID      id.UUID
 	Purpose     Purpose
 	Digest      string
@@ -87,22 +92,25 @@ type Store struct {
 // NewStore returns a Store backed by pool.
 func NewStore(pool db.Pool) *Store { return &Store{pool: pool} }
 
-const tokenColumns = `id, user_id, purpose, target_email, created_at, expires_at, ` +
+const tokenColumns = `tenant_id, id, user_id, purpose, target_email, created_at, expires_at, ` +
 	`token_consumed_at, target_consumed_at, (target_token_digest IS NOT NULL), ` +
 	`social_email, provider, provider_uid, access_token_ciphertext, ` +
 	`refresh_token_ciphertext, provider_expires_at`
 
 // Create inserts a token and returns the stored row.
 func (s *Store) Create(ctx context.Context, q db.Querier, n NewToken) (Token, error) {
+	if n.TenantID.IsZero() {
+		return Token{}, ErrTenantRequired
+	}
 	const query = `
-		INSERT INTO recovery_tokens (user_id, purpose, token_digest, target_email, created_at, expires_at,
+		INSERT INTO recovery_tokens (tenant_id, user_id, purpose, token_digest, target_email, created_at, expires_at,
 		                             social_email, provider, provider_uid, access_token_ciphertext,
 		                             refresh_token_ciphertext, provider_expires_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		RETURNING ` + tokenColumns
 
 	out, err := scanToken(q.QueryRow(ctx, query,
-		n.UserID, n.Purpose, n.Digest, nullString(n.TargetEmail), n.CreatedAt, n.ExpiresAt,
+		n.TenantID, n.UserID, n.Purpose, n.Digest, nullString(n.TargetEmail), n.CreatedAt, n.ExpiresAt,
 		nullString(n.SocialEmail), nullString(n.Provider), nullString(n.ProviderUID),
 		nullString(n.AccessTokenCiphertext), nullString(n.RefreshTokenCiphertext), n.ProviderExpiresAt))
 	if err != nil {
@@ -130,17 +138,17 @@ func (s *Store) Create(ctx context.Context, q db.Querier, n NewToken) (Token, er
 // sessions.Store.ByToken takes one: the service reads time through an injected
 // Clock, and a token that expires mid-request has to be judged against the same
 // instant the response is timestamped with.
-func (s *Store) Live(ctx context.Context, q db.Querier, digest string, purpose Purpose, now time.Time) (Token, error) {
-	if digest == "" {
+func (s *Store) Live(ctx context.Context, q db.Querier, tenantID id.UUID, digest string, purpose Purpose, now time.Time) (Token, error) {
+	if digest == "" || tenantID.IsZero() {
 		return Token{}, ErrTokenNotFound
 	}
 
 	const query = `
 		SELECT ` + tokenColumns + `
 		FROM recovery_tokens
-		WHERE token_digest = $1 AND purpose = $2 AND expires_at > $3 AND token_consumed_at IS NULL`
+		WHERE tenant_id = $1 AND token_digest = $2 AND purpose = $3 AND expires_at > $4 AND token_consumed_at IS NULL`
 
-	out, err := scanToken(q.QueryRow(ctx, query, digest, purpose, now))
+	out, err := scanToken(q.QueryRow(ctx, query, tenantID, digest, purpose, now))
 	if errors.Is(err, errNoRows) {
 		return Token{}, ErrTokenNotFound
 	}
@@ -166,19 +174,19 @@ func (s *Store) Live(ctx context.Context, q db.Querier, digest string, purpose P
 // `target_consumed_at IS NULL` filter is what makes the redemption single-use; the
 // rest are ErrTokenNotFound along with it.
 func (s *Store) LiveTarget(
-	ctx context.Context, q db.Querier, digest string, purpose Purpose, now time.Time,
+	ctx context.Context, q db.Querier, tenantID id.UUID, digest string, purpose Purpose, now time.Time,
 ) (Token, error) {
-	if digest == "" {
+	if digest == "" || tenantID.IsZero() {
 		return Token{}, ErrTokenNotFound
 	}
 
 	const query = `
 		SELECT ` + tokenColumns + `
 		FROM recovery_tokens
-		WHERE target_token_digest = $1 AND purpose = $2 AND expires_at > $3
+		WHERE tenant_id = $1 AND target_token_digest = $2 AND purpose = $3 AND expires_at > $4
 		  AND target_token_digest IS NOT NULL AND target_consumed_at IS NULL`
 
-	out, err := scanToken(q.QueryRow(ctx, query, digest, purpose, now))
+	out, err := scanToken(q.QueryRow(ctx, query, tenantID, digest, purpose, now))
 	if errors.Is(err, errNoRows) {
 		return Token{}, ErrTokenNotFound
 	}
@@ -195,15 +203,18 @@ func (s *Store) LiveTarget(
 // which is why it filters on `expires_at > now` like Live does: a token outside
 // its window must not suppress a fresh request, or the endpoint would refuse
 // forever after a user did nothing wrong.
-func (s *Store) NewestLive(ctx context.Context, q db.Querier, userID id.UUID, purpose Purpose, now time.Time) (Token, error) {
+func (s *Store) NewestLive(ctx context.Context, q db.Querier, tenantID, userID id.UUID, purpose Purpose, now time.Time) (Token, error) {
+	if tenantID.IsZero() {
+		return Token{}, ErrTokenNotFound
+	}
 	const query = `
 		SELECT ` + tokenColumns + `
 		FROM recovery_tokens
-		WHERE user_id = $1 AND purpose = $2 AND expires_at > $3 AND token_consumed_at IS NULL
+		WHERE tenant_id = $1 AND user_id = $2 AND purpose = $3 AND expires_at > $4 AND token_consumed_at IS NULL
 		ORDER BY created_at DESC
 		LIMIT 1`
 
-	out, err := scanToken(q.QueryRow(ctx, query, userID, purpose, now))
+	out, err := scanToken(q.QueryRow(ctx, query, tenantID, userID, purpose, now))
 	if errors.Is(err, errNoRows) {
 		return Token{}, ErrTokenNotFound
 	}
@@ -222,17 +233,17 @@ func (s *Store) NewestLive(ctx context.Context, q db.Querier, userID id.UUID, pu
 //
 // False is not an error here and the caller must not treat it as one being
 // impossible — it is the answer to a double-clicked link.
-func (s *Store) Consume(ctx context.Context, q db.Querier, tokenID id.UUID, at time.Time) (bool, error) {
-	if tokenID.IsZero() {
+func (s *Store) Consume(ctx context.Context, q db.Querier, tenantID, tokenID id.UUID, at time.Time) (bool, error) {
+	if tokenID.IsZero() || tenantID.IsZero() {
 		return false, ErrTokenNotFound
 	}
 
 	const query = `
 		UPDATE recovery_tokens
-		SET token_consumed_at = $2
-		WHERE id = $1 AND token_consumed_at IS NULL AND expires_at > $2`
+		SET token_consumed_at = $3
+		WHERE id = $1 AND tenant_id = $2 AND token_consumed_at IS NULL AND expires_at > $3`
 
-	tag, err := q.Exec(ctx, query, tokenID, at)
+	tag, err := q.Exec(ctx, query, tokenID, tenantID, at)
 	if err != nil {
 		return false, fmt.Errorf("recovery: spending a token: %w", err)
 	}
@@ -252,19 +263,19 @@ func (s *Store) Consume(ctx context.Context, q db.Querier, tokenID id.UUID, at t
 // Zero rows is therefore ErrTokenNotFound rather than false: a token that reached
 // this point without its first half confirmed is not redeemable, and the caller
 // answers exactly as it would for one that never existed.
-func (s *Store) ConsumeTarget(ctx context.Context, q db.Querier, tokenID id.UUID, at time.Time) (Token, error) {
-	if tokenID.IsZero() {
+func (s *Store) ConsumeTarget(ctx context.Context, q db.Querier, tenantID, tokenID id.UUID, at time.Time) (Token, error) {
+	if tokenID.IsZero() || tenantID.IsZero() {
 		return Token{}, ErrTokenNotFound
 	}
 
 	const query = `
 		UPDATE recovery_tokens
-		SET target_consumed_at = $2
-		WHERE id = $1 AND target_consumed_at IS NULL AND token_consumed_at IS NOT NULL
-		  AND expires_at > $2
+		SET target_consumed_at = $3
+		WHERE id = $1 AND tenant_id = $2 AND target_consumed_at IS NULL AND token_consumed_at IS NOT NULL
+		  AND expires_at > $3
 		RETURNING ` + tokenColumns
 
-	out, err := scanToken(q.QueryRow(ctx, query, tokenID, at))
+	out, err := scanToken(q.QueryRow(ctx, query, tokenID, tenantID, at))
 	if errors.Is(err, errNoRows) {
 		return Token{}, ErrTokenNotFound
 	}
@@ -294,18 +305,18 @@ func (s *Store) ConsumeTarget(ctx context.Context, q db.Querier, tokenID id.UUID
 // The digest is the TARGET token's, and it is the only place in this package
 // where it is written other than Create. It is never read back out into a struct,
 // which is why `Token` has no field for it.
-func (s *Store) MintTarget(ctx context.Context, q db.Querier, tokenID id.UUID, digest string, at time.Time) (Token, error) {
-	if tokenID.IsZero() {
+func (s *Store) MintTarget(ctx context.Context, q db.Querier, tenantID, tokenID id.UUID, digest string, at time.Time) (Token, error) {
+	if tokenID.IsZero() || tenantID.IsZero() {
 		return Token{}, ErrTokenNotFound
 	}
 
 	const query = `
 		UPDATE recovery_tokens
-		SET token_consumed_at = $2, target_token_digest = $3
-		WHERE id = $1 AND token_consumed_at IS NULL AND target_token_digest IS NULL AND expires_at > $2
+		SET token_consumed_at = $3, target_token_digest = $4
+		WHERE id = $1 AND tenant_id = $2 AND token_consumed_at IS NULL AND target_token_digest IS NULL AND expires_at > $3
 		RETURNING ` + tokenColumns
 
-	out, err := scanToken(q.QueryRow(ctx, query, tokenID, at, digest))
+	out, err := scanToken(q.QueryRow(ctx, query, tokenID, tenantID, at, digest))
 	if errors.Is(err, errNoRows) {
 		return Token{}, ErrTokenNotFound
 	}
@@ -332,7 +343,7 @@ func scanToken(row pgx.Row) (Token, error) {
 		accessCiphertext  *string
 		refreshCiphertext *string
 	)
-	err := row.Scan(&t.ID, &t.UserID, &t.Purpose, &targetEmail, &t.CreatedAt, &t.ExpiresAt,
+	err := row.Scan(&t.TenantID, &t.ID, &t.UserID, &t.Purpose, &targetEmail, &t.CreatedAt, &t.ExpiresAt,
 		&t.TokenConsumedAt, &t.TargetConsumedAt, &t.TargetMinted,
 		&socialEmail, &provider, &providerUID, &accessCiphertext, &refreshCiphertext, &t.ProviderExpiresAt)
 	if err != nil {

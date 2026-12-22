@@ -7,11 +7,12 @@ import (
 
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 // SessionSweeper is `sessions.Store`'s one method this needs.
 type SessionSweeper interface {
-	RevokeAllForUser(ctx context.Context, q db.Querier, userID id.UUID) error
+	RevokeAllForUser(ctx context.Context, q db.Querier, tenantID, userID id.UUID) error
 }
 
 // AccessTokenSweeper is `oidc.Store`'s one method this needs.
@@ -57,7 +58,7 @@ func NewSweeper(sessions SessionSweeper, access AccessTokenSweeper) (*Sweeper, e
 // stamping — a revoked session is deliberately indistinguishable from one that
 // never existed.
 func (s *Sweeper) RevokeEveryCredential(ctx context.Context, q db.Querier, userID id.UUID, at time.Time) error {
-	if err := s.sessions.RevokeAllForUser(ctx, q, userID); err != nil {
+	if err := s.sessions.RevokeAllForUser(ctx, q, tenants.TenantIDFromContext(ctx), userID); err != nil {
 		return fmt.Errorf("deleting the user's sessions: %w", err)
 	}
 	if err := s.access.RevokeAccessTokensForUser(ctx, q, userID, at); err != nil {

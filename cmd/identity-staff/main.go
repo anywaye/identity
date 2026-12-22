@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/anywaye/identity/internal/platform/db"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -112,7 +113,7 @@ func usage() string {
 }
 
 func apply(ctx context.Context, store *users.Store, q db.Querier, act action, email string) (users.User, error) {
-	user, err := store.ByEmail(ctx, q, email)
+	user, err := store.ByEmail(ctx, q, tenants.DefaultTenantID(), email)
 	if err != nil {
 		return users.User{}, err
 	}

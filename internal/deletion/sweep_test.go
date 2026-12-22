@@ -13,7 +13,7 @@ import (
 
 type sweepLog struct{ calls []string }
 
-func (l *sweepLog) RevokeAllForUser(_ context.Context, _ db.Querier, _ id.UUID) error {
+func (l *sweepLog) RevokeAllForUser(_ context.Context, _ db.Querier, _, _ id.UUID) error {
 	l.calls = append(l.calls, "sessions")
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -20,8 +21,7 @@ func TestGrantRevokeAndStatusMoveTheColumn(t *testing.T) {
 	store, q := testStore(t)
 	ctx := context.Background()
 
-	created, err := store.Create(ctx, q, users.CreateParams{
-		Email:          dbtest.UniqueEmail(t),
+	created, err := store.Create(ctx, q, users.CreateParams{TenantID: tenants.DefaultTenantID(), Email:          dbtest.UniqueEmail(t),
 		PasswordDigest: "$argon2id$fake",
 	})
 	if err != nil {
@@ -79,7 +79,7 @@ func TestAGrantedUserIsSearchable(t *testing.T) {
 	ctx := context.Background()
 
 	email := dbtest.UniqueEmail(t)
-	created, err := store.Create(ctx, q, users.CreateParams{Email: email, PasswordDigest: "$argon2id$fake"})
+	created, err := store.Create(ctx, q, users.CreateParams{TenantID: tenants.DefaultTenantID(), Email: email, PasswordDigest: "$argon2id$fake"})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestSearchEscapesLikeMetacharacters(t *testing.T) {
 	store, q := testStore(t)
 	ctx := context.Background()
 
-	if _, err := store.Create(ctx, q, users.CreateParams{Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$fake"}); err != nil {
+	if _, err := store.Create(ctx, q, users.CreateParams{TenantID: tenants.DefaultTenantID(), Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$fake"}); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 
@@ -139,7 +139,7 @@ func TestSearchClampsAnOutOfRangeLimit(t *testing.T) {
 	ctx := context.Background()
 
 	for i := 0; i < 3; i++ {
-		if _, err := store.Create(ctx, q, users.CreateParams{Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$fake"}); err != nil {
+		if _, err := store.Create(ctx, q, users.CreateParams{TenantID: tenants.DefaultTenantID(), Email: dbtest.UniqueEmail(t), PasswordDigest: "$argon2id$fake"}); err != nil {
 			t.Fatalf("Create: %v", err)
 		}
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/sessions"
 )
 
@@ -63,7 +64,7 @@ type EventAppender interface {
 // is not a credential after it" rule can be asserted in a test without a
 // database.
 type SessionRevoker interface {
-	RevokeAllForUser(ctx context.Context, q db.Querier, userID id.UUID) error
+	RevokeAllForUser(ctx context.Context, q db.Querier, tenantID, userID id.UUID) error
 }
 
 // Service is the second-factor use cases.
@@ -330,7 +331,7 @@ func (s *Service) Confirm(ctx context.Context, in ConfirmInput) (ConfirmedEnroll
 			return err
 		}
 
-		if err := s.sessions.RevokeAllForUser(ctx, q, in.UserID); err != nil {
+		if err := s.sessions.RevokeAllForUser(ctx, q, tenants.TenantIDFromContext(ctx), in.UserID); err != nil {
 			return err
 		}
 
@@ -771,7 +772,7 @@ func (s *Service) Disable(ctx context.Context, in DisableInput) error {
 		if err := s.store.DeleteCredential(ctx, q, credential.ID); err != nil {
 			return err
 		}
-		if err := s.sessions.RevokeAllForUser(ctx, q, in.UserID); err != nil {
+		if err := s.sessions.RevokeAllForUser(ctx, q, tenants.TenantIDFromContext(ctx), in.UserID); err != nil {
 			return err
 		}
 		event, err := outbox.NewMFADisabled(now, in.UserID, credential.Method)

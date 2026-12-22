@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/anywaye/identity/internal/applications"
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
 )
@@ -122,7 +121,7 @@ func TestResolveByApplicationKeyRefusesMissingKeyAndMissingRow(t *testing.T) {
 var _ db.Querier = (*fakeQuerier)(nil)
 
 func TestDefaultTenantIDMatchesTheSeededRow(t *testing.T) {
-	if got, want := DefaultTenantID().String(), applications.DefaultTenantID; got != want {
+	if got, want := DefaultTenantID().String(), "00000000-0000-4000-8000-000000000001"; got != want {
 		t.Errorf("DefaultTenantID() = %q, want %q", got, want)
 	}
 	if got, want := DefaultResolution().Tenant.Key, DefaultKey; got != want {

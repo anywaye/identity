@@ -15,6 +15,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -22,8 +23,7 @@ var issuedAt = time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC)
 
 func newTestUser(t *testing.T, pool dbtest.DBPool) users.User {
 	t.Helper()
-	u, err := users.NewStore(pool).Create(context.Background(), pool, users.CreateParams{
-		Email:          dbtest.UniqueEmail(t),
+	u, err := users.NewStore(pool).Create(context.Background(), pool, users.CreateParams{TenantID: tenants.DefaultTenantID(), Email:          dbtest.UniqueEmail(t),
 		PasswordDigest: "$argon2id$fake",
 	})
 	if err != nil {

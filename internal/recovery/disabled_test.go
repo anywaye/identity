@@ -54,7 +54,7 @@ func (h *harness) mintEmailChangeTarget(userID id.UUID, target string) (string, 
 	}
 
 	err = db.TxRunner{Pool: h.pool}.Do(h.t.Context(), func(ctx context.Context, q db.Querier) error {
-		_, err := NewStore(h.pool).MintTarget(ctx, q, rowID, digest, h.now())
+		_, err := NewStore(h.pool).MintTarget(ctx, q, DefaultTenant(), rowID, digest, h.now())
 		return err
 	})
 	if err != nil {

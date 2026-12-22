@@ -11,6 +11,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 
@@ -28,12 +29,12 @@ type UnitOfWork interface {
 // up a database.
 type TokenStore interface {
 	Create(ctx context.Context, q db.Querier, n NewToken) (Token, error)
-	Live(ctx context.Context, q db.Querier, digest string, purpose Purpose, now time.Time) (Token, error)
-	LiveTarget(ctx context.Context, q db.Querier, digest string, purpose Purpose, now time.Time) (Token, error)
-	NewestLive(ctx context.Context, q db.Querier, userID id.UUID, purpose Purpose, now time.Time) (Token, error)
-	Consume(ctx context.Context, q db.Querier, tokenID id.UUID, at time.Time) (bool, error)
-	MintTarget(ctx context.Context, q db.Querier, tokenID id.UUID, digest string, at time.Time) (Token, error)
-	ConsumeTarget(ctx context.Context, q db.Querier, tokenID id.UUID, at time.Time) (Token, error)
+	Live(ctx context.Context, q db.Querier, tenantID id.UUID, digest string, purpose Purpose, now time.Time) (Token, error)
+	LiveTarget(ctx context.Context, q db.Querier, tenantID id.UUID, digest string, purpose Purpose, now time.Time) (Token, error)
+	NewestLive(ctx context.Context, q db.Querier, tenantID, userID id.UUID, purpose Purpose, now time.Time) (Token, error)
+	Consume(ctx context.Context, q db.Querier, tenantID, tokenID id.UUID, at time.Time) (bool, error)
+	MintTarget(ctx context.Context, q db.Querier, tenantID, tokenID id.UUID, digest string, at time.Time) (Token, error)
+	ConsumeTarget(ctx context.Context, q db.Querier, tenantID, tokenID id.UUID, at time.Time) (Token, error)
 }
 
 // UserStore is the slice of users.Store the three flows need.
@@ -44,7 +45,7 @@ type TokenStore interface {
 // different package.
 type UserStore interface {
 	Create(ctx context.Context, q db.Querier, p users.CreateParams) (users.User, error)
-	ByEmail(ctx context.Context, q db.Querier, email string) (users.User, error)
+	ByEmail(ctx context.Context, q db.Querier, tenantID id.UUID, email string) (users.User, error)
 	ByID(ctx context.Context, q db.Querier, userID id.UUID) (users.User, error)
 	SetPassword(ctx context.Context, q db.Querier, userID id.UUID, digest string) error
 	SetEmail(ctx context.Context, q db.Querier, userID id.UUID, email string) error
@@ -58,7 +59,7 @@ type UserStore interface {
 // "a session that was minted before this change is no longer a credential" has to
 // be assertable in a test without a database.
 type SessionRevoker interface {
-	RevokeAllForUser(ctx context.Context, q db.Querier, userID id.UUID) error
+	RevokeAllForUser(ctx context.Context, q db.Querier, tenantID, userID id.UUID) error
 }
 
 // SessionStore is the slice of the sessions table these use cases need: the sweep a
@@ -228,7 +229,7 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 	now := s.clk.Now()
 	q := s.read.Queryer()
 
-	user, err := s.users.ByEmail(ctx, q, normalized)
+	user, err := s.users.ByEmail(ctx, q, tenants.TenantIDFromContext(ctx), normalized)
 	if err != nil {
 		if errors.Is(err, users.ErrNotFound) {
 			return nil
@@ -313,7 +314,7 @@ func (s *Service) RedeemPasswordReset(ctx context.Context, in RedeemPasswordRese
 
 	now := s.clk.Now()
 
-	live, err := s.tokens.Live(ctx, s.read.Queryer(), sessions.Digest(in.Token), PurposePasswordReset, now)
+	live, err := s.tokens.Live(ctx, s.read.Queryer(), tenants.TenantIDFromContext(ctx), sessions.Digest(in.Token), PurposePasswordReset, now)
 	if err != nil {
 		return RedeemPasswordResult{}, err
 	}
@@ -324,7 +325,7 @@ func (s *Service) RedeemPasswordReset(ctx context.Context, in RedeemPasswordRese
 			return err
 		}
 
-		spent, err := s.tokens.Consume(ctx, q, live.ID, now)
+		spent, err := s.tokens.Consume(ctx, q, tenants.TenantIDFromContext(ctx), live.ID, now)
 		if err != nil {
 			return err
 		}
@@ -411,7 +412,7 @@ func (s *Service) RequestVerification(ctx context.Context, email string) error {
 	now := s.clk.Now()
 	q := s.read.Queryer()
 
-	user, err := s.users.ByEmail(ctx, q, normalized)
+	user, err := s.users.ByEmail(ctx, q, tenants.TenantIDFromContext(ctx), normalized)
 	if err != nil {
 		if errors.Is(err, users.ErrNotFound) {
 			return nil
@@ -458,7 +459,7 @@ type RedeemVerificationInput struct {
 func (s *Service) RedeemVerification(ctx context.Context, in RedeemVerificationInput) error {
 	now := s.clk.Now()
 
-	live, err := s.tokens.Live(ctx, s.read.Queryer(), sessions.Digest(in.Token), PurposeVerifyEmail, now)
+	live, err := s.tokens.Live(ctx, s.read.Queryer(), tenants.TenantIDFromContext(ctx), sessions.Digest(in.Token), PurposeVerifyEmail, now)
 	if err != nil {
 		return err
 	}
@@ -468,7 +469,7 @@ func (s *Service) RedeemVerification(ctx context.Context, in RedeemVerificationI
 			return err
 		}
 
-		spent, err := s.tokens.Consume(ctx, q, live.ID, now)
+		spent, err := s.tokens.Consume(ctx, q, tenants.TenantIDFromContext(ctx), live.ID, now)
 		if err != nil {
 			return err
 		}
@@ -551,7 +552,7 @@ func (s *Service) RequestEmailChange(ctx context.Context, in RequestEmailChangeI
 	if user.Email == normalized {
 		return EmailChange{}, ErrSameAddress
 	}
-	if _, err := s.users.ByEmail(ctx, q, normalized); err == nil {
+	if _, err := s.users.ByEmail(ctx, q, tenants.TenantIDFromContext(ctx), normalized); err == nil {
 		return EmailChange{}, ErrEmailTaken
 	} else if !errors.Is(err, users.ErrNotFound) {
 		return EmailChange{}, fmt.Errorf("recovery: checking whether the new address is taken: %w", err)
@@ -601,7 +602,7 @@ func (s *Service) ConfirmEmailChangeCurrent(ctx context.Context, in ConfirmEmail
 	now := s.clk.Now()
 	q := s.read.Queryer()
 
-	live, err := s.tokens.Live(ctx, q, sessions.Digest(in.Token), PurposeEmailChange, now)
+	live, err := s.tokens.Live(ctx, q, tenants.TenantIDFromContext(ctx), sessions.Digest(in.Token), PurposeEmailChange, now)
 	if err != nil {
 		return EmailChange{}, err
 	}
@@ -624,7 +625,7 @@ func (s *Service) ConfirmEmailChangeCurrent(ctx context.Context, in ConfirmEmail
 	}
 
 	if err := s.uow.Do(ctx, func(ctx context.Context, q db.Querier) error {
-		_, err := s.tokens.MintTarget(ctx, q, live.ID, targetDigest, now)
+		_, err := s.tokens.MintTarget(ctx, q, tenants.TenantIDFromContext(ctx), live.ID, targetDigest, now)
 		return err
 	}); err != nil {
 		return EmailChange{}, err
@@ -673,7 +674,7 @@ type ConfirmEmailChangeNewInput struct {
 func (s *Service) ConfirmEmailChangeNew(ctx context.Context, in ConfirmEmailChangeNewInput) (users.User, error) {
 	now := s.clk.Now()
 
-	live, err := s.tokens.LiveTarget(ctx, s.read.Queryer(), sessions.Digest(in.Token), PurposeEmailChange, now)
+	live, err := s.tokens.LiveTarget(ctx, s.read.Queryer(), tenants.TenantIDFromContext(ctx), sessions.Digest(in.Token), PurposeEmailChange, now)
 	if err != nil {
 		return users.User{}, err
 	}
@@ -684,7 +685,7 @@ func (s *Service) ConfirmEmailChangeNew(ctx context.Context, in ConfirmEmailChan
 			return err
 		}
 
-		spent, err := s.tokens.ConsumeTarget(ctx, q, live.ID, now)
+		spent, err := s.tokens.ConsumeTarget(ctx, q, tenants.TenantIDFromContext(ctx), live.ID, now)
 		if err != nil {
 			return err
 		}
@@ -740,7 +741,7 @@ func (s *Service) deliverable(ctx context.Context) error {
 }
 
 func (s *Service) insideWindow(ctx context.Context, q db.Querier, userID id.UUID, purpose Purpose, now time.Time) bool {
-	newest, err := s.tokens.NewestLive(ctx, q, userID, purpose, now)
+	newest, err := s.tokens.NewestLive(ctx, q, tenants.TenantIDFromContext(ctx), userID, purpose, now)
 	if err != nil {
 		return false
 	}
@@ -748,7 +749,7 @@ func (s *Service) insideWindow(ctx context.Context, q db.Querier, userID id.UUID
 }
 
 func (s *Service) revokeEveryCredential(ctx context.Context, q db.Querier, userID id.UUID, at time.Time) error {
-	if err := s.sessions.RevokeAllForUser(ctx, q, userID); err != nil {
+	if err := s.sessions.RevokeAllForUser(ctx, q, tenants.TenantIDFromContext(ctx), userID); err != nil {
 		return err
 	}
 	return s.access.RevokeAccessTokensForUser(ctx, q, userID, at)
@@ -775,6 +776,7 @@ func (s *Service) mintAndSend(ctx context.Context, p mintParams) error {
 	expiresAt := p.Now.Add(TTLFor(p.Purpose))
 	if err := s.uow.Do(ctx, func(ctx context.Context, q db.Querier) error {
 		_, err := s.tokens.Create(ctx, q, NewToken{
+			TenantID:    tenants.TenantIDFromContext(ctx),
 			UserID:      p.UserID,
 			Purpose:     p.Purpose,
 			Digest:      digest,

@@ -14,7 +14,7 @@ func TestANewUserIsNotStaff(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	created, err := store.Create(ctx, pool, CreateParams{
+	created, err := store.Create(ctx, pool, CreateParams{TenantID: DefaultTenantID(),
 		Email:          dbtest.UniqueEmail(t),
 		PasswordDigest: "$argon2id$fake",
 	})
@@ -40,7 +40,7 @@ func TestSetStaffGrantsAndRevokes(t *testing.T) {
 	store := NewStore(pool)
 	ctx := context.Background()
 
-	created, err := store.Create(ctx, pool, CreateParams{
+	created, err := store.Create(ctx, pool, CreateParams{TenantID: DefaultTenantID(),
 		Email:          dbtest.UniqueEmail(t),
 		PasswordDigest: "$argon2id$fake",
 	})
