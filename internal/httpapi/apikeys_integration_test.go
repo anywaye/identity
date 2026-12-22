@@ -114,7 +114,7 @@ func newAPIKeyServer(t *testing.T) *apiKeyServer {
 	}
 
 	second, err := tenancy.Create(context.Background(), accounts.CreateInput{
-		Name: "Second account", Owner: s.user.ID,
+		Name: dbtest.UniqueEmail(t) + " Second account", Owner: s.user.ID,
 	})
 	if err != nil {
 		t.Fatalf("creating the second account: %v", err)

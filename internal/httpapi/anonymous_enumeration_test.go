@@ -17,6 +17,7 @@ import (
 	"github.com/anywaye/identity/internal/apikeys"
 	"github.com/anywaye/identity/internal/auth"
 	"github.com/anywaye/identity/internal/deletion"
+	"github.com/anywaye/identity/internal/oauth"
 	"github.com/anywaye/identity/internal/outbox"
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
@@ -795,6 +796,7 @@ func newAuditFixture(t *testing.T, opts ...Option) *auditFixture {
 		WithIntrospection(keys),
 		WithSignup(acceptsEveryPair()),
 		WithSocial(&fakeSocial{callbackErr: auth.ErrSocialLinkTokenNotFound}),
+		WithConnectedAccounts(oauth.NewStore(pool)),
 		WithLogger(slogLogger(&recordingHandler{})),
 	}
 	allOpts = append(allOpts, opts...)
