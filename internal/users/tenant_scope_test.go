@@ -43,7 +43,7 @@ func TestCreateAndByEmailCarryTheTenantExplicitly(t *testing.T) {
 	_, err := NewStore(nil).Create(context.Background(), q, CreateParams{
 		TenantID: tenantID, Email: "a@example.com", PasswordDigest: "digest",
 	})
-	if !errors.Is(err, ErrNotFound) {
+	if !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("Create error = %v, want the row scan to run", err)
 	}
 	if !strings.Contains(q.sql, "INSERT INTO users (tenant_id, email, password_digest, signup_application_id)") {

@@ -9,8 +9,8 @@ import (
 	"github.com/anywaye/identity/internal/oauth"
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
-	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/recovery"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/users"
 )
 

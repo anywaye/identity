@@ -16,7 +16,7 @@ import (
 func newAccountUser(t *testing.T, pool dbtest.DBPool) id.UUID {
 	t.Helper()
 
-	u, err := users.NewStore(pool).Create(context.Background(), pool, users.CreateParams{TenantID: tenants.DefaultTenantID(), Email:          dbtest.UniqueEmail(t),
+	u, err := users.NewStore(pool).Create(context.Background(), pool, users.CreateParams{TenantID: tenants.DefaultTenantID(), Email: dbtest.UniqueEmail(t),
 		PasswordDigest: "$argon2id$fake",
 	})
 	if err != nil {

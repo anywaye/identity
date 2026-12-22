@@ -21,7 +21,7 @@ func TestGrantRevokeAndStatusMoveTheColumn(t *testing.T) {
 	store, q := testStore(t)
 	ctx := context.Background()
 
-	created, err := store.Create(ctx, q, users.CreateParams{TenantID: tenants.DefaultTenantID(), Email:          dbtest.UniqueEmail(t),
+	created, err := store.Create(ctx, q, users.CreateParams{TenantID: tenants.DefaultTenantID(), Email: dbtest.UniqueEmail(t),
 		PasswordDigest: "$argon2id$fake",
 	})
 	if err != nil {

@@ -19,8 +19,8 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/sessions"
-	"github.com/anywaye/identity/internal/useraudit"
 	"github.com/anywaye/identity/internal/tenants"
+	"github.com/anywaye/identity/internal/useraudit"
 	"github.com/anywaye/identity/internal/users"
 )
 

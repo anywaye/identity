@@ -475,7 +475,7 @@ func (f *fixture) seedSession(userID id.UUID) {
 func (f *fixture) register(t *testing.T, email, password string) users.User {
 	t.Helper()
 
-	u, err := f.users.Create(context.Background(), f.uow.querier, users.CreateParams{TenantID: tenants.DefaultTenantID(), 
+	u, err := f.users.Create(context.Background(), f.uow.querier, users.CreateParams{TenantID: tenants.DefaultTenantID(),
 		Email:          email,
 		PasswordDigest: mustHash(t, password),
 	})

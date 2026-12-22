@@ -6,6 +6,34 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed (load-bearing tenant isolation; contract 1.22.0)
+
+- Migration 00047 drops the transitional `tenant_id` DEFAULT on all five identity
+  tables so no insert can silently fall into the default tenant; Down restores
+  it. MFA tables remain keyed by `user_id` only and are reached through a
+  tenant-scoped user or session lookup.
+- `httpapi.WithTenantResolver` resolves `(tenant, application)` on every request
+  from an `application`/`client_id` field or query parameter, or from the
+  request's Origin/Host domain when absent, with the default tenant as the
+  backward-compatible fallback. An unknown or mismatched application is refused
+  with `400` (`invalid_request`), never silently mapped to another tenant;
+  probes stay unconditional.
+- `users`, `oauth`, `sessions` and `recovery` stores take an explicit tenant id
+  on every tenant-scoped read, insert, update and delete, and auth, social and
+  recovery use cases thread the resolved tenant from the request context.
+  `auth.Service.Authenticate` rejects a session whose tenant does not match the
+  request; session-token minting binds `tenant_id` into the signed token claims.
+- `GET /v1/auth/oauth/{provider}` accepts `application` (with `project` and
+  `client_id` as aliases while apps migrate), resolves it through
+  `tenants.Resolver`, validates `redirect_base` only against that application's
+  `allowed_redirect_bases`, and carries the application key, tenant id and base
+  in the sealed state cookie. The callback re-resolves all three and refuses if
+  the application is unknown or the base is no longer allowed. Signed-in link
+  flow and email-proof linking are tenant-scoped.
+- `OAUTH_ALLOWED_REDIRECT_BASES` and `OAUTH_PROJECTS` are deprecated: still
+  parsed at startup so existing deployments boot, but ignored by social login.
+  The committed client is regenerated from the 1.22.0 document.
+
 ### Added (tenant schema foundation; contract 1.21.0)
 
 - Migration 00046 introduces `tenants` as the isolation boundary and backfills

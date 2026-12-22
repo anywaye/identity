@@ -68,17 +68,15 @@ func (p ProviderSettings) halfConfigured() bool {
 type Settings struct {
 	RedirectBaseURL string
 
-	// AllowedRedirectBases is the set of origins a start request may select
-	// with ?redirect_base=. It is read and validated in internal/config, where
-	// the environment belongs; this struct carries the result to the registry
-	// that answers the question at request time.
+	// DEPRECATED: OAUTH_ALLOWED_REDIRECT_BASES is still parsed so existing
+	// deployments boot, but social login no longer reads it. The allowed
+	// origins come from applications.allowed_redirect_bases (migration 00046).
 	AllowedRedirectBases []string
 
-	// Projects is the optional per-project redirect-origin registry, keyed by
-	// the same project name an app sends as ?project= on the social START leg.
-	// A nil map is the shipped state and means only AllowedRedirectBases is
-	// consulted. A project's list is a different list, never an addition to
-	// the global one: naming a project narrows which origins may be selected.
+	// DEPRECATED: OAUTH_PROJECTS is still parsed so existing deployments boot,
+	// but social login resolves ?application= (and the project/client_id
+	// aliases) through internal/tenants.Resolver against the applications
+	// registry instead.
 	Projects map[string][]string
 
 	EncryptionKey string

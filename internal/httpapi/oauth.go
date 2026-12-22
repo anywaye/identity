@@ -79,7 +79,7 @@ func (o options) registerSocialRoutes(r chiRouter) {
 // the credential: no password, no session and no api key is required, and an api
 // key is refused because the act it performs is a person confirming their mail.
 func (o options) handleSocialLinkConfirm(w http.ResponseWriter, r *http.Request) {
-	var body *tokenRequest
+	var body *socialLinkConfirmRequest
 	if !decodeBody(w, r, &body) {
 		return
 	}
@@ -119,6 +119,14 @@ func (o options) writeSocialLinkConfirmError(w http.ResponseWriter, r *http.Requ
 
 type socialLinkedResponse struct {
 	Provider string `json:"linked_provider"`
+}
+
+// socialLinkConfirmRequest extends tokenRequest with the aliases accepted on
+// the confirmation route.
+type socialLinkConfirmRequest struct {
+	Token       string `json:"token"`
+	Application string `json:"application,omitempty"`
+	ClientID    string `json:"client_id,omitempty"`
 }
 
 // applicationParam reads the application key from the START leg. `application`

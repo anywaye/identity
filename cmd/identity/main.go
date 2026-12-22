@@ -40,8 +40,8 @@ import (
 	"github.com/anywaye/identity/internal/recovery"
 	"github.com/anywaye/identity/internal/sessions"
 	"github.com/anywaye/identity/internal/signup"
-	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/telemetry"
+	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/useraudit"
 	"github.com/anywaye/identity/internal/users"
 

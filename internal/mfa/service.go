@@ -14,8 +14,8 @@ import (
 	"github.com/anywaye/identity/internal/platform/clock"
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/id"
-	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 // UnitOfWork runs a function inside a transaction. db.TxRunner implements it; the

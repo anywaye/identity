@@ -73,16 +73,22 @@ type acceptedResponse struct {
 func accepted() acceptedResponse { return acceptedResponse{Status: "accepted"} }
 
 type emailRequest struct {
-	Email string `json:"email"`
+	Email       string `json:"email"`
+	Application string `json:"application,omitempty"`
+	ClientID    string `json:"client_id,omitempty"`
 }
 
 type tokenRequest struct {
-	Token string `json:"token"`
+	Token       string `json:"token"`
+	Application string `json:"application,omitempty"`
+	ClientID    string `json:"client_id,omitempty"`
 }
 
 type passwordResetRequest struct {
-	Token    string `json:"token"`
-	Password string `json:"password"`
+	Token       string `json:"token"`
+	Password    string `json:"password"`
+	Application string `json:"application,omitempty"`
+	ClientID    string `json:"client_id,omitempty"`
 }
 
 type verificationStatusResponse struct {

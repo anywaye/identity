@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/anywaye/identity/internal/platform/id"
-	"github.com/anywaye/identity/internal/tenants"
 	"github.com/anywaye/identity/internal/sessions"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 func (h *harness) sessionsForUser(userID id.UUID) int { return h.sessionsFor(userID) }

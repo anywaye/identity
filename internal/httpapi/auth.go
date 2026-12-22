@@ -98,8 +98,10 @@ type registerRequest struct {
 }
 
 type loginRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email       string `json:"email"`
+	Password    string `json:"password"`
+	Application string `json:"application,omitempty"`
+	ClientID    string `json:"client_id,omitempty"`
 }
 
 type updateMeRequest struct {

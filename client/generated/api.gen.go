@@ -1256,6 +1256,16 @@ type ConfirmEnrollmentRequest struct {
 
 // ConfirmPasswordResetRequest defines model for ConfirmPasswordResetRequest.
 type ConfirmPasswordResetRequest struct {
+	// Application Optional application key selecting the tenant for this request.
+	// `client_id` is an alias; when both are present they must agree, and
+	// an unknown key is refused with `400` rather than mapped to another
+	// tenant. Omitting both falls back to the request's domain or the
+	// seeded default tenant.
+	Application *string `json:"application,omitempty"`
+
+	// ClientID Alias for `application`, selecting the same tenant.
+	ClientID *string `json:"client_id,omitempty"`
+
 	// Password The same rules and the same argon2id hashing a registration uses, and
 	// enforced identically. A new password is not an excuse to accept one
 	// that registration would have refused.
@@ -1275,6 +1285,16 @@ type ConfirmPasswordResetRequest struct {
 // redirect it to another identity by supplying one here. The token **is** the
 // credential on this public route.
 type ConfirmSocialLinkRequest struct {
+	// Application Optional application key selecting the tenant for this request.
+	// `client_id` is an alias; when both are present they must agree, and
+	// an unknown key is refused with `400` rather than mapped to another
+	// tenant. Omitting both falls back to the request's domain or the
+	// seeded default tenant.
+	Application *string `json:"application,omitempty"`
+
+	// ClientID Alias for `application`, selecting the same tenant.
+	ClientID *string `json:"client_id,omitempty"`
+
 	// Token The plaintext carried by the emailed link.
 	Token string `json:"token"`
 }
@@ -1620,7 +1640,16 @@ type IssuedInvitationRole string
 
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
-	Email openapi_types.Email `json:"email"`
+	// Application Optional application key selecting the tenant for this request.
+	// `client_id` is an alias; when both are present they must agree, and
+	// an unknown key is refused with `400` rather than mapped to another
+	// tenant. Omitting both falls back to the request's domain or the
+	// seeded default tenant.
+	Application *string `json:"application,omitempty"`
+
+	// ClientID Alias for `application`, selecting the same tenant.
+	ClientID *string             `json:"client_id,omitempty"`
+	Email    openapi_types.Email `json:"email"`
 
 	// Password The minimum length is 1 here, not 8. A login is not a registration:
 	// refusing to check a short password would be a way to learn which
@@ -1787,6 +1816,16 @@ type MintAgentTokenRequest struct {
 // An unknown field is a 422, so a client that tried to send a landing URL is
 // told rather than having it silently dropped.
 type MintSessionLinkRequest struct {
+	// Application Optional application key selecting the tenant for this request.
+	// `client_id` is an alias; when both are present they must agree, and
+	// an unknown key is refused with `400` rather than mapped to another
+	// tenant. Omitting both falls back to the request's domain or the
+	// seeded default tenant.
+	Application *string `json:"application,omitempty"`
+
+	// ClientID Alias for `application`, selecting the same tenant.
+	ClientID *string `json:"client_id,omitempty"`
+
 	// ExpiresIn **Seconds from now**, the same name and shape RFC 6749's token response
 	// uses. Omit it for the ten-minute default. A value over **3600** is a
 	// **422 and never a clamp**, and so is `0` or a negative one: a caller that
@@ -1816,11 +1855,21 @@ type MintSessionTokenRequest struct {
 	// and a non-member gets the same 404 a nonexistent account gets.
 	AccountID openapi_types.UUID `json:"account_id"`
 
+	// Application Optional application key selecting the tenant for this request.
+	// `client_id` is an alias; when both are present they must agree, and
+	// an unknown key is refused with `400` rather than mapped to another
+	// tenant. Omitting both falls back to the request's domain or the
+	// seeded default tenant.
+	Application *string `json:"application,omitempty"`
+
 	// Audience The service the token is for — `billing`, `darkroom` — copied into
 	// the token's `aud` claim. A SHAPE and not a closed list: this service
 	// does not hold the fleet's roster, and each receiver pins its own
 	// audience and refuses anything else.
 	Audience string `json:"audience"`
+
+	// ClientID Alias for `application`, selecting the same tenant.
+	ClientID *string `json:"client_id,omitempty"`
 
 	// RunID The harness run this token belongs to. Required only for audience
 	// `harness`, and refused for every other audience. Opaque to identity,
@@ -2090,6 +2139,16 @@ type RecoveryCodesResponse struct {
 // A token that verified whatever address this field carried would be a
 // registration of somebody else's inbox.
 type RecoveryEmailRequest struct {
+	// Application Optional application key selecting the tenant for this request.
+	// `client_id` is an alias; when both are present they must agree, and
+	// an unknown key is refused with `400` rather than mapped to another
+	// tenant. Omitting both falls back to the request's domain or the
+	// seeded default tenant.
+	Application *string `json:"application,omitempty"`
+
+	// ClientID Alias for `application`, selecting the same tenant.
+	ClientID *string `json:"client_id,omitempty"`
+
 	// Email Normalized to lower case and trimmed before comparison.
 	Email openapi_types.Email `json:"email"`
 }
@@ -2104,6 +2163,16 @@ type RecoveryEmailRequest struct {
 // **The token is the credential.** These routes are anonymous, so the only
 // thing being authenticated is the value in this field.
 type RecoveryTokenRequest struct {
+	// Application Optional application key selecting the tenant for this request.
+	// `client_id` is an alias; when both are present they must agree, and
+	// an unknown key is refused with `400` rather than mapped to another
+	// tenant. Omitting both falls back to the request's domain or the
+	// seeded default tenant.
+	Application *string `json:"application,omitempty"`
+
+	// ClientID Alias for `application`, selecting the same tenant.
+	ClientID *string `json:"client_id,omitempty"`
+
 	// Token 256 bits from crypto/rand, base64url without padding. Only its SHA-256
 	// is stored, so a database dump yields no usable credential.
 	//
@@ -2152,6 +2221,16 @@ type RecoveryTokenRequest struct {
 // quietly ignores the field, so a client that believed it had been told where
 // to send the browser finds out at the point it still controls.
 type RedeemSessionLinkRequest struct {
+	// Application Optional application key selecting the tenant for this request.
+	// `client_id` is an alias; when both are present they must agree, and
+	// an unknown key is refused with `400` rather than mapped to another
+	// tenant. Omitting both falls back to the request's domain or the
+	// seeded default tenant.
+	Application *string `json:"application,omitempty"`
+
+	// ClientID Alias for `application`, selecting the same tenant.
+	ClientID *string `json:"client_id,omitempty"`
+
 	// Token The plaintext the mint returned, presented once. An empty or whitespace
 	// value is a `422` about the caller's own input rather than a `404` about a
 	// link, and a value longer than a token cannot be one — which is the whole
@@ -2242,6 +2321,16 @@ type RegisterOIDCClientRequestTokenEndpointAuthMethod string
 
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
+	// Application Optional application key selecting the tenant for this request.
+	// `client_id` is an alias; when both are present they must agree, and
+	// an unknown key is refused with `400` rather than mapped to another
+	// tenant. Omitting both falls back to the request's domain or the
+	// seeded default tenant.
+	Application *string `json:"application,omitempty"`
+
+	// ClientID Alias for `application`, selecting the same tenant.
+	ClientID *string `json:"client_id,omitempty"`
+
 	// Email Normalized to lower case and trimmed before storage and before comparison.
 	Email openapi_types.Email `json:"email"`
 
@@ -2772,17 +2861,34 @@ type RevokeServicePrincipalJSONBody struct {
 
 // StartSocialLoginParams defines parameters for StartSocialLogin.
 type StartSocialLoginParams struct {
-	// Project An optional project key. When present, `redirect_base` is matched
-	// ONLY against that project's origins from `OAUTH_PROJECTS`, never
-	// against the global `OAUTH_ALLOWED_REDIRECT_BASES`. An unknown key is
-	// a `400` with no redirect and no state cookie rather than a fallback
-	// to the global list. The key and the chosen base travel together in
-	// the sealed `__Host-oauth-state` value, so the callback re-resolves
-	// the same project instead of trusting this query parameter.
+	// Application The application key from the applications registry. When present,
+	// `redirect_base` is matched ONLY against that application's
+	// `allowed_redirect_bases`, and the resolved tenant owns the user,
+	// connected account and session this flow mints. An unknown key is a
+	// `400` with no redirect and no state cookie rather than a fallback
+	// to another tenant. The application key, its tenant id and the chosen
+	// base travel together in the sealed `__Host-oauth-state` value, so
+	// the callback re-resolves all three instead of trusting this query
+	// parameter.
 	//
-	// Omitting it is the original flow: the global allow-list and the
-	// configured redirect base are used unchanged.
+	// `project` and `client_id` are accepted as aliases mapping to the
+	// same application key until deployed apps send `application`.
+	//
+	// Omitting all three is the original single-tenant flow: the
+	// configured redirect base is used, and the seeded default tenant
+	// owns the identity. A `redirect_base` without a resolvable
+	// application is refused.
+	Application *string `form:"application,omitempty" json:"application,omitempty"`
+
+	// Project Deprecated alias for `application`, kept while deployed apps migrate.
+	// It resolves the same application key and tenant.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Project *string `form:"project,omitempty" json:"project,omitempty"`
+
+	// ClientID Deprecated alias for `application`. It resolves the same application
+	// key and tenant.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
+	ClientID *string `form:"client_id,omitempty" json:"client_id,omitempty"`
 }
 
 // StartSocialLoginParamsProvider defines parameters for StartSocialLogin.
@@ -13595,9 +13701,33 @@ func NewStartSocialLoginRequest(server string, provider StartSocialLoginParamsPr
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
+		if params.Application != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "application", *params.Application, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Project != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ClientID != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "client_id", *params.ClientID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

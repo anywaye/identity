@@ -14,10 +14,12 @@ import (
 )
 
 type mintSessionTokenRequest struct {
-	AccountID string `json:"account_id"`
-	Audience  string `json:"audience"`
-	RunID     string `json:"run_id,omitempty"`
-	Scope     string `json:"scope,omitempty"`
+	AccountID   string `json:"account_id"`
+	Audience    string `json:"audience"`
+	RunID       string `json:"run_id,omitempty"`
+	Scope       string `json:"scope,omitempty"`
+	Application string `json:"application,omitempty"`
+	ClientID    string `json:"client_id,omitempty"`
 }
 
 type mintedSessionTokenResponse struct {

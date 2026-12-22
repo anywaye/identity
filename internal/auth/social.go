@@ -403,7 +403,7 @@ func (s *SocialService) ConfirmSocialLink(ctx context.Context, in SocialLinkConf
 		}
 		if _, err := s.store.Create(ctx, q, oauth.NewAccount{
 			TenantID:               tenants.TenantIDFromContext(ctx),
-		UserID:                 live.UserID,
+			UserID:                 live.UserID,
 			Provider:               live.Provider,
 			ProviderUID:            live.ProviderUID,
 			AccessTokenCiphertext:  live.AccessTokenCiphertext,

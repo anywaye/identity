@@ -37,8 +37,8 @@ func TestSocialStartResolvesTheApplicationAndValidatesOnlyItsRedirectBases(t *te
 	t.Parallel()
 
 	for name, keyParam := range map[string]string{
-		"application": "application=kawibot",
-		"project alias": "project=kawibot",
+		"application":     "application=kawibot",
+		"project alias":   "project=kawibot",
 		"client_id alias": "client_id=kawibot",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -88,12 +88,12 @@ func TestSocialStartRefusesAnUnknownApplicationAndAnUnscopedBase(t *testing.T) {
 	t.Parallel()
 
 	for name, query := range map[string]string{
-		"unknown application":            "application=netflix",
-		"unknown project alias":          "project=netflix",
-		"two competing applications":     "application=kawibot&application=anywaye",
-		"a base with no application":     "redirect_base=" + url.QueryEscape("https://kawibot.com"),
-		"unknown app with allowed base":  "application=netflix&redirect_base=" + url.QueryEscape("https://kawibot.com"),
-		"a base only on the env list":    "application=kawibot&redirect_base=" + url.QueryEscape("https://identity.test"),
+		"unknown application":           "application=netflix",
+		"unknown project alias":         "project=netflix",
+		"two competing applications":    "application=kawibot&application=anywaye",
+		"a base with no application":    "redirect_base=" + url.QueryEscape("https://kawibot.com"),
+		"unknown app with allowed base": "application=netflix&redirect_base=" + url.QueryEscape("https://kawibot.com"),
+		"a base only on the env list":   "application=kawibot&redirect_base=" + url.QueryEscape("https://identity.test"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
