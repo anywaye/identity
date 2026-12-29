@@ -287,6 +287,7 @@ func newMatrixFixture(t *testing.T) *matrixFixture {
 		WithAPIKeyCaller(keys),
 		WithAdmin(adminSvc),
 		WithAgents(agents.NewService(pool)),
+		WithClock(clk),
 		WithLogger(slogLogger(&recordingHandler{})),
 	)
 
@@ -591,7 +592,7 @@ func (f *matrixFixture) registerAgent() string {
 	}
 
 	store := agents.NewStore(f.pool)
-	now := time.Now()
+	now := f.clock.Now()
 	if _, err := store.Create(context.Background(), f.pool, agents.NewAgent{
 		Name:               "Matrix agent " + id.MustNew().String()[:8],
 		ClaimDigest:        digest,

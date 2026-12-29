@@ -110,7 +110,7 @@ func newRecoveryServerFixture(t *testing.T) *recoveryServerFixture {
 	)
 
 	return &recoveryServerFixture{
-		handler: New(nil, WithAuth(authServiceFor(pool, clk)), WithRecovery(svc)),
+		handler: New(nil, WithAuth(authServiceFor(pool, clk)), WithRecovery(svc), WithClock(clk)),
 		pool:    pool,
 		clk:     clk,
 		mailer:  mailer,
@@ -600,7 +600,7 @@ func TestNoRecoveryTokenReachesTheLogs(t *testing.T) {
 		noEnrolledSecondFactor{},
 	)
 	handler := New(nil, WithAuth(authServiceFor(pool, clk)), WithRecovery(svc),
-		WithLogger(slogLogger(logs)))
+		WithClock(clk), WithLogger(slogLogger(logs)))
 
 	email := dbtest.UniqueEmail(t)
 	registerThrough(t, handler, email)

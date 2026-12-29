@@ -22,6 +22,7 @@ func newSessionWorldDB(t *testing.T) (http.Handler, *clock.Fake) {
 	return New(nil,
 		WithAuth(authServiceWithSessionTTL(pool, clk, 24*time.Hour)),
 		WithTenancy(realTenancy(pool, clk)),
+		WithClock(clk),
 		WithLogger(slogLogger(&recordingHandler{})),
 	), clk
 }
