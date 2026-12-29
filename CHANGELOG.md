@@ -18,6 +18,17 @@ All notable changes to identity are recorded here. The format follows
   using the global `SOCIAL_LINK_TEMPLATE` origin. The template remains the
   fallback when no origin was carried or the origin is not a bare http(s) origin.
 
+### Fixed (courier wire contract)
+
+- `courier.ref` moves `6ff0cf4b…` → `4bb14b2e…`, which documents `provider` in
+  `SendMessageRequest`. `TestTheWireRequestFieldsAreInCouriersClosedSchema` now
+  reflects over every JSON field of `MessageRequest` and checks it against
+  courier's `SendMessageRequest.properties` at the pinned ref, and asserts
+  `additionalProperties: false` — so the production `422 unknown_field` for
+  `provider` on `social_link` is caught by a unit test instead of a live sign-in.
+  The nine-type enum check still holds in both directions; no production code,
+  mail flow or deployment config changed.
+
 ### Changed (load-bearing tenant isolation; contract 1.22.0)
 
 - Migration 00047 drops the transitional `tenant_id` DEFAULT on all five identity
