@@ -21,13 +21,18 @@ const (
 	// principal, not a user being impersonated. The reason and trace_id carried
 	// on the mint are what make each use auditable after the fact.
 	ScopeDiagnosticsRead = "diagnostics:read"
+	// ScopeFeedbackWrite lets a service principal submit feedback for one
+	// account. It is account-bound by account_id and never asserts a person's
+	// identity; the token's sub is the service principal, which feedback records
+	// as reporter_type service_principal.
+	ScopeFeedbackWrite = "feedback:write"
 )
 
 // SupportedScopes is the set above, in the order the discovery document lists
 // them. It is a slice rather than a set because the order is the contract the
 // document publishes, and a map's iteration order would make it differ between
 // two runs of the same process.
-var SupportedScopes = []string{ScopeOpenID, ScopeEmail, ScopeProfile, ScopeAccounts, ScopePublish, ScopeTunnelsWrite, ScopeDiagnosticsRead}
+var SupportedScopes = []string{ScopeOpenID, ScopeEmail, ScopeProfile, ScopeAccounts, ScopePublish, ScopeTunnelsWrite, ScopeDiagnosticsRead, ScopeFeedbackWrite}
 
 // IsSupportedScope reports whether this service implements a scope.
 //

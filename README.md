@@ -247,6 +247,40 @@ secret) at `POST <issuer>/oidc/token`, form
 and header `X-Trace-Id`; the response is an `access_token` verified against the
 published JWKS.
 
+## Feedback grants
+
+An agent submits feedback through the public gateway as an account-owned
+service principal registered with scope `feedback:write` and audience
+`gateway`:
+
+```sh
+# account owner creates the principal; client_secret is returned once
+curl -X POST https://auth.anywaye.com/v1/accounts/$ACCOUNT_ID/service-principals \
+  -H "Authorization: Bearer $OWNER_SESSION_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"feedback-agent","scopes":["feedback:write"],"audiences":["gateway"]}'
+
+# the agent exchanges the pair for a short-lived token
+curl -u "$CLIENT_ID:$CLIENT_SECRET" \
+  -d grant_type=client_credentials \
+  -d scope=feedback:write \
+  -d audience=gateway \
+  https://auth.anywaye.com/oidc/token
+
+# and submits through the gateway with its own account identity
+curl -X POST https://api.anywaye.com/v1/feedback \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H "Content-Type: application/json" \
+  -d '{"project":"anywaye","type":"bug","description":"...","origin":"https://anywaye.com","context":{}}'
+```
+
+The token carries `kind: service`, `account_id` and `scope: feedback:write`.
+Gateway forwards `sub`, `account_id`, `kind` and `scope` in the signed
+assertion; feedback records the report as `reporter_type: service_principal`,
+requires `feedback:write` for submission, and refuses reads and status changes
+from service principals (those remain user/staff surfaces).
+
 ## Licence
 
 **Business Source Licence 1.1** — [LICENSE](LICENSE). Free to run, free to

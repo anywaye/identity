@@ -48,8 +48,8 @@ func TestDiagnosticsScopeIsNotInTheOpaqueAPIKeyVocabulary(t *testing.T) {
 	// the precedent: a service-principal-only scope lives in oidc, not in the
 	// opaque api-key set where every scope must be enforced on a /v1 route.
 	for _, scope := range apikeys.AllScopes() {
-		if scope == ScopeDiagnosticsRead {
-			t.Fatal("diagnostics:read leaked into apikeys.AllScopes, where no route enforces it")
+		if scope == ScopeDiagnosticsRead || scope == ScopeFeedbackWrite {
+			t.Fatalf("%s leaked into apikeys.AllScopes, where no route enforces it", scope)
 		}
 	}
 }

@@ -27,6 +27,11 @@ const AudienceBoaxSession = "boax-session"
 // account bound into the token by account_id.
 const AudienceHarness = "harness"
 
+// AudienceGateway is the resource the public gateway verifies. A service
+// principal registered with it can call gateway routes with its own account
+// identity, including POST /v1/feedback with the feedback:write scope.
+const AudienceGateway = "gateway"
+
 const (
 	servicePrincipalDefaultTTL = 90 * 24 * time.Hour
 	servicePrincipalMinTTL     = time.Hour
@@ -94,7 +99,7 @@ func (s *ServicePrincipalService) Create(ctx context.Context, in CreateServicePr
 		return CreatedServicePrincipal{}, fieldErr("scopes", CodeRequired)
 	}
 	for _, scope := range scopes {
-		if scope != ScopeTunnelsWrite && scope != ScopeDiagnosticsRead {
+		if scope != ScopeTunnelsWrite && scope != ScopeDiagnosticsRead && scope != ScopeFeedbackWrite {
 			return CreatedServicePrincipal{}, fieldErr("scopes", CodeUnsupported)
 		}
 	}
@@ -110,7 +115,7 @@ func (s *ServicePrincipalService) Create(ctx context.Context, in CreateServicePr
 		return CreatedServicePrincipal{}, fieldErr("audiences", CodeRequired)
 	}
 	for _, audience := range audiences {
-		if audience != AudienceBoax && audience != AudienceBoaxSession && audience != AudienceHarness {
+		if audience != AudienceBoax && audience != AudienceBoaxSession && audience != AudienceHarness && audience != AudienceGateway {
 			return CreatedServicePrincipal{}, fieldErr("audiences", CodeUnsupported)
 		}
 	}
