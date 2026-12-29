@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strings"
 	"testing"
 	"time"
 
@@ -170,33 +169,5 @@ func TestSocialCallbackRefusesAnApplicationOrBaseNoLongerAllowed(t *testing.T) {
 				t.Errorf("the callback reached the use case with bases %v", social.callbackBases)
 			}
 		})
-	}
-}
-
-func TestTheRealSocialWiringIgnoresDeprecatedEnvAllowLists(t *testing.T) {
-	t.Parallel()
-
-	provider := oauth.Google()
-	provider.ClientID = "id"
-	provider.ClientSecret = "secret"
-	// Even with an env project registry present, the social wiring resolves
-	// applications from tenants.Resolver and never reads these maps.
-	registry, err := oauth.NewRegistryWithProjectBases(
-		"https://identity.test", []string{"https://identity.test"},
-		map[string][]string{"kawibot": {"https://evil.example"}}, provider)
-	if err != nil {
-		t.Fatalf("NewRegistryWithProjectBases: %v", err)
-	}
-	service := auth.NewSocialService(nil, wiringRegistry{real: registry},
-		wiringExchanger{}, wiringAccounts{}, wiringSealer{})
-	social := NewSocial(registry, service, nil)
-	if social == nil {
-		t.Fatal("NewSocial returned nil; the real wiring must mount the surface")
-	}
-	if _, err := social.ResolveApplication(context.Background(), "netflix"); err == nil {
-		t.Error("a nil resolver reported an application as known")
-	}
-	if got := strings.TrimSpace(social.RedirectBase()); got != "https://identity.test" {
-		t.Errorf("RedirectBase = %q, want the configured public base", got)
 	}
 }

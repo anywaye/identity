@@ -6,14 +6,13 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
-### Fixed
+### Changed
 
-- Restore recognition of legacy `cafaye_`-prefixed API keys. `apikeys.LegacyPrefix`
-  and `apikeys.Recognized` are the single discriminator for issued API keys, while
-  `apikeys.Prefix` remains `anywaye_` for new tokens. `presentedAPIKey` now routes
-  existing `cafaye_` keys to API-key authentication and `POST /v1/introspections`
-  instead of falling through to session auth and answering 401 (which broke
-  courier's introspection).
+- API-key recognition is strict again: `apikeys.Prefix` (`anywaye_`) is the only
+  prefix minted or recognised, by `apikeys.Recognized` and `presentedAPIKey`.
+  `apikeys.LegacyPrefix` and the `cafaye_` compatibility path are removed now that
+  production holds only `anywaye_`-prefixed keys; an unrecognised bearer takes the
+  session path and is refused there.
 - Social-link proof emails now open the `/connect/<provider>` screen on the
   validated start origin carried from the social callback, rather than always
   using the global `SOCIAL_LINK_TEMPLATE` origin. The template remains the
@@ -43,9 +42,11 @@ All notable changes to identity are recorded here. The format follows
   in the sealed state cookie. The callback re-resolves all three and refuses if
   the application is unknown or the base is no longer allowed. Signed-in link
   flow and email-proof linking are tenant-scoped.
-- `OAUTH_ALLOWED_REDIRECT_BASES` and `OAUTH_PROJECTS` are deprecated: still
-  parsed at startup so existing deployments boot, but ignored by social login.
-  The committed client is regenerated from the 1.22.0 document.
+- `OAUTH_ALLOWED_REDIRECT_BASES` and `OAUTH_PROJECTS` are removed: no longer
+  parsed at startup, warned about, or set in `chart/values.yaml` and the
+  production Application. Social login resolves applications and their
+  `allowed_redirect_bases` only from the applications registry. The committed
+  client is regenerated from the 1.22.0 document.
 
 ### Added (tenant schema foundation; contract 1.21.0)
 
@@ -67,9 +68,9 @@ All notable changes to identity are recorded here. The format follows
 
 ### Added (per-project social redirect origins)
 
-- `OAUTH_PROJECTS` maps a project key to its bare redirect origins. `GET /v1/auth/oauth/{provider}` accepts an optional `project` query parameter; when present, `redirect_base` is matched only against that project's list, and an unknown key is a `400` with no `Location` and no state cookie. Absent means the global `OAUTH_ALLOWED_REDIRECT_BASES` flow unchanged.
+- `OAUTH_PROJECTS` mapped a project key to its bare redirect origins. `GET /v1/auth/oauth/{provider}` accepted an optional `project` query parameter; when present, `redirect_base` was matched only against that project's list, and an unknown key was a `400` with no `Location` and no state cookie. Absent meant the global `OAUTH_ALLOWED_REDIRECT_BASES` flow unchanged. Both variables and their registry code were removed later in this release in favour of the applications registry above; `project` and `client_id` remain as query aliases for `application`.
 - The project key travels with the base in the same sealed `__Host-oauth-state` value. The callback re-resolves the project from the cookie, re-checks the base against that project's current list, and uses the cookie's base for the token exchange. Query values at the callback are ignored and `VerifyState` is unchanged.
-- `chart/values.yaml` and the production Application carry the non-secret registry; no new secret and no migration. The committed client is regenerated from the documented `project` parameter, with `StartSocialLoginForProject` added alongside the unchanged `StartSocialLogin`.
+- `chart/values.yaml` and the production Application carried that non-secret registry; no new secret and no migration. It was removed from both files in this release when the applications registry replaced it. The committed client is regenerated from the documented `project` parameter, with `StartSocialLoginForProject` added alongside the unchanged `StartSocialLogin`.
 
 ### Changed (courier vocabulary re-sync)
 

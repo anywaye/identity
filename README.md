@@ -465,8 +465,6 @@ service quietly listening on the wrong port.
 | `COURIER_BASE_URL` | *(unset)* | The mail service's base URL. With `COURIER_TOKEN` and a link template it makes recovery deliverable; unset, the recovery routes stay mounted and answer `503` with a sentence naming the problem. `http` is accepted for a compose stack. |
 | `COURIER_TOKEN` | *(unset)* | The service credential courier authenticates `POST /v1/messages` with. Never logged, never rendered. **This must hold the same identity-issued API key that courier holds as `COURIER_IDENTITY_TOKEN`** — courier introspects the token identity presented on the inbound request, and identity lets a token caller introspect only itself, so two distinct keys produce identity's `403` and courier's `503` with nothing in either repository to explain it. `docker-compose.yml` requires the variable from the host environment, and its failure message is that sentence. |
 | `OAUTH_REDIRECT_BASE_URL` | *(unset)* | **This service's own public base URL**, and every provider callback is built from it — never from a request's `Host`. Point it at the app's origin and not at identity's address unless identity *is* the origin the browser returns to. `http`/`https`, a path prefix is fine, no query and no fragment. |
-| `OAUTH_ALLOWED_REDIRECT_BASES` | *(deprecated; still parsed, ignored by social login)* | DEPRECATED. Social login validates `redirect_base` only against the resolved application's `allowed_redirect_bases` (migration 00046). The variable is still parsed so existing deployments boot without error. |
-| `OAUTH_PROJECTS` | *(deprecated; still parsed, ignored by social login)* | DEPRECATED. Applications are resolved from the `applications` registry by `application` (or the `project`/`client_id` aliases) via `tenants.Resolver`. The variable is still parsed so existing deployments boot without error. |
 | `OAUTH_ENCRYPTION_KEY` | *(unset)* | Standard base64 of exactly 32 raw bytes, sealing provider tokens at rest. Never generated. A value of the wrong length or the wrong alphabet fails the boot **even with no provider configured**. |
 | `OAUTH_GOOGLE_CLIENT_ID` / `OAUTH_GOOGLE_CLIENT_SECRET` | *(unset)* | The Google pair. **Both or neither**: one half is a startup failure, and a provider with no credentials is not mounted at all rather than mounted and 404. |
 | `OAUTH_GITHUB_CLIENT_ID` / `OAUTH_GITHUB_CLIENT_SECRET` | *(unset)* | The GitHub pair, with the same both-or-neither rule. |
@@ -622,9 +620,10 @@ callback re-resolves the application, checks that its tenant has not changed and
 re-checks the origin, so a change between the two legs cannot still exchange a
 code at the old origin.
 
-`OAUTH_PROJECTS` and `OAUTH_ALLOWED_REDIRECT_BASES` are **deprecated**: they are
-still parsed so existing deployments boot, but social login no longer reads them
-for application-scoped requests.
+`OAUTH_PROJECTS` and `OAUTH_ALLOWED_REDIRECT_BASES` are **removed**: they are no
+longer parsed at startup or set in the chart and production Application, and
+social login resolves applications and their `allowed_redirect_bases` only from
+the applications registry.
 
 Every entrypoint that looks up a user, session or token resolves its tenant the
 same way — from an `application`/`client_id` field or query parameter, or from
@@ -1353,10 +1352,9 @@ The same prefix is the **discriminator** at the door: a session token is looked 
 in `sessions` and an api key in `api_keys`, and the shape decides which table is
 touched before any query runs. A value of the wrong kind is never looked up in the
 wrong place, so "is this token live" cannot be answered by the response time of the
-wrong index. New tokens are minted with `anywaye_`; the earlier `cafaye_` prefix is
-also recognised by `apikeys.Recognized` so keys issued before the rename still
-reach `api_keys` (including introspection) instead of falling through to session
-auth and answering 401.
+wrong index. `anywaye_` is the only prefix minted and the only one recognised:
+anything else — including a casual `cafaye_`-prefixed string — takes the session
+path and is refused there rather than reaching the `api_keys` index.
 
 **What is stored** is the SHA-256 of the presented value and nothing else. The
 plaintext exists once, in the `201`. Not argon2id, and the reasoning is

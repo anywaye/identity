@@ -192,9 +192,8 @@ application's `allowed_redirect_bases` via `resolveRedirectBase` (exact bare
 origin equality after trimming one trailing slash). A base belonging to another
 application, a path-bearing base, or a `redirect_base` with no known application
 is refused with `400`. The deprecated `OAUTH_PROJECTS` and
-`OAUTH_ALLOWED_REDIRECT_BASES` environment variables are still parsed at startup
-so existing deployments boot, with a warning in `buildSocial`, and are passed
-nowhere into the social flow.
+`OAUTH_ALLOWED_REDIRECT_BASES` environment variables are removed — no longer
+parsed at startup, set in the chart or read anywhere in the social flow.
 
 `oauth.NewStateWithApplication` in
 [`internal/oauth/state.go`](../internal/oauth/state.go) seals the provider name,
