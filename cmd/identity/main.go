@@ -659,15 +659,6 @@ func buildSocial(
 		return nil, fmt.Errorf("building the OAuth token cipher: %w", err)
 	}
 
-	// OAUTH_ALLOWED_REDIRECT_BASES and OAUTH_PROJECTS are deprecated: they are
-	// still parsed at startup so existing deployments boot, but social login
-	// resolves applications and their allowed_redirect_bases from the
-	// applications registry instead. Pass empty lists here so no stale env
-	// value can widen a redirect origin.
-	if os.Getenv(config.OAuthAllowedRedirectBasesVar) != "" || os.Getenv(config.OAuthProjectsVar) != "" {
-		logger.Warn("OAUTH_ALLOWED_REDIRECT_BASES and OAUTH_PROJECTS are deprecated and ignored by social login; " +
-			"register allowed_redirect_bases on the application row instead")
-	}
 	registry, err := oauth.NewRegistry(cfg.OAuth.RedirectBaseURL, cfg.OAuth.Providers()...)
 	if err != nil {
 		return nil, fmt.Errorf("building the OAuth provider registry: %w", err)

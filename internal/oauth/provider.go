@@ -191,40 +191,13 @@ func (p Provider) RedirectURI(baseURL string) string {
 type Registry struct {
 	byName       map[string]Provider
 	redirectBase string
-
-	allowedBases []string
-
-	// projects is the optional per-project origin registry. A nil map is the
-	// shipped state: every request uses allowedBases. A project's list REPLACES
-	// the global list for a start that names that project; it never extends it.
-	projects map[string][]string
 }
 
 // NewRegistry returns a Registry over providers, built from baseURL.
 //
 // Providers with no credentials are dropped rather than stored as broken entries.
 // The returned error is only about baseURL, which every caller needs.
-//
-// Unwired: no route constructs a Registry today, and Empty is the flag the
-// not-yet-written mount would consult to decide whether to serve social login at
-// all. It is the honest shape for the decision — absent rather than 404-per-provider
-// — and it is untested against a real process until something mounts it.
 func NewRegistry(baseURL string, providers ...Provider) (*Registry, error) {
-	return NewRegistryWithAllowedBases(baseURL, nil, providers...)
-}
-
-// NewRegistryWithAllowedBases is the constructor cmd/identity uses. The bases
-// are already parsed and normalised by internal/config; a copy is kept here so
-// the request-time comparison cannot be changed by mutating the caller's slice.
-func NewRegistryWithAllowedBases(baseURL string, allowedBases []string, providers ...Provider) (*Registry, error) {
-	return NewRegistryWithProjectBases(baseURL, allowedBases, nil, providers...)
-}
-
-// NewRegistryWithProjectBases is the constructor cmd/identity uses when
-// OAUTH_PROJECTS is configured. Both lists are already parsed and normalised by
-// internal/config; copies are kept here so a request-time comparison cannot be
-// changed by mutating the caller's maps or slices.
-func NewRegistryWithProjectBases(baseURL string, allowedBases []string, projects map[string][]string, providers ...Provider) (*Registry, error) {
 	if err := validateRedirectBase(baseURL); err != nil {
 		return nil, err
 	}
@@ -237,17 +210,7 @@ func NewRegistryWithProjectBases(baseURL string, allowedBases []string, projects
 		byName[p.Name] = p
 	}
 
-	copiedProjects := make(map[string][]string, len(projects))
-	for project, bases := range projects {
-		copiedProjects[project] = append([]string(nil), bases...)
-	}
-
-	return &Registry{
-		byName:       byName,
-		redirectBase: baseURL,
-		allowedBases: append([]string(nil), allowedBases...),
-		projects:     copiedProjects,
-	}, nil
+	return &Registry{byName: byName, redirectBase: baseURL}, nil
 }
 
 // Lookup returns the provider with this name.
@@ -264,22 +227,6 @@ func (r *Registry) Lookup(name string) (Provider, error) {
 
 // RedirectBase is the configured public base URL.
 func (r *Registry) RedirectBase() string { return r.redirectBase }
-
-// AllowedRedirectBases is the allow-list a ?redirect_base= request is matched
-// against. It is a copy so a caller cannot widen the list after construction.
-func (r *Registry) AllowedRedirectBases() []string { return append([]string(nil), r.allowedBases...) }
-
-// ProjectRedirectBases is the allow-list for a named project. The boolean is
-// false for a name nobody registered, which the start route answers with a
-// 400 rather than falling back to the global list: a project that no longer
-// exists must not quietly redirect its users to some other product's origin.
-func (r *Registry) ProjectRedirectBases(project string) ([]string, bool) {
-	bases, ok := r.projects[project]
-	if !ok {
-		return nil, false
-	}
-	return append([]string(nil), bases...), true
-}
 
 // Names returns the configured provider names, sorted. It exists for a startup log
 // line: an operator who cannot see which providers came up has no way to tell a

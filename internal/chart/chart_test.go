@@ -31,10 +31,8 @@ package chart
 // it reads.
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -160,58 +158,29 @@ func applicationTargetRevision(t *testing.T) string {
 	return mustChild(t, source, "targetRevision")
 }
 
-// TestTheRedirectAllowListIsInTheChartDefaultsAndTheProductionOverlay holds
-// the two places that can carry this variable together. The Application's
-// helm.values overlays only the keys it names, so a chart without the default
-// loses the allow-list in any deployment that does not apply the Application
-// separately; a value that differs between the two is a different set of
-// reachable redirect origins depending on which one was last applied.
-func TestTheRedirectAllowListIsInTheChartDefaultsAndTheProductionOverlay(t *testing.T) {
-	const want = "https://anywaye.com,https://www.anywaye.com,https://kawibot.com,https://www.kawibot.com"
-
-	chartEnv := mustChildMap(t, mustParse(t, chartRoot(t), "values.yaml"), "env")
-	if got := mustChild(t, chartEnv, "OAUTH_ALLOWED_REDIRECT_BASES"); got != want {
-		t.Errorf("chart/values.yaml env OAUTH_ALLOWED_REDIRECT_BASES = %q, want %q", got, want)
-	}
-
-	appEnv := mustChildMap(t, applicationHelmValues(t), "env")
-	if got := mustChild(t, appEnv, "OAUTH_ALLOWED_REDIRECT_BASES"); got != want {
-		t.Errorf("the production Application's env OAUTH_ALLOWED_REDIRECT_BASES = %q, want %q", got, want)
-	}
-}
-
-// TestTheProjectOriginsAreInTheChartDefaultsAndTheProductionOverlay holds the
-// second non-secret OAuth registry to the two files that must agree. A JSON
-// value neither file can parse is worse than an absent one: the service would
-// refuse to boot, and a helm.values overlay that disagrees with the chart
-// default would give two deployments different reachable origins.
-func TestTheProjectOriginsAreInTheChartDefaultsAndTheProductionOverlay(t *testing.T) {
-	const variable = "OAUTH_PROJECTS"
-	const raw = `{"kawibot":["https://kawibot.com","https://www.kawibot.com"],` +
-		`"anywaye":["https://anywaye.com","https://www.anywaye.com"]}`
-	want := map[string][]string{
-		"kawibot": {"https://kawibot.com", "https://www.kawibot.com"},
-		"anywaye": {"https://anywaye.com", "https://www.anywaye.com"},
-	}
-
-	for name, env := range map[string]map[string]string{
-		"chart/values.yaml":      {variable: mustChild(t, mustChildMap(t, mustParse(t, chartRoot(t), "values.yaml"), "env"), variable)},
-		"production Application": {variable: mustChild(t, mustChildMap(t, applicationHelmValues(t), "env"), variable)},
+// TestTheChartAndProductionOverlayCarryNoDeprecatedOAuthEnv holds the two
+// places that used to carry OAUTH_ALLOWED_REDIRECT_BASES and OAUTH_PROJECTS.
+// Social login resolves applications and their allowed_redirect_bases from the
+// applications registry, so a leftover env value here would be dead deployment
+// configuration that claims to open origins it cannot open. The positive
+// assertions keep the absence check from passing against an empty env block.
+func TestTheChartAndProductionOverlayCarryNoDeprecatedOAuthEnv(t *testing.T) {
+	for name, env := range map[string]yamlMap{
+		"chart/values.yaml":      mustChildMap(t, mustParse(t, chartRoot(t), "values.yaml"), "env"),
+		"production Application": mustChildMap(t, applicationHelmValues(t), "env"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := env[variable]
-			if got == "" {
-				t.Fatalf("%s is absent from %s. The four origins must be split "+
-					"between kawibot and anywaye in both files.", variable, name)
+			for _, variable := range []string{"OAUTH_ALLOWED_REDIRECT_BASES", "OAUTH_PROJECTS"} {
+				if got, err := child(env, variable); err == nil {
+					t.Errorf("env %s = %v, want absent — %s is removed and social "+
+						"login resolves redirects from the applications registry", variable, got, variable)
+				}
 			}
-			var parsed map[string][]string
-			if err := json.Unmarshal([]byte(got), &parsed); err != nil {
-				t.Fatalf("%s = %q is not JSON: %v", variable, got, err)
+			if got := mustChild(t, env, "PORT"); got != "8080" {
+				t.Errorf("env PORT = %q, want 8080 — the env block is present and read", got)
 			}
-			if !reflect.DeepEqual(parsed, want) {
-				t.Errorf("%s = %v, want %v. The project's origins are a subset of "+
-					"the global allow-list, not an extra copy of all four under "+
-					"each project.", variable, parsed, want)
+			if got := mustChild(t, env, "SOCIAL_LINK_TEMPLATE"); got == "" {
+				t.Error("env SOCIAL_LINK_TEMPLATE is empty — the env block is present and read")
 			}
 		})
 	}

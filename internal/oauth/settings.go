@@ -68,17 +68,6 @@ func (p ProviderSettings) halfConfigured() bool {
 type Settings struct {
 	RedirectBaseURL string
 
-	// DEPRECATED: OAUTH_ALLOWED_REDIRECT_BASES is still parsed so existing
-	// deployments boot, but social login no longer reads it. The allowed
-	// origins come from applications.allowed_redirect_bases (migration 00046).
-	AllowedRedirectBases []string
-
-	// DEPRECATED: OAUTH_PROJECTS is still parsed so existing deployments boot,
-	// but social login resolves ?application= (and the project/client_id
-	// aliases) through internal/tenants.Resolver against the applications
-	// registry instead.
-	Projects map[string][]string
-
 	EncryptionKey string
 	Google        ProviderSettings
 	GitHub        ProviderSettings
