@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -329,7 +328,7 @@ func (o options) mayIntrospect(w http.ResponseWriter, r *http.Request, caller ap
 
 func (o options) presentedAPIKey(r *http.Request) string {
 	token := bearerToken(r)
-	if !strings.HasPrefix(token, apikeys.Prefix) {
+	if !apikeys.Recognized(token) {
 		return ""
 	}
 	return token

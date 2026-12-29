@@ -28,6 +28,27 @@ import (
 // truncated log line is most likely to have kept.
 const Prefix = "anywaye_"
 
+// LegacyPrefix is what api keys minted before the anywaye_ rename begin with.
+//
+// TOKENS WITH THIS PREFIX ARE STILL LIVE IN PRODUCTION. Renaming Prefix in
+// abf5485 changed the shape of newly minted credentials without a compatibility
+// path, so existing keys — including courier's introspection credential — fell
+// through the prefix check into session authentication and got a 401. NewToken
+// continues to mint with Prefix; only recognition accepts both.
+const LegacyPrefix = "cafaye_"
+
+// Recognized reports whether a presented bearer is an api key this platform
+// issued, current or legacy.
+//
+// IT IS THE SINGLE DISCRIMINATOR BETWEEN THE api_keys AND sessions TABLES, so
+// the answer "is this bearer an api key?" has one definition. Nothing else may
+// decide by length, character class or a "does it look like a JWT" check: the
+// prefix is a public fact, and the security property is that a value of the
+// wrong kind never reaches the wrong index.
+func Recognized(token string) bool {
+	return strings.HasPrefix(token, Prefix) || strings.HasPrefix(token, LegacyPrefix)
+}
+
 // SecretBytes is the entropy behind the prefix.
 //
 // 256 bits, which is the same budget as a session token, an invitation token and
