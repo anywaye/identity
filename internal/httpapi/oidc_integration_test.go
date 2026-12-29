@@ -29,6 +29,7 @@ import (
 	"github.com/anywaye/identity/internal/platform/db"
 	"github.com/anywaye/identity/internal/platform/dbtest"
 	"github.com/anywaye/identity/internal/platform/id"
+	"github.com/anywaye/identity/internal/tenants"
 )
 
 const (
@@ -59,6 +60,19 @@ func (f *oidcFixture) signOut() {
 
 func newOIDCFixture(t *testing.T) *oidcFixture {
 	t.Helper()
+	return newOIDCFixtureOptions(t, false)
+}
+
+// newOIDCFixtureWithTenantResolver mounts request-level tenant resolution like
+// cmd/identity/main.go does when DATABASE_URL is set, so hosted flows are tested
+// through the same middleware that refused the dynamic OIDC client_id.
+func newOIDCFixtureWithTenantResolver(t *testing.T) *oidcFixture {
+	t.Helper()
+	return newOIDCFixtureOptions(t, true)
+}
+
+func newOIDCFixtureOptions(t *testing.T, withTenantResolver bool) *oidcFixture {
+	t.Helper()
 
 	app, _ := dbtest.Package(t)
 	pool := dbtest.NewRequestPool(app)
@@ -83,22 +97,35 @@ func newOIDCFixture(t *testing.T) *oidcFixture {
 	authSvc := authServiceFor(pool, clk)
 	clients := oidc.NewService(db.TxRunner{Pool: pool}, store, outbox.NewStore(pool), storage, clk, db.Direct{Pool: pool})
 
-	handler := New(nil,
+	opts := []Option{
 		WithAuth(authSvc),
 		WithTenancy(tenancy),
 		WithOIDC(provider),
 		WithOIDCClients(clients),
 		WithCORSOrigins(clients),
 		WithLogger(slog.New(slog.NewTextHandler(io.Discard, nil))),
-	)
+	}
+	if withTenantResolver {
+		opts = append(opts, WithTenantResolver(tenants.NewResolver(pool)))
+	}
+	handler := New(nil, opts...)
 
 	f.pool = pool
 	f.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reqPool, finish := dbtest.BeginRequest(app, 30*time.Second)
 		defer finish(true)
 		if strings.HasPrefix(r.URL.Path, "/oidc/") || strings.Contains(r.URL.Path, "/oidc-clients") {
-			if err := dbtest.BeginAccount(r.Context(), reqPool, f.account.String()); err != nil {
-				t.Errorf("beginning account %s: %v", f.account, err)
+			account := f.account.String()
+			if strings.HasPrefix(r.URL.Path, "/v1/accounts/") && strings.Contains(r.URL.Path, "/oidc-clients") {
+				parts := strings.Split(r.URL.Path, "/")
+				if len(parts) > 4 {
+					if _, err := id.Parse(parts[3]); err == nil {
+						account = parts[3]
+					}
+				}
+			}
+			if err := dbtest.BeginAccount(r.Context(), reqPool, account); err != nil {
+				t.Errorf("beginning account %s: %v", account, err)
 				return
 			}
 		}
