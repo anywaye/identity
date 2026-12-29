@@ -22,7 +22,7 @@
 # Deployment renders when it is present — a digest cannot move, a tag can.
 image:
   repository: ghcr.io/anywaye/identity
-  tag: "0.1.30"
+  tag: "0.1.31"
   # THE DIGEST — THE ONE PART OF THE NAME THAT CANNOT MOVE, AND THE HALF THE
   # POD ACTUALLY PULLS. Written by kit's publish workflow on every
   # `push: true` run: `chart.reusable.yml`'s `pin the image by digest` step
@@ -53,7 +53,7 @@ image:
   # is REFUSED by the template rather than rendered — see
   # templates/deployment.yaml, and kit's step, which refuses it at the
   # write.
-  digest: "sha256:0c972ce3a1a7eaab7d59f4fcd23694a0cd7682cce0f4c1a4dc650b3cc39af2a7"
+  digest: "sha256:d1fceb07fe54fe10873c9520befb1ad8e7c055b16dfa958da9290bf93a8ce38d"
   pullPolicy: IfNotPresent
 
 # The read-only pull secret on the box, created once, out of band:
