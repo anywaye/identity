@@ -157,6 +157,12 @@ type Message struct {
 	// message's subject, not a rendering decision — the same category as UserID —
 	// and no other message sets it.
 	Provider string
+
+	// Origin is the validated start origin of a social-link proof, so the
+	// mailer can open that app's connect screen rather than a global one. Only
+	// the social_link message carries it, and an empty value keeps the
+	// configured template's behaviour.
+	Origin string
 }
 
 // Mailer hands one rendered message to the platform's mail service.

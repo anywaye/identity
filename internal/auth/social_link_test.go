@@ -95,6 +95,47 @@ func TestACallbackSendsAnEmailProofInsteadOfAutoLinking(t *testing.T) {
 	}
 }
 
+func TestTheStartOriginReachesTheSocialLinkProof(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name   string
+		base   string
+		origin string
+	}{
+		{"a validated kawibot start origin", "https://kawibot.com", "https://kawibot.com"},
+		{"a validated anywaye start origin", "https://anywaye.com", "https://anywaye.com"},
+		{"no carried origin", "", ""},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newSocialFixture(t, oauth.ProviderGoogle)
+			f.linkOwner("victim@example.com")
+			sender := &fakeProofSender{}
+			svc := f.withProof(sender, newFakeSocialLinkTokens(recovery.Token{}))
+
+			f.client.identity = oauth.Identity{ProviderUID: "attacker-uid", Email: "victim@example.com"}
+			_, err := svc.Callback(context.Background(), SocialCallbackInput{
+				Provider: oauth.ProviderGoogle, Code: "attacker-code",
+				RedirectBase: tc.base, UserAgent: "test-agent", IP: socialIP(),
+			})
+			if !errors.Is(err, ErrSocialLinkConfirmationSent) {
+				t.Fatalf("Callback error = %v, want ErrSocialLinkConfirmationSent", err)
+			}
+			if len(sender.calls) != 1 {
+				t.Fatalf("the proof sender was called %d times, want once", len(sender.calls))
+			}
+			if got := sender.calls[0].Origin; got != tc.origin {
+				t.Errorf("proof.Origin = %q, want %q — the start origin decides which "+
+					"app's connect screen the proof email opens", got, tc.origin)
+			}
+		})
+	}
+}
+
 func TestNoMailPathKeepsTheOriginalHardRefusal(t *testing.T) {
 	t.Parallel()
 

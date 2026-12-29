@@ -552,11 +552,11 @@ func TestASuccessfulSendLogsCouriersIdentifiersAndNothingElse(t *testing.T) {
 }
 
 func TestTheOnlyPlaceBothVocabulariesMeet(t *testing.T) {
-	if got := reflectMessageFields(); got != "To Subject Body UserID Provider" {
-		t.Errorf("recovery.Message carries %q, want exactly To, Subject, Body, UserID "+
-			"and Provider. Provider is another fact about what the message is about — the "+
-			"social identity being connected — not a rendering decision, and the reasoning "+
-			"belongs on the field.", got)
+	if got := reflectMessageFields(); got != "To Subject Body UserID Provider Origin" {
+		t.Errorf("recovery.Message carries %q, want exactly To, Subject, Body, UserID, "+
+			"Provider and Origin. Provider names the social identity being connected and "+
+			"Origin names the app the sign-in started on — facts about what the message is "+
+			"about, not rendering decisions, and the reasoning belongs on the fields.", got)
 	}
 
 	if tokenFromBody("no marker here") != "" {

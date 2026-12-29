@@ -59,6 +59,130 @@ func TestTheSocialLinkURLNamesTheProviderTheMailNames(t *testing.T) {
 	}
 }
 
+// TestTheSocialLinkURLPrefersAValidStartOrigin pins the rule that a social-link
+// proof opens the /connect screen on the origin the sign-in actually started on:
+// the configured SOCIAL_LINK_TEMPLATE is only the fallback, for flows with no
+// validated origin or one that fails the bare-origin check.
+func TestTheSocialLinkURLPrefersAValidStartOrigin(t *testing.T) {
+	const userID = "6f5d4c3b-2a19-4e8f-9c07-1b2d3e4f5061"
+	const token = "the-mailed-token"
+	const configuredTemplate = "https://app.example.com/connect/{provider}?token={token}"
+
+	cases := []struct {
+		name     string
+		origin   string
+		provider string
+		want     string
+	}{
+		{
+			name: "kawibot google", origin: "https://kawibot.com", provider: "google",
+			want: "https://kawibot.com/connect/google?token=" + token,
+		},
+		{
+			name: "anywaye github with one trailing slash", origin: "https://anywaye.com/", provider: "github",
+			want: "https://anywaye.com/connect/github?token=" + token,
+		},
+		{
+			name: "a local origin with a port", origin: "http://localhost:3997", provider: "google",
+			want: "http://localhost:3997/connect/google?token=" + token,
+		},
+		{
+			name: "a provider that needs path escaping", origin: "https://kawibot.com", provider: "a/b c",
+			want: "https://kawibot.com/connect/a%2Fb%20c?token=" + token,
+		},
+		{
+			name: "empty origin uses the configured template", origin: "", provider: "github",
+			want: "https://app.example.com/connect/github?token=" + token,
+		},
+		{
+			name: "a path is not a bare origin", origin: "https://kawibot.com/other", provider: "google",
+			want: "https://app.example.com/connect/google?token=" + token,
+		},
+		{
+			name: "a query is not a bare origin", origin: "https://kawibot.com?x=1", provider: "google",
+			want: "https://app.example.com/connect/google?token=" + token,
+		},
+		{
+			name: "an empty query marker is not a bare origin", origin: "https://kawibot.com?", provider: "google",
+			want: "https://app.example.com/connect/google?token=" + token,
+		},
+		{
+			name: "a fragment is not a bare origin", origin: "https://kawibot.com#frag", provider: "google",
+			want: "https://app.example.com/connect/google?token=" + token,
+		},
+		{
+			name: "userinfo is not a bare origin", origin: "https://user@kawibot.com", provider: "google",
+			want: "https://app.example.com/connect/google?token=" + token,
+		},
+		{
+			name: "a non-http scheme is refused", origin: "ftp://kawibot.com", provider: "google",
+			want: "https://app.example.com/connect/google?token=" + token,
+		},
+		{
+			name: "a javascript scheme is refused", origin: "javascript:alert(1)", provider: "google",
+			want: "https://app.example.com/connect/google?token=" + token,
+		},
+		{
+			name: "no host is refused", origin: "https://", provider: "google",
+			want: "https://app.example.com/connect/google?token=" + token,
+		},
+		{
+			name: "two trailing slashes are refused", origin: "https://kawibot.com//", provider: "google",
+			want: "https://app.example.com/connect/google?token=" + token,
+		},
+		{
+			name: "leading whitespace is refused", origin: " https://kawibot.com", provider: "google",
+			want: "https://app.example.com/connect/google?token=" + token,
+		},
+		{
+			name: "an unparseable value is refused", origin: "not-a-url", provider: "google",
+			want: "https://app.example.com/connect/google?token=" + token,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var seen map[string]any
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_ = json.NewDecoder(r.Body).Decode(&seen)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte(`{"data":{"status":"accepted","message_id":"m","event_id":"e",` +
+					`"notification_type":"social_link","user_id":"` + userID + `"}}`))
+			}))
+			defer server.Close()
+
+			mailer, err := NewRecoveryMailer(RecoveryMailerConfig{
+				Client: newTestClient(t, server.URL, "service-token-value"),
+				LinkTemplates: map[recovery.Purpose]string{
+					recovery.PurposePasswordReset: "https://app.example.com/reset?token={token}",
+					recovery.PurposeVerifyEmail:   "https://app.example.com/verify-email?token={token}",
+					recovery.PurposeEmailChange:   "https://app.example.com/confirm-change?token={token}",
+					recovery.PurposeSocialLink:    configuredTemplate,
+				},
+			})
+			if err != nil {
+				t.Fatalf("NewRecoveryMailer: %v", err)
+			}
+
+			err = mailer.Send(context.Background(), recovery.Message{
+				To: "owner@example.com", Subject: kindSocialLink,
+				Body: "\n\n    " + token + "\n", UserID: parseID(t, userID),
+				Provider: tc.provider, Origin: tc.origin,
+			})
+			if err != nil {
+				t.Fatalf("Send: %v", err)
+			}
+			if got := stringOf(seen["url"]); got != tc.want {
+				t.Errorf("url = %q, want %q", got, tc.want)
+			}
+			if got := stringOf(seen["provider"]); got != tc.provider {
+				t.Errorf("provider = %q, want %q", got, tc.provider)
+			}
+		})
+	}
+}
+
 // TestASocialLinkSendCarriesTheProviderAndItsLink holds the two facts courier's
 // social_link notifier requires beyond the recipient: the link a reader follows
 // and the provider whose identity is being connected. Both are checked before

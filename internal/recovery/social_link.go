@@ -14,12 +14,13 @@ import (
 
 // MintSocialLinkInput is the proof a signed-out social callback asks to send.
 //
-// IT NAMES FOUR FACTS AND NEVER A ROLE: the account whose address the provider
+// IT NAMES FACTS AND NEVER A ROLE: the account whose address the provider
 // verified, the exact address, and the exact provider identity. The two sealed
 // ciphertexts ride along because the confirmation's transaction creates the
 // connected_account row, and that row needs the tokens the callback just sealed.
 // They are ciphertext, not the provider's raw credentials, and no method here
-// decrypts them.
+// decrypts them. Origin is the validated start origin carried from the social
+// callback, so the mailer can point the link at that app's connect screen.
 type MintSocialLinkInput struct {
 	UserID                 id.UUID
 	Email                  string
@@ -28,6 +29,7 @@ type MintSocialLinkInput struct {
 	AccessTokenCiphertext  string
 	RefreshTokenCiphertext string
 	ProviderExpiresAt      *time.Time
+	Origin                 string
 }
 
 // MintSocialLink mints and mails the proof that a provider identity may be
@@ -99,5 +101,6 @@ func (s *Service) MintSocialLink(ctx context.Context, in MintSocialLinkInput) er
 		Expiry:   expiresAt,
 		To:       email,
 		UserID:   in.UserID,
+		Origin:   in.Origin,
 	})
 }

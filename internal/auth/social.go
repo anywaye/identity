@@ -93,7 +93,9 @@ type SocialLinkProofSender interface {
 // The address is the one the provider verified, NOT an address a caller typed;
 // provider and provider_uid name the identity being connected; the ciphertexts
 // are the tokens sealed during the callback and needed by the confirmation's
-// insert. Nothing here is a role or a permission.
+// insert. Origin is the validated start origin from the state cookie, so the
+// proof opens the connect screen of the app the sign-in began on. Nothing here
+// is a role or a permission.
 type SocialLinkProofInput struct {
 	TenantID               id.UUID
 	UserID                 id.UUID
@@ -103,6 +105,7 @@ type SocialLinkProofInput struct {
 	AccessTokenCiphertext  string
 	RefreshTokenCiphertext string
 	ProviderExpiresAt      *time.Time
+	Origin                 string
 }
 
 // SocialLinkTokens is the slice of recovery_tokens the confirmation needs: the
@@ -321,6 +324,7 @@ func (s *SocialService) proveEmail(
 		AccessTokenCiphertext:  sealed.AccessTokenCiphertext,
 		RefreshTokenCiphertext: sealed.RefreshTokenCiphertext,
 		ProviderExpiresAt:      sealed.ExpiresAt,
+		Origin:                 in.RedirectBase,
 	})
 	switch {
 	case err == nil:

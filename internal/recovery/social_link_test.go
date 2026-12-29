@@ -85,6 +85,7 @@ func TestTheMintedProofBindsTheAddressAndProviderIdentity(t *testing.T) {
 		UserID: user, Email: "Owner@Example.com", Provider: "github",
 		ProviderUID: "uid-123", AccessTokenCiphertext: "sealed:access",
 		RefreshTokenCiphertext: "sealed:refresh", ProviderExpiresAt: &expiry,
+		Origin: "https://kawibot.com",
 	})
 	if err != nil {
 		t.Fatalf("MintSocialLink: %v", err)
@@ -103,9 +104,10 @@ func TestTheMintedProofBindsTheAddressAndProviderIdentity(t *testing.T) {
 	}
 
 	message := mailer.last(t)
-	if message.To != "owner@example.com" || message.Provider != "github" || message.UserID != user {
-		t.Errorf("the message is addressed to %q for %q (%s), want the owner and the provider",
-			message.To, message.Provider, message.UserID)
+	if message.To != "owner@example.com" || message.Provider != "github" || message.UserID != user ||
+		message.Origin != "https://kawibot.com" {
+		t.Errorf("the message is addressed to %q for %q (%s) with origin %q, want the owner, the provider and the start origin",
+			message.To, message.Provider, message.UserID, message.Origin)
 	}
 	if !strings.Contains(message.Body, "github") || !strings.Contains(message.Body, "owner@example.com") {
 		t.Errorf("the body does not name the provider and the address:\n%s", message.Body)
