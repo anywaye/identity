@@ -1353,10 +1353,9 @@ The same prefix is the **discriminator** at the door: a session token is looked 
 in `sessions` and an api key in `api_keys`, and the shape decides which table is
 touched before any query runs. A value of the wrong kind is never looked up in the
 wrong place, so "is this token live" cannot be answered by the response time of the
-wrong index. New tokens are minted with `anywaye_`; the earlier `cafaye_` prefix is
-also recognised by `apikeys.Recognized` so keys issued before the rename still
-reach `api_keys` (including introspection) instead of falling through to session
-auth and answering 401.
+wrong index. `anywaye_` is the only prefix minted and the only one recognised:
+anything else — including a casual `cafaye_`-prefixed string — takes the session
+path and is refused there rather than reaching the `api_keys` index.
 
 **What is stored** is the SHA-256 of the presented value and nothing else. The
 plaintext exists once, in the `201`. Not argon2id, and the reasoning is

@@ -72,27 +72,21 @@ func TestThePrefixIsRecognisable(t *testing.T) {
 	}
 }
 
-// TestRecognizedIsTheSingleDiscriminator pins the two prefixes identity has
-// issued. cafaye_ keys are still live in production (courier's introspection
-// credential among them); Prefix stays what NewToken mints so only new tokens
-// change shape, while Recognized decides which table a presented value is
-// looked up in.
+// TestRecognizedIsTheSingleDiscriminator pins the one prefix identity issues
+// and recognises. Recognized decides which table a presented value is looked
+// up in, so anything without Prefix — including a casual cafaye_-prefixed
+// string — is unrecognised and takes the session path rather than the api_keys
+// index.
 func TestRecognizedIsTheSingleDiscriminator(t *testing.T) {
 	if Prefix != "anywaye_" {
 		t.Fatalf("Prefix = %q, want anywaye_ for newly minted tokens", Prefix)
-	}
-	if LegacyPrefix != "cafaye_" {
-		t.Fatalf("LegacyPrefix = %q, want cafaye_", LegacyPrefix)
-	}
-	if LegacyPrefix == Prefix {
-		t.Fatal("the legacy prefix is the current prefix")
 	}
 
 	current, _, err := NewToken()
 	if err != nil {
 		t.Fatalf("NewToken: %v", err)
 	}
-	legacy := LegacyPrefix + strings.TrimPrefix(current, Prefix)
+	casual := "cafaye_" + strings.TrimPrefix(current, Prefix)
 
 	cases := []struct {
 		name  string
@@ -100,15 +94,15 @@ func TestRecognizedIsTheSingleDiscriminator(t *testing.T) {
 		want  bool
 	}{
 		{"a newly minted token", current, true},
-		{"a legacy cafaye_ token", legacy, true},
-		{"the current prefix alone", Prefix, true},
-		{"the legacy prefix alone", LegacyPrefix, true},
+		{"the prefix alone", Prefix, true},
 		{"a bare session token", strings.Repeat("A", 43), false},
+		{"a casual cafaye_ token", casual, false},
+		{"the old brand prefix alone", "cafaye_", false},
 		{"the old brand without the separator", "cafaye" + strings.TrimPrefix(current, Prefix), false},
 		{"the new brand without the separator", "anywaye" + strings.TrimPrefix(current, Prefix), false},
 		{"an unrelated prefix", "other_" + strings.TrimPrefix(current, Prefix), false},
-		{"uppercase legacy prefix", "CAFAYE_" + strings.TrimPrefix(current, Prefix), false},
-		{"leading whitespace", " " + legacy, false},
+		{"uppercase prefix", "ANYWAYE_" + strings.TrimPrefix(current, Prefix), false},
+		{"leading whitespace", " " + current, false},
 		{"a jws compact token", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhIn0.c2lnbmF0dXJl", false},
 		{"empty", "", false},
 	}

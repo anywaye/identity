@@ -6,14 +6,13 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
-### Fixed
+### Changed
 
-- Restore recognition of legacy `cafaye_`-prefixed API keys. `apikeys.LegacyPrefix`
-  and `apikeys.Recognized` are the single discriminator for issued API keys, while
-  `apikeys.Prefix` remains `anywaye_` for new tokens. `presentedAPIKey` now routes
-  existing `cafaye_` keys to API-key authentication and `POST /v1/introspections`
-  instead of falling through to session auth and answering 401 (which broke
-  courier's introspection).
+- API-key recognition is strict again: `apikeys.Prefix` (`anywaye_`) is the only
+  prefix minted or recognised, by `apikeys.Recognized` and `presentedAPIKey`.
+  `apikeys.LegacyPrefix` and the `cafaye_` compatibility path are removed now that
+  production holds only `anywaye_`-prefixed keys; an unrecognised bearer takes the
+  session path and is refused there.
 - Social-link proof emails now open the `/connect/<provider>` screen on the
   validated start origin carried from the social callback, rather than always
   using the global `SOCIAL_LINK_TEMPLATE` origin. The template remains the
