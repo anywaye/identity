@@ -5,10 +5,16 @@
 # The gate job checks this ref out to `../courier`, outside the tree, where
 # `TestCouriersTypesAgreeWithCouriersDocument` (internal/courier/recorded_test.go)
 # parses the `NotificationType` enum out of its `openapi.yaml` and fails unless
-# it equals this tree's `Type*` constants in both directions.
+# it equals this tree's `Type*` constants in both directions, and
+# `TestTheWireRequestFieldsAreInCouriersClosedSchema`
+# (internal/courier/wire_contract_test.go) parses SendMessageRequest's properties
+# and `additionalProperties` and fails unless every JSON field identity's
+# `MessageRequest` sends is declared by courier's closed schema.
 # Move it with the vocabulary diff in front of you: the pinned commit's enum must
 # name exactly the nine types in `identityTypes` (welcome, password_reset,
 # team_invitation, account_security, email_change_current, email_change_new,
 # receipt, payment_failed, social_link), and a bump that adds a type lands in the
-# same commit as the `Type*` constant it requires.
-6ff0cf4b31e36aa6e4ec55215a1d92c0ddfb49ad
+# same commit as the `Type*` constant it requires — likewise a field added to
+# `MessageRequest` lands in the same commit as its property in courier's
+# `SendMessageRequest`.
+4bb14b2e20ff4f0db170244a98378d0dfcc6bc1d
