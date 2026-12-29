@@ -6,6 +6,19 @@ All notable changes to identity are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Restore recognition of legacy `cafaye_`-prefixed API keys. `apikeys.LegacyPrefix`
+  and `apikeys.Recognized` are the single discriminator for issued API keys, while
+  `apikeys.Prefix` remains `anywaye_` for new tokens. `presentedAPIKey` now routes
+  existing `cafaye_` keys to API-key authentication and `POST /v1/introspections`
+  instead of falling through to session auth and answering 401 (which broke
+  courier's introspection).
+- Social-link proof emails now open the `/connect/<provider>` screen on the
+  validated start origin carried from the social callback, rather than always
+  using the global `SOCIAL_LINK_TEMPLATE` origin. The template remains the
+  fallback when no origin was carried or the origin is not a bare http(s) origin.
+
 ### Changed (load-bearing tenant isolation; contract 1.22.0)
 
 - Migration 00047 drops the transitional `tenant_id` DEFAULT on all five identity

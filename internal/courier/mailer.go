@@ -334,6 +334,16 @@ func (m *RecoveryMailer) Send(ctx context.Context, message recovery.Message) err
 		if err != nil {
 			return fmt.Errorf("%w: the %s link: %w", ErrInvalidRequest, purpose, err)
 		}
+		if purpose == recovery.PurposeSocialLink {
+			// A social callback knows which app the sign-in started on, and that
+			// app's connect screen is where the proof must land. SOCIAL_LINK_TEMPLATE
+			// stays the fallback for flows with no origin and for any malformed one:
+			// a value that is not a bare origin never becomes a link.
+			if origin, ok := bareOrigin(message.Origin); ok {
+				link = origin + "/connect/" + url.PathEscape(message.Provider) +
+					"?token=" + url.QueryEscape(token)
+			}
+		}
 	}
 
 	var previousEmail string
@@ -458,6 +468,31 @@ func userIDFrom(message recovery.Message) (string, error) {
 		return "", errors.New("recovery.Message carried no user id")
 	}
 	return message.UserID.String(), nil
+}
+
+// bareOrigin returns the canonical scheme://host of a bare http(s) origin, or
+// false for anything that could name a different screen or a second URL. One
+// trailing slash is tolerated because allowed_redirect_bases name origins and
+// browsers often write them with one; two slashes leave a path behind and fail.
+func bareOrigin(raw string) (string, bool) {
+	if raw == "" || raw != strings.TrimSpace(raw) || strings.ContainsAny(raw, " \t\r\n") {
+		return "", false
+	}
+	parsed, err := url.Parse(strings.TrimSuffix(raw, "/"))
+	if err != nil {
+		return "", false
+	}
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return "", false
+	}
+	if parsed.Host == "" || parsed.Hostname() == "" {
+		return "", false
+	}
+	if parsed.Opaque != "" || parsed.User != nil || parsed.Path != "" || parsed.RawPath != "" ||
+		parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || parsed.RawFragment != "" {
+		return "", false
+	}
+	return parsed.Scheme + "://" + parsed.Host, true
 }
 
 func checkAbsoluteHTTPURL(raw string) error {

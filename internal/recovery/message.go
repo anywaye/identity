@@ -103,6 +103,7 @@ type messageData struct {
 	Expiry   time.Time
 	UserID   id.UUID
 	Provider string
+	Origin   string
 }
 
 func messageFor(kind messageKind, data messageData) (Message, error) {
@@ -122,5 +123,15 @@ func messageFor(kind messageKind, data messageData) (Message, error) {
 		"{{provider}}", data.Provider,
 	).Replace(parts.Body)
 
-	return Message{Subject: parts.Subject, Body: body, UserID: data.UserID, Provider: data.Provider}, nil
+	// Origin is a fact about where the sign-in started, and only a social-link
+	// proof has one. Carrying it on other messages would let a mailer point a
+	// password reset at an application's connect screen.
+	origin := ""
+	if kind == messageSocialLink {
+		origin = data.Origin
+	}
+	return Message{
+		Subject: parts.Subject, Body: body,
+		UserID: data.UserID, Provider: data.Provider, Origin: origin,
+	}, nil
 }

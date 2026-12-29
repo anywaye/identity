@@ -26,6 +26,7 @@ func (a socialLinkProof) SendSocialLinkProof(ctx context.Context, in auth.Social
 		AccessTokenCiphertext:  in.AccessTokenCiphertext,
 		RefreshTokenCiphertext: in.RefreshTokenCiphertext,
 		ProviderExpiresAt:      in.ProviderExpiresAt,
+		Origin:                 in.Origin,
 	})
 }
 

@@ -61,6 +61,30 @@ func TestEveryMessageNamesTheAddressAndTheDeadline(t *testing.T) {
 	}
 }
 
+func TestOnlyTheSocialLinkMessageCarriesOrigin(t *testing.T) {
+	const origin = "https://kawibot.com"
+
+	for kind := range messageBodies {
+		t.Run(string(kind), func(t *testing.T) {
+			t.Parallel()
+
+			message, err := messageFor(kind, messageData{
+				Token: "a-token", Origin: origin,
+			})
+			if err != nil {
+				t.Fatalf("messageFor(%s): %v", kind, err)
+			}
+			want := ""
+			if kind == messageSocialLink {
+				want = origin
+			}
+			if message.Origin != want {
+				t.Errorf("message.Origin = %q, want %q", message.Origin, want)
+			}
+		})
+	}
+}
+
 func TestAMessageWithNoTokenIsRefused(t *testing.T) {
 	for kind := range messageBodies {
 		if _, err := messageFor(kind, messageData{Email: "kaka@example.com"}); err == nil {
