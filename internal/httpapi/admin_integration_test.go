@@ -59,6 +59,7 @@ func newAdminWorld(t *testing.T) *adminWorld {
 		WithAPIKeys(keys),
 		WithAPIKeyCaller(keys),
 		WithAdmin(adminSvc),
+		WithClock(clk),
 		WithLogger(slogLogger(&recordingHandler{})),
 	)
 
@@ -612,6 +613,7 @@ func newAdminWorldWithLogger(t *testing.T, sink *recordingHandler) *adminWorld {
 		WithAPIKeys(keys),
 		WithAPIKeyCaller(keys),
 		WithAdmin(adminSvc),
+		WithClock(clk),
 		WithLogger(slogLogger(sink)),
 	)
 

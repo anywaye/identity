@@ -76,6 +76,7 @@ func newPostresetMFAFixture(t *testing.T) *postresetMFAFixture {
 			WithAuth(authSvc),
 			WithMFA(second),
 			WithRecovery(links),
+			WithClock(clk),
 			WithLogger(slogLogger(&recordingHandler{})),
 		),
 		pool:   pool,

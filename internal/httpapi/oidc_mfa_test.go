@@ -41,7 +41,7 @@ func newOIDCMFAFixture(t *testing.T, withMFA bool) *oidcMFAFixture {
 
 	key := generateTestKey(t)
 	store := oidc.NewStore(pool)
-	storage := oidc.NewStorage(store, oidc.NewProfileReader(), oauth.NewStore(pool), key, clock.System{},
+	storage := oidc.NewStorage(store, oidc.NewProfileReader(), oauth.NewStore(pool), key, clk,
 		db.Direct{Pool: pool}, oidc.PathLogin)
 	provider, err := oidc.NewProvider(oidc.Config{
 		Issuer:     oidcTestIssuer,
@@ -55,7 +55,7 @@ func newOIDCMFAFixture(t *testing.T, withMFA bool) *oidcMFAFixture {
 	second := testMFAService(pool, clk)
 	authSvc := authServiceFor(pool, clk)
 	clients := oidc.NewService(db.TxRunner{Pool: pool}, store, outbox.NewStore(pool), storage,
-		clock.System{}, db.Direct{Pool: pool})
+		clk, db.Direct{Pool: pool})
 
 	f := &oidcMFAFixture{
 		pool: pool, clock: clk, second: second, jar: &cookieJar{},
@@ -64,6 +64,7 @@ func newOIDCMFAFixture(t *testing.T, withMFA bool) *oidcMFAFixture {
 			WithMFA(second),
 			WithOIDC(provider),
 			WithOIDCClients(clients),
+			WithClock(clk),
 			WithLogger(slogLogger(&recordingHandler{})),
 		),
 	}
@@ -116,7 +117,7 @@ func newOIDCMFAFixture(t *testing.T, withMFA bool) *oidcMFAFixture {
 		t.Fatalf("registering a relying party: %v", err)
 	}
 
-	f.requestID = seedAuthRequest(t, pool, store, registered.Client)
+	f.requestID = seedAuthRequest(t, pool, store, registered.Client, clk.Now())
 	return f
 }
 
@@ -214,10 +215,8 @@ func redirectQuery(t *testing.T, rec *httptest.ResponseRecorder) url.Values {
 	return parsed.Query()
 }
 
-func seedAuthRequest(t *testing.T, pool dbtest.DBPool, store *oidc.Store, client oidc.Client) string {
+func seedAuthRequest(t *testing.T, pool dbtest.DBPool, store *oidc.Store, client oidc.Client, now time.Time) string {
 	t.Helper()
-
-	now := time.Now().UTC()
 	created, err := store.CreateAuthRequest(t.Context(), pool, oidc.NewAuthRequest{
 		ClientRowID:         client.ID,
 		RedirectURI:         client.RedirectURIs[0],

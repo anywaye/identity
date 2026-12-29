@@ -45,6 +45,7 @@ func newMFAServer(t *testing.T) *mfaServer {
 			WithAuth(svc),
 			WithTenancy(realTenancy(pool, clk)),
 			WithMFA(second),
+			WithClock(clk),
 			WithLogger(slogLogger(logs)),
 		),
 		pool:   pool,

@@ -797,6 +797,7 @@ func newAuditFixture(t *testing.T, opts ...Option) *auditFixture {
 		WithSignup(acceptsEveryPair()),
 		WithSocial(&fakeSocial{callbackErr: auth.ErrSocialLinkTokenNotFound}),
 		WithConnectedAccounts(oauth.NewStore(pool)),
+		WithClock(clk),
 		WithLogger(slogLogger(&recordingHandler{})),
 	}
 	allOpts = append(allOpts, opts...)

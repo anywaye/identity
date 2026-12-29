@@ -81,6 +81,7 @@ func newRedeemFixture(t *testing.T) *redeemFixture {
 		handler: New(nil,
 			WithAuth(authSvc),
 			WithRecovery(links),
+			WithClock(clk),
 			WithLogger(slogLogger(&recordingHandler{})),
 		),
 		pool:   pool,

@@ -30,7 +30,7 @@ func newTestServer(t *testing.T) (http.Handler, dbtest.DBPool, *clock.Fake) {
 	pool := dbtest.Schema(t)
 	clk := clock.NewFake(time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC))
 
-	return New(nil, WithAuth(authServiceFor(pool, clk)), WithTenancy(realTenancy(pool, clk))), pool, clk
+	return New(nil, WithAuth(authServiceFor(pool, clk)), WithTenancy(realTenancy(pool, clk)), WithClock(clk)), pool, clk
 }
 
 func authServiceFor(pool dbtest.DBPool, clk clock.Clock) *auth.Service {
@@ -502,7 +502,7 @@ func TestEndToEndWriteFailureIs500AndLeaksNothing(t *testing.T) {
 		false,
 		nil,
 	)
-	h := New(nil, WithAuth(svc), WithTenancy(realTenancy(pool, clk)), WithLogger(slogLogger(logs)))
+	h := New(nil, WithAuth(svc), WithTenancy(realTenancy(pool, clk)), WithClock(clk), WithLogger(slogLogger(logs)))
 
 	if _, err := owner.Exec(t.Context(), `REVOKE INSERT ON outbox_events FROM identity_app`); err != nil {
 		t.Fatalf("revoking outbox_events insert: %v", err)

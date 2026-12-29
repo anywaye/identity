@@ -35,6 +35,7 @@ func newTenancyWorldWithSession(t *testing.T, sessionTTL time.Duration) *tenancy
 		handler: New(nil,
 			WithAuth(authServiceWithSessionTTL(pool, clk, sessionTTL)),
 			WithTenancy(realTenancy(pool, clk)),
+			WithClock(clk),
 			WithLogger(slogLogger(&recordingHandler{})),
 		),
 		clock: clk,
