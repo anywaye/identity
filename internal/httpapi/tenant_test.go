@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -25,6 +26,11 @@ func (f *fakeTenantResolver) ResolveRequest(_ context.Context, _ db.Querier, key
 		res, ok := f.byKey[key]
 		if !ok {
 			return tenants.Resolution{}, tenants.ErrUnknownApplication
+		}
+		if domain != "" {
+			if byDomain, ok := f.byHost[domain]; ok && byDomain.Application.Key != res.Application.Key {
+				return tenants.Resolution{}, tenants.ErrApplicationMismatch
+			}
 		}
 		return res, nil
 	}
@@ -157,6 +163,193 @@ func TestTenantMiddlewareMapsRefusalsOnOIDCToRFC6749(t *testing.T) {
 	}
 	if strings.Contains(rec.Header().Get("Content-Type"), "problem+json") {
 		t.Errorf("Content-Type = %q, want plain JSON on the /oidc surface", rec.Header().Get("Content-Type"))
+	}
+}
+
+// A dynamically registered OIDC client_id is 32 random bytes encoded in base64url.
+// It is not an applications registry key, and resolving it as one refuses every
+// hosted authorization-code flow before the OIDC provider ever sees the request.
+const testOIDCClientID = "a-random-public-client-id-of-43-chars-xyz"
+
+func TestOIDCProtocolDoesNotResolveClientIDAsAnApplication(t *testing.T) {
+	t.Parallel()
+
+	tenantA := tenants.Tenant{ID: id.MustNew(), Key: "tenant-a"}
+	tenantB := tenants.Tenant{ID: id.MustNew(), Key: "tenant-b"}
+	resolver := &fakeTenantResolver{
+		byKey: map[string]tenants.Resolution{
+			"app-a": {Tenant: tenantA, Application: tenants.Application{Key: "app-a", Domain: "a.test"}},
+			"app-b": {Tenant: tenantB, Application: tenants.Application{Key: "app-b", Domain: "b.test"}},
+		},
+		byHost: map[string]tenants.Resolution{
+			"a.test":               {Tenant: tenantA, Application: tenants.Application{Key: "app-a", Domain: "a.test"}},
+			"dev-auth.anywaye.com": {Tenant: tenantB, Application: tenants.Application{Key: "app-b", Domain: "b.test"}},
+		},
+	}
+
+	cases := []struct {
+		name       string
+		method     string
+		target     string
+		origin     string
+		form       url.Values
+		wantTenant id.UUID
+		wantKey    string
+	}{
+		{
+			name:       "authorize with a random client_id falls back to the default tenant",
+			method:     http.MethodGet,
+			target:     "/oidc/authorize?client_id=" + testOIDCClientID + "&response_type=code",
+			wantTenant: tenants.DefaultTenantID(),
+		},
+		{
+			name:       "authorize resolves Origin when a dynamic client_id is present",
+			method:     http.MethodGet,
+			target:     "/oidc/authorize?client_id=" + testOIDCClientID + "&response_type=code",
+			origin:     "https://dev-auth.anywaye.com",
+			wantTenant: tenantB.ID,
+		},
+		{
+			name:       "authorize honours an explicit application alongside client_id",
+			method:     http.MethodGet,
+			target:     "/oidc/authorize?application=app-a&client_id=" + testOIDCClientID,
+			wantTenant: tenantA.ID,
+			wantKey:    "app-a",
+		},
+		{
+			name:   "token ignores a dynamic client_id in the form body",
+			method: http.MethodPost,
+			target: "/oidc/token",
+			form: url.Values{
+				"grant_type": []string{"authorization_code"},
+				"client_id":  []string{testOIDCClientID},
+				"code":       []string{"some-code"},
+			},
+			wantTenant: tenants.DefaultTenantID(),
+		},
+		{
+			name:   "token honours an explicit application in the form body",
+			method: http.MethodPost,
+			target: "/oidc/token",
+			form: url.Values{
+				"application": []string{"app-a"},
+				"grant_type":  []string{"authorization_code"},
+				"client_id":   []string{testOIDCClientID},
+			},
+			wantTenant: tenantA.ID,
+			wantKey:    "app-a",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got id.UUID
+			h := tenantMiddleware(resolver, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = tenants.TenantIDFromContext(r.Context())
+				writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+			}))
+
+			var body string
+			if tc.form != nil {
+				body = tc.form.Encode()
+			}
+			req := httptest.NewRequest(tc.method, tc.target, strings.NewReader(body))
+			if tc.form != nil {
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			}
+			if tc.origin != "" {
+				req.Header.Set("Origin", tc.origin)
+			}
+			before := len(resolver.called)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s %s = %d, want 200; body: %s", tc.method, tc.target, rec.Code, rec.Body.String())
+			}
+			if got != tc.wantTenant {
+				t.Errorf("resolved tenant = %s, want %s", got, tc.wantTenant)
+			}
+			if len(resolver.called) != before+1 {
+				t.Fatalf("resolver called %d times, want 1", len(resolver.called)-before)
+			}
+			if call := resolver.called[before]; call.key != tc.wantKey {
+				t.Errorf("resolver key = %q, want %q", call.key, tc.wantKey)
+			}
+		})
+	}
+}
+
+func TestOIDCProtocolStillRefusesUnknownAndMismatchedApplications(t *testing.T) {
+	t.Parallel()
+
+	tenantA := tenants.Tenant{ID: id.MustNew(), Key: "tenant-a"}
+	resolver := &fakeTenantResolver{
+		byKey: map[string]tenants.Resolution{
+			"app-a": {Tenant: tenantA, Application: tenants.Application{Key: "app-a", Domain: "a.test"}},
+		},
+		byHost: map[string]tenants.Resolution{
+			"b.test": {Tenant: tenants.Tenant{ID: id.MustNew(), Key: "tenant-b"}, Application: tenants.Application{Key: "app-b", Domain: "b.test"}},
+		},
+	}
+	h := tenantMiddleware(resolver, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("the OIDC handler ran for a refused tenant resolution")
+	}))
+
+	cases := []struct {
+		name   string
+		method string
+		target string
+		origin string
+		form   url.Values
+	}{
+		{
+			name:   "unknown application key",
+			method: http.MethodGet,
+			target: "/oidc/authorize?application=netflix&client_id=" + testOIDCClientID,
+		},
+		{
+			name:   "application key disagreeing with Origin",
+			method: http.MethodGet,
+			target: "/oidc/authorize?application=app-a&client_id=" + testOIDCClientID,
+			origin: "https://b.test",
+		},
+		{
+			name:   "conflicting application keys in query and body",
+			method: http.MethodPost,
+			target: "/oidc/token?application=app-a",
+			form: url.Values{
+				"application": []string{"netflix"},
+				"client_id":   []string{testOIDCClientID},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var body string
+			if tc.form != nil {
+				body = tc.form.Encode()
+			}
+			req := httptest.NewRequest(tc.method, tc.target, strings.NewReader(body))
+			if tc.form != nil {
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			}
+			if tc.origin != "" {
+				req.Header.Set("Origin", tc.origin)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("%s %s = %d, want 400; body: %s", tc.method, tc.target, rec.Code, rec.Body.String())
+			}
+			var doc map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil || doc["error"] != "invalid_request" {
+				t.Errorf("body = %q, want RFC 6749 invalid_request", rec.Body.String())
+			}
+			if strings.Contains(rec.Header().Get("Content-Type"), "problem+json") {
+				t.Errorf("Content-Type = %q, want plain JSON on the /oidc surface", rec.Header().Get("Content-Type"))
+			}
+		})
 	}
 }
 
